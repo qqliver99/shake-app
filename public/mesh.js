@@ -1,7 +1,7 @@
 // Phone to phone, no server. Speaks the same messages to app.js as server.js does,
 // but over radio links that the Android app (window.Native) keeps open to phones close by.
 import { Dual, GAMES } from './duals.js';
-import { ADDRESSES, MAX_THINGS, cleanName, cleanAddr, cleanPic, cleanFont, cleanColor, cleanStatus, cleanThumb, cleanWords } from './names.js';
+import { ADDRESSES, MAX_THINGS, cleanName, cleanAddr, cleanPic, cleanFont, cleanColor, cleanStatus, cleanThumb, cleanWords, cleanCaption } from './names.js';
 
 const WINDOW = 2000, enc = new TextEncoder();
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -177,17 +177,17 @@ export class Mesh {
   deliver(l, things, at, direct = false) {
     const g = random(4);
     return things.map(it => {
-      const x = it.x || random(8), { kind, text, font, color, re, type, thumb } = it, item = { kind, text, font, color, re, type, thumb };
+      const x = it.x || random(8), { kind, text, font, color, re, type, thumb, cap } = it, item = { kind, text, font, color, re, type, thumb, cap };
       if (it.blob) item.file = this.native.sendFile(l.ep, it.blob);
       this.sent.set(x, { l, file: it.blob, at, direct });
-      this.tell(l, { t: 'item', x, g, direct, item });
+      this.tell(l, { t: 'item', x, g, n: things.length, direct, item });
       return x;
     });
   }
   // To a no-shake buddy. False when they aren't close enough to reach.
   direct(id, things) { const l = this.linkTo(id); if (!l) return false; this.deliver(l, things, Date.now(), true); return true; }
   refuse(file) { const f = String(file); if (this.files.delete(f)) this.native.dropIncoming(f); else this.wants.set(f, () => this.native.dropIncoming(f)); }
-  async receive(l, { x, g, direct, item: i }) {
+  async receive(l, { x, g, n, direct, item: i }) {
     if (!i || !/^[0-9a-f]{16}$/.test(x)) return;
     // Things only come in right after a shake, or from someone you made a no-shake buddy.
     const ok = l.trusted && (direct ? this.lets(l.who.id) : l.open > 0);
@@ -196,9 +196,9 @@ export class Mesh {
     let item = cleanWords(i);
     if (!item) {
       if (!MEDIA[i.kind]?.test(i.type)) return;
-      item = { kind: i.kind, blob: String(i.file), type: i.type, thumb: cleanThumb(i.thumb) };
+      item = { kind: i.kind, blob: String(i.file), type: i.type, thumb: cleanThumb(i.thumb), cap: cleanCaption(i.cap) };
     }
-    this.emit({ t: 'receive', x, g: l.who.id + String(g).slice(0, 8), direct: !!direct, from: l.who, item });
+    this.emit({ t: 'receive', x, g: l.who.id + String(g).slice(0, 8), n: Number(n) || 0, direct: !!direct, from: l.who, item });
   }
   // Resolves once the file has fully arrived.
   async fetchFile(id, type) {

@@ -187,7 +187,7 @@ const P = { // the editor's own icons
 const pic = k => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${P[k]}</svg>`; return t.content.firstChild; };
 const railBtn = (id, k, label, props) => el('button', { id, className: 'railBtn', ...props }, el('i', {}, pic(k)), label);
 
-// Resolves with { blob, kind, cap, secs }, or null if closed. An envelope gets the marked file; a post gets the clean one and can have a caption.
+// Resolves with { blob, kind, cap, secs }, or null if closed. An envelope gets the marked file; a post gets the clean one.
 // keep(blob, kind) saves a marked copy to the phone and says how that went.
 export function editShot({ kind, blob, secs }, who, say, keep, post = false) {
   return new Promise(async done => {
@@ -274,7 +274,7 @@ export function editShot({ kind, blob, secs }, who, say, keep, post = false) {
       const end = () => { cap = input.value.trim(); play(cap ? 'place' : 'out'); input.blur(); writer.hidden = true; writer.replaceChildren(); capShow(); };
       writer.replaceChildren(el('div', { className: 'row' }, el('b', {}, 'Caption'), el('button', { id: 'textDone', onclick: end }, 'Done')), input, left); writer.hidden = false; input.focus();
     }
-    const capBtn = post && el('button', { id: 'caption', onclick: caption }), capShow = () => { if (!capBtn) return; capBtn.textContent = cap || 'Add a caption…'; capBtn.classList.toggle('some', !!cap); }; capShow();
+    const capBtn = el('button', { id: 'caption', onclick: caption }), capShow = () => { capBtn.textContent = cap || 'Add a caption…'; capBtn.classList.toggle('some', !!cap); }; capShow();
     const at = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]; };
     let drag = null;
     canvas.onpointerdown = e => {

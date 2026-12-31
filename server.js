@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { WebSocketServer } from 'ws';
 import { Dual, GAMES } from './public/duals.js';
-import { cleanName, cleanAddr, cleanPic, MAX_THINGS, cleanFont, cleanColor, cleanStatus, cleanWords } from './public/names.js';
+import { cleanName, cleanAddr, cleanPic, MAX_THINGS, cleanFont, cleanColor, cleanStatus, cleanWords, cleanCaption } from './public/names.js';
 
 const PUBLIC = fileURLToPath(new URL('./public/', import.meta.url));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
@@ -157,7 +157,7 @@ export function createApp({ windowMs = 2000, maxFile = 50 * MB, maxTotal = 250 *
         const x = randomBytes(8).toString('hex');
         landings.set(x, { sender: from.id, to: to.id, blob: item.blob, at: Date.now() });
         setTimeout(() => landings.delete(x), keepMs).unref();
-        to.send({ t: 'receive', x, g, from: from.card(), item });
+        to.send({ t: 'receive', x, g, n: things.length, from: from.card(), item });
         return x;
       });
       from.send({ t: 'unloaded', left: from.items.map(i => i.n), xs });
@@ -172,7 +172,7 @@ export function createApp({ windowMs = 2000, maxFile = 50 * MB, maxTotal = 250 *
     const want = (Array.isArray(m.items) ? m.items : []).slice(0, MAX_THINGS), old = c.items;
     c.items = want.map(i => {
       const b = ['photo', 'video', 'audio'].includes(i?.kind) && blobs.get(i.blob);
-      const item = b ? b.owner === c.id && { kind: i.kind, blob: i.blob, type: b.type, size: b.data.length } : cleanWords(i);
+      const item = b ? b.owner === c.id && { kind: i.kind, blob: i.blob, type: b.type, size: b.data.length, cap: cleanCaption(i.cap) } : cleanWords(i);
       return item && { ...item, n: Number(i.n) || 0, to: i.to ? String(i.to) : undefined };
     }).filter(Boolean);
     c.pick = GAMES.includes(m.dual) ? m.dual : null;

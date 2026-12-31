@@ -169,11 +169,11 @@ const on = {
     if (m.direct && (arrived.has(m.x) || await stuff('readonly', s => s.get(m.x)).catch(() => null))) { if (i.blob) mesh.fetchFile(i.blob, i.type).catch(() => {}); return got(); } // sent twice after a dropped link
     arrived.add(m.x);
     remember(i.kind === 'status' && !i.re ? { ...m.from, status: i.text, font: i.font, color: i.color } : m.from);
-    const rec = { id: m.x, from: m.from, kind: i.kind, text: i.text, font: i.font, color: i.color, re: i.re, ts: Date.now() };
+    const rec = { id: m.x, from: m.from, kind: i.kind, text: i.text, font: i.font, color: i.color, re: i.re, cap: i.cap, ts: Date.now() };
     const show = shown && !dual && !cameraBusy() && !$('sheet').open && !tl?.watching();
     if (shown) { buzz([80, 40, 80]); if (!cameraBusy()) play('land'); }
     // Online it plays while the rest arrives; phone to phone, a small preview shows first.
-    const card = show && addDrop(m.g, rec, mesh || !i.blob ? null : `/blob/${i.blob}`, i.blob && mesh && i);
+    const card = show && addDrop(m.g, rec, mesh || !i.blob ? null : `/blob/${i.blob}`, i.blob && mesh && i, m.n === 1 && (i.kind === 'photo' || i.kind === 'video'));
     if (i.blob) {
       try {
         if (mesh) rec.blob = await mesh.fetchFile(i.blob, i.type);
@@ -183,7 +183,7 @@ const on = {
     }
     try { await stuff('readwrite', s => s.put(rec)); } catch { if (m.direct) { arrived.delete(m.x); return; } toast('Phone storage is full, so this one won’t be kept.'); }
     got(); unseen++; save('unseen', unseen); drawTabs(); drawStuff();
-    if (!shown) native.notify(`${rec.from.name} sent you ${rec.re ? 'a reply' : NAMES[rec.kind]}`, rec.kind !== 'sticker' && rec.text || 'Tap to open it', 'stuff');
+    if (!shown) native.notify(`${rec.from.name} sent you ${rec.re ? 'a reply' : NAMES[rec.kind]}`, rec.kind !== 'sticker' && rec.text || rec.cap || 'Tap to open it', 'stuff');
     else if (!show) toast(`${rec.from.name} sent you ${NAMES[rec.kind]}. It’s in Stuff.`);
   },
   dual: m => dualMsg(m),
@@ -198,7 +198,7 @@ function empty() { items.forEach(forget); items = []; dualPick = null; load(); d
 function takeOut(i) { play('out'); items = items.filter(k => k !== i); forget(i); load(); drawSlot(); say(); }
 const room = () => items.length < MAX_THINGS || (toast(`The envelope is full. It holds ${MAX_THINGS} things.`), false);
 function putIn(i) { dualPick = null; i.n = ++counter; items.push(i); tab('shake'); drawSlot(); say(); play('drop', items.length); return i; }
-const load = () => send({ t: 'load', dual: dualPick, items: items.filter(i => i.up == null).map(({ n, kind, text, font, color, re, to, blob, type, thumb }) => ({ n, kind, text, font, color, re, to, blob, ...(mesh && { type, thumb }) })) });
+const load = () => send({ t: 'load', dual: dualPick, items: items.filter(i => i.up == null).map(({ n, kind, text, font, color, re, to, blob, type, thumb, cap }) => ({ n, kind, text, font, color, re, to, blob, cap, ...(mesh && { type, thumb }) })) });
 // A tiny picture that travels with the shake itself, so something shows up at once.
 async function preview(kind, url, max = 320, limit = 24000) {
   if (kind === 'audio') return;
@@ -240,12 +240,12 @@ async function shrink(file) { // photos go out as ~1600px JPEGs so they land fas
   } finally { URL.revokeObjectURL(url); }
 }
 // The file goes up as soon as you pick it, so the shake itself has nothing to wait for.
-async function setFile(kind, file) {
+async function setFile(kind, file, more) {
   try { if (kind === 'photo') file = await shrink(file); } catch { return toast('Couldn’t open that photo.'); }
   if (file.size > maxFile) return toast(`Too big. The limit is ${Math.round(maxFile / 1048576)} MB.`);
   if (!room()) return;
   const type = (file.type || { video: 'video/mp4', audio: 'audio/mpeg' }[kind]).split(';')[0];
-  const mine = putIn({ kind, file, type, url: URL.createObjectURL(file), up: 0 }), here = () => items.includes(mine);
+  const mine = putIn({ kind, file, type, cap: cleanCaption(more?.cap), url: URL.createObjectURL(file), up: 0 }), here = () => items.includes(mine);
   const ready = id => { mine.blob = id; mine.up = null; load(); drawSlot(); say(); play('ready'); };
   if (mesh) {
     try {
@@ -327,7 +327,7 @@ async function keep() {
 }
 async function sendDirect(id) {
   const list = items; if (!list.length || readying()) return;
-  const entry = { id: crypto.randomUUID(), to: id, ts: Date.now(), items: list.map(({ kind, text, font, color, re, type, thumb, file }) => ({ x: [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join(''), kind, text, font, color, re, type, thumb, file })) };
+  const entry = { id: crypto.randomUUID(), to: id, ts: Date.now(), items: list.map(({ kind, text, font, color, re, type, thumb, cap, file }) => ({ x: [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join(''), kind, text, font, color, re, type, thumb, cap, file })) };
   try { await outbox('readwrite', s => s.put(entry)); } catch { return toast('Your phone is full.'); }
   items = []; load(); // out at once, so anything added next starts a new envelope
   $('env').classList.add('go'); play('whoosh'); setTimeout(() => { $('env').classList.remove('go'); list.forEach(forget); drawSlot(); say(mesh.linkTo(id) ? `On its way to ${pals[id]?.name}…` : `Saved. It goes to ${pals[id]?.name} when your phones are near each other.`, 6000); }, 340);
@@ -458,8 +458,16 @@ async function saveBlob(blob, name) {
 }
 const saveBtn = rec => el('button', { onclick: () => saveBlob(rec.blob, `shake-${rec.id.slice(0, 6)}`) }, 'Save');
 const replyBtn = rec => el('button', { className: 'reply', onclick: () => compose('status', rec) }, 'Reply');
+// A photo or video that came alone fills the whole screen: tap a video to pause it.
+function bare(m) {
+  if (m.tagName !== 'VIDEO') return [m];
+  const bar = el('i'); m.controls = false; m.onclick = () => m.paused ? m.play().catch(() => {}) : m.pause();
+  const tick = () => { if (!m.isConnected) return; if (m.duration) bar.style.transform = `scaleX(${Number.isFinite(m.duration) ? m.currentTime / m.duration : 0})`; requestAnimationFrame(tick); }; requestAnimationFrame(tick);
+  return [m, el('div', { className: 'reelBar' }, bar)];
+}
 function dropCard(rec, src, waiting) {
-  return el('div', { className: 'card' }, ...(waiting ? [waiting.thumb && el('img', { src: waiting.thumb, alt: 'Preview' }), el('p', { id: 'arr-' + waiting.blob, role: 'status' }, 'Arriving…')] : [media(rec, src, true)]), el('div', { className: 'row' }, rec.blob && saveBtn(rec), !waiting && replyBtn(rec)));
+  const solo = $('drop').classList.contains('solo');
+  return el('div', { className: 'card' }, ...(waiting ? [waiting.thumb && el('img', { src: waiting.thumb, alt: 'Preview' }), el('p', { id: 'arr-' + waiting.blob, role: 'status' }, 'Arriving…')] : solo ? bare(media(rec, src, true)) : [media(rec, src, true)]), rec.cap && el('p', { className: 'cap' }, rec.cap), el('div', { className: 'row' }, rec.blob && saveBtn(rec), !waiting && replyBtn(rec)));
 }
 // Everything from one envelope lands on one screen.
 // The server forgets a file once it has arrived, so what's on screen moves over to our own copy first.
@@ -468,10 +476,11 @@ function ownCopy(card, blob) {
   const at = v.currentTime, going = v.paused === false; v.src = URL.createObjectURL(blob);
   if (at) v.currentTime = at; if (going) v.play().catch(() => {});
 }
-function addDrop(g, rec, src, waiting) {
+function addDrop(g, rec, src, waiting, solo) {
   if (dropped !== g) {
-    closeDrop(); dropped = g;
-    $('drop').replaceChildren(el('div', { className: 'mail', ariaHidden: 'true' }, el('i')), el('h2', {}, `From ${rec.from.name}!`), el('div', { className: 'row addr', style: 'align-items:center;margin:0' }, face(rec.from), address(rec.from)),
+    closeDrop(); dropped = g; $('drop').classList.toggle('solo', !!solo);
+    const still = waiting?.thumb || rec.kind === 'photo' && src, back = solo && el('div', { className: 'reelBack' }); if (back && still) back.style.backgroundImage = `url(${still})`;
+    $('drop').replaceChildren(back || '', el('div', { className: 'mail', ariaHidden: 'true' }, el('i')), el('h2', {}, `From ${rec.from.name}!`), el('div', { className: 'row addr', style: 'align-items:center;margin:0' }, face(rec.from), address(rec.from)),
       el('div', { id: 'dropped' }), el('button', { id: 'dropOk', onclick: closeDrop }, 'Nice'));
     $('drop').hidden = false;
   }
@@ -489,7 +498,7 @@ async function drawStuff() {
     let src; if (r.blob) urls.push(src = URL.createObjectURL(r.blob));
     return el('div', { className: 'card' },
       el('div', { className: 'who' }, face(r.from), el('span', {}, address(r.from)), el('time', {}, new Date(r.ts).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))),
-      media(r, src), el('div', { className: 'row' }, r.blob && saveBtn(r), pals[r.from.id] && replyBtn(r), el('button', { className: 'plain', onclick: async () => { await stuff('readwrite', s => s.delete(r.id)); drawStuff(); } }, 'Delete')));
+      media(r, src), r.cap && el('p', { className: 'cap' }, r.cap), el('div', { className: 'row' }, r.blob && saveBtn(r), pals[r.from.id] && replyBtn(r), el('button', { className: 'plain', onclick: async () => { await stuff('readwrite', s => s.delete(r.id)); drawStuff(); } }, 'Delete')));
   }) : [el('p', {}, 'Nothing yet. Everything friends shake to you is kept here, on this phone.')]));
 }
 
