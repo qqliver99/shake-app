@@ -9,7 +9,7 @@ Needs Android 7+ with Google Play services. The screens are the same files as th
 
 No-shake buddies (`Stay.java`, and "no-shake buddies" in `public/app.js`): the friend has to allow it first. Things wait in an
 outbox on the sender's phone until the two phones are in radio range. The background service only runs for people who use it.
-`public/camera.js` is the camera and editor. It also puts the SHAKE!! mark with the sender's address on photos and videos, and the "Viewed on SHAKE!!" clip at the end of videos. Timeline posts stay clean (`clean: true`); `markCopy` adds the mark when somebody saves one. Fonts: Archivo Narrow stands in for Arial Condensed (which can't be bundled freely), and Courier Prime. Both are under the SIL Open Font License.
+`public/camera.js` is the camera and editor. It also puts the SHAKE!! mark with the sender's address on photos and videos, and the "Viewed on SHAKE!!" clip, with its jingle, at the end of videos. Timeline posts stay clean (`clean: true`); `markCopy` adds the mark when somebody saves one. Fonts: Archivo Narrow stands in for Arial Condensed (which can't be bundled freely), and Courier Prime. Both are under the SIL Open Font License.
 
 The Timeline (`public/feed.js` and `public/timeline.js`) is Android only: posts copy between phones that have shaken before, whenever they are close.
 

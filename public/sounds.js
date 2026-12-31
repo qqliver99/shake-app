@@ -44,6 +44,13 @@ export const SOUNDS = {
   whoosh: ({ tone, hiss }) => { hiss(500, 5500, .34, { vol: 1.3, q: 1 }); tone(400, 1500, .26, { vol: .16, type: 'sine' }); },
   land: ({ tone, hiss }) => { hiss(3000, 500, .12, { vol: .3 }); [0, 2, 3, 5].forEach((n, i) => tone(NOTE[n], NOTE[n], .2, { at: .08 + i * .07, vol: .24 })); },
   meet: ({ tone }) => { tone(587, 587, .12, { vol: .25 }); tone(880, 880, .2, { at: .11, vol: .25 }); },
+  // under "Viewed on SHAKE!!" at the end of videos: a rattle while the logo wobbles, then da-da-da-DAA. Done within 2 seconds.
+  jingle: ({ tone, hiss }) => {
+    for (let i = 0; i < 6; i++) hiss(i % 2 ? 6500 : 4200, i % 2 ? 6000 : 3800, .055, { at: i * .07, vol: .17 - i * .015, q: 2 });
+    [[0, .12], [2, .26], [3, .4]].forEach(([n, at]) => { tone(NOTE[n], NOTE[n], .2, { at, vol: .13 }); tone(NOTE[n] * 2, NOTE[n] * 2, .12, { at, vol: .035, type: 'sine' }); });
+    tone(131, 131, .3, { at: .12, vol: .16, type: 'sine' }); tone(131, 131, .9, { at: .62, vol: .18, type: 'sine' });
+    [0, 2, 3, 5].forEach((n, i) => tone(NOTE[n], NOTE[n], 1.1, { at: .62 + i * .012, vol: i === 3 ? .13 : .065 })); tone(2093, 2093, .7, { at: .78, vol: .04, type: 'sine' });
+  },
   // the Duals
   count: ({ tone }) => tone(440, 440, .1, { vol: .28 }),
   start: ({ tone }) => { tone(880, 880, .32, { vol: .28 }); tone(1320, 1320, .32, { vol: .12 }); },
@@ -59,9 +66,10 @@ export const SOUNDS = {
   lose: ({ tone }) => [392, 370, 349].forEach((f, i) => tone(f, i === 2 ? 250 : f * .97, i === 2 ? .5 : .16, { at: i * .18, vol: .2, type: 'sawtooth' })),
   tie: ({ tone }) => { tone(523, 523, .12, { vol: .24 }); tone(523, 523, .2, { at: .15, vol: .24 }); },
 };
-export function render(ac, name, n) {
-  const out = ac.createDynamicsCompressor(), g = ac.createGain(); g.gain.value = 1.5; out.connect(g).connect(ac.destination);
-  SOUNDS[name](kit(ac, out), n); setTimeout(() => g.disconnect(), 2500);
+// to: where the sound goes, the speaker unless told otherwise.
+export function render(ac, name, n, to = ac.destination) {
+  const out = ac.createDynamicsCompressor(), g = ac.createGain(); g.gain.value = 1.5; out.connect(g).connect(to);
+  SOUNDS[name](kit(ac, out), n); if (to === ac.destination) setTimeout(() => g.disconnect(), 2500); // a recording can be paused for longer than that
 }
 
 let ac = null, on = true, hushed = false, last = -1e9, next = null;

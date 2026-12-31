@@ -2,7 +2,7 @@
 import { el, fontRow, colorRow, stickerBtns } from './ui.js';
 import { STICKERS, stickerUrl } from './stickers.js';
 import { FONTS, CAPTION_MAX } from './names.js';
-import { play, soft, hush } from './sounds.js';
+import { play, soft, hush, render } from './sounds.js';
 
 export const MAX_RECORD = 30, MAX_EDIT = 60;
 // css: the main look. tint: [blend mode, colour, strength]. edge: darkness of the corners.
@@ -142,7 +142,7 @@ async function film(src, W, H, paint, { end, sound, progress, stopped }) {
   rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
   rec.start(500);
   // Leaving the app pauses the work; coming back carries on.
-  const away = () => { if (document.hidden) { src.pause(); if (rec.state === 'recording') rec.pause(); } else { if (rec.state === 'paused') rec.resume(); if (!src.ended) src.play().catch(() => {}); } };
+  const away = () => { if (document.hidden) { src.pause(); sound.ac?.suspend(); if (rec.state === 'recording') rec.pause(); } else { sound.ac?.resume(); if (rec.state === 'paused') rec.resume(); if (!src.ended) src.play().catch(() => {}); } };
   document.addEventListener('visibilitychange', away);
   try {
     await new Promise((ok, no) => {
@@ -153,7 +153,7 @@ async function film(src, W, H, paint, { end, sound, progress, stopped }) {
       src.play().then(step, no);
     });
     if (end) await new Promise((ok, no) => {
-      let ms = 0, last = performance.now();
+      let ms = 0, last = performance.now(); try { if (sound.dest) render(sound.ac, 'jingle', 0, sound.dest); } catch {} // into the video, not the speaker
       const step = now => { if (stopped()) return no(new Error('stopped')); ms += Math.min(100, Math.max(0, now - last)); last = now; endClip(cg, W, H, ms); if (ms >= END) return ok(); requestAnimationFrame(step); };
       requestAnimationFrame(step);
     });
