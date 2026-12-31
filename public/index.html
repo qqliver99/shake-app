@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SHAKE!!</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffd400">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SHAKE!!">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<section id="hi" class="full" hidden>
+  <h1 class="logo">SHAKE!!</h1>
+  <p>Put it in the envelope. Shake both phones. It’s on theirs.</p>
+  <form id="hiForm"></form>
+  <small id="hiNote">Your phone will ask for motion, to feel the shake, and location, to find who’s next to you. Location is never saved.</small>
+</section>
+
+<section id="wake" class="full" hidden>
+  <h1 class="logo">SHAKE!!</h1>
+  <button class="big" id="wakeBtn">Tap to wake it up</button>
+</section>
+
+<main id="app" hidden>
+  <p id="net" role="status" hidden>Reconnecting…</p>
+
+  <section id="v-shake" class="view">
+    <h1 class="logo">SHAKE!!</h1><span id="version"></span>
+    <div id="stage"><i class="wave l"></i>
+      <div id="env"><div id="slot"></div><div id="front"><b id="envFrom"></b><div id="stamp"></div></div><div id="flap"></div></div>
+    <i class="wave r"></i></div>
+    <p id="say" role="status" aria-live="polite"></p>
+    <div id="inside"></div><div id="noshake"></div>
+    <div id="kinds"></div>
+    <button id="tapShake" class="plain">Can’t shake? Press here together</button>
+  </section>
+
+  <section id="v-stuff" class="view" hidden><h2>Stuff</h2><div id="stuff"></div></section>
+
+  <section id="v-duals" class="view" hidden>
+    <h2>Duals</h2><p>Pick a game, then shake with a friend to start it on both phones.</p>
+    <div id="games"></div>
+  </section>
+
+  <section id="v-people" class="view" hidden>
+    <h2>People</h2>
+    <div id="people"></div>
+    <h3>You</h3><form id="meForm"></form>
+    <button id="sounds" type="button"></button>
+  </section>
+
+  <section id="v-timeline" class="view" hidden>
+    <h2>Timeline</h2><p id="tlNear" role="status"></p>
+    <div class="row"><button id="tlPost">Post</button><button id="tlUpdate">Update feed</button></div>
+    <div id="posts"></div>
+  </section>
+
+  <nav id="tabs"></nav>
+</main>
+
+<section id="dual" class="full" hidden></section>
+<section id="drop" class="full" hidden role="dialog" aria-label="Something landed"></section>
+<dialog id="sheet"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<input id="file" type="file" hidden>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

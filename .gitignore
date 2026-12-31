@@ -1,0 +1,15 @@
+node_modules
+.local
+android/.gradle
+android/**/build
+android/local.properties
+android/signing.properties
+android/shake.keystore
+*.apk
+.env
+.env.*
+*.keystore
+*.jks
+*.pem
+*.key
+signing.properties

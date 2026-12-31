@@ -1,0 +1,9 @@
+<resources>
+    <color name="sun">#FFD400</color>
+    <style name="Shake" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/sun</item>
+        <item name="android:statusBarColor">@color/sun</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

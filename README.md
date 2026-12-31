@@ -1,1 +1,47 @@
-# shake-app
+# SHAKE!!
+
+Shake two phones together to swap text, photos, videos, audio and statuses, or to start a Dual.
+
+## Android app (phone to phone, no internet)
+Install `shake.apk` on both phones. The phones find each other over Bluetooth and Wi-Fi using Google Nearby Connections.
+Needs Android 7+ with Google Play services. The screens are the same files as the web version (`public/`);
+`public/mesh.js` does the matching and `android/` holds the radio, sensor and camera code.
+
+No-shake buddies (`Stay.java`, and "no-shake buddies" in `public/app.js`): the friend has to allow it first. Things wait in an
+outbox on the sender's phone until the two phones are in radio range. The background service only runs for people who use it.
+`public/camera.js` is the camera and editor. It also puts the SHAKE!! mark with the sender's address on every photo and video, and the "Viewed on SHAKE!!" clip at the end of videos. Fonts: Archivo Narrow stands in for Arial Condensed (which can't be bundled freely), and Courier Prime. Both are under the SIL Open Font License.
+
+The Timeline (`public/feed.js` and `public/timeline.js`) is Android only: posts copy between phones that have shaken before, whenever they are close.
+
+To rebuild: open `android/` in Android Studio, or run `gradle assembleRelease` there.
+The signing key is not in this repository. Without it the build still works, but comes out unsigned.
+Keep `android/shake.keystore` and `android/signing.properties` private and backed up: updates only install over the old app if signed with that key.
+
+The web version below also covers iPhones, but needs a computer or host. The app and web versions can't shake with each other.
+
+## Play on your own Wi-Fi
+1. Install Node.js from https://nodejs.org on a computer.
+2. Unzip this folder and open `start-windows.bat` (Windows), or run `sh start-mac.command` in Terminal (Mac, Linux).
+3. Scan the QR code with both phones, on the same Wi-Fi, and continue past the privacy warning.
+
+If the computer's firewall asks, allow private networks. If an iPhone says "Can't connect", tap the link there for a one-time setup.
+Guest Wi-Fi often stops devices reaching each other, so use the main network or a phone hotspot.
+
+## Put it online
+Phones only share their motion sensor with `https://` sites, so it has to be hosted.
+On Render: put this folder in a GitHub repository, choose New > Blueprint, and pick it (`render.yaml` does the rest).
+Any host that runs Node 20+ or a Dockerfile and supports WebSockets also works. Run ONE instance: people and files live in memory.
+
+Then open the link on both phones. "Add to Home Screen" makes it a full-screen app.
+
+## Run it on a computer
+    npm install
+    npm start      # http://localhost:3000, open it in a normal and a private window
+    npm test
+
+## How it works
+- A picked file uploads straight away, so the shake has nothing left to send.
+- Two shakes within 2 seconds match if the phones are close by (location, or the same Wi-Fi).
+- New people confirm each other's name once. After that, shakes go straight through, even when closeness can't be checked.
+- Files wait in server memory, and are deleted on landing or after 15 minutes. What you receive is kept on your phone.
+- Limits: 50 MB a file, 250 MB in total. Change them in `createApp` in `server.js`.

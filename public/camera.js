@@ -1,0 +1,281 @@
+// The camera, and the editor for drawing, text and filters.
+import { el, fontRow, colorRow, stickerBtns } from './ui.js';
+import { STICKERS, stickerUrl } from './stickers.js';
+import { FONTS } from './names.js';
+import { play, soft, hush } from './sounds.js';
+
+export const MAX_RECORD = 30, MAX_EDIT = 60;
+// css: the main look. tint: [blend mode, colour, strength]. edge: darkness of the corners.
+export const FILTERS = [
+  { name: 'None' },
+  { name: 'Golden', css: 'saturate(1.25) contrast(1.05) brightness(1.05)', tint: ['soft-light', '#ff9a2e', .45] },
+  { name: 'Faded', css: 'contrast(.82) brightness(1.1) saturate(.8)', tint: ['lighten', '#3b3350', .55] },
+  { name: 'Pop', css: 'saturate(1.7) contrast(1.18)' },
+  { name: 'Moody', css: 'contrast(1.2) brightness(.88) saturate(.75)', tint: ['soft-light', '#0b4a5e', .6], edge: .5 },
+  { name: 'Film', css: 'sepia(.28) contrast(1.08) saturate(1.1)', tint: ['screen', '#40201a', .5], edge: .35 },
+  { name: 'Rosy', css: 'brightness(1.07) saturate(1.1)', tint: ['soft-light', '#ff5fa8', .4] },
+  { name: 'Frost', css: 'brightness(1.08) saturate(.85) contrast(1.05)', tint: ['soft-light', '#4aa8ff', .5] },
+  { name: 'Dusk', css: 'contrast(1.08) saturate(1.2)', tint: ['overlay', '#7a2f9e', .28], edge: .3 },
+  { name: 'Noir', css: 'grayscale(1) contrast(1.35)', edge: .45 },
+];
+const canFilter = 'filter' in CanvasRenderingContext2D.prototype;
+// Level 4.0 so full-HD phone cameras fit; the hardware formats come first because they keep up.
+const recType = () => ['video/mp4;codecs=avc1.42E028,mp4a.40.2', 'video/mp4', 'video/webm;codecs=h264,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+const plain = t => (t || 'video/webm').split(';')[0];
+const toJpeg = c => new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('photo')), 'image/jpeg', .88));
+const roundBtn = (id, label, path, onclick) => { const b = el('button', { id, className: 'round', ariaLabel: label, onclick }); b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`; return b; };
+const X = '<path d="M5 5l14 14M19 5 5 19"/>';
+
+let closeNow = null;
+export const cameraBusy = () => !!closeNow;
+export function closeCamera() { closeNow?.(); }
+const full = yes => window.Native?.fullscreen?.(yes); // hides the phone's own bars
+// Slides a full-screen view away, then removes it.
+const leave = box => { if (!box) return; box.classList.add('out'); box.inert = true; setTimeout(() => box.remove(), 230); };
+
+// Tap for a photo, hold for a video. Resolves with { kind, blob, secs } or null.
+// from: where the finger was, so the camera opens out of that spot.
+export function takeShot(say, from) {
+  return new Promise(done => {
+    let stream, rec, back = true, hold, t0, tick, over = false, busy = false;
+    const view = el('video', { muted: true, playsInline: true, autoplay: true }), clock = el('b', { id: 'clock' }, 'Tap for a photo, hold for a video');
+    const shutter = el('button', { id: 'shutter', ariaLabel: 'Tap for a photo, hold for a video', disabled: true });
+    const flip = roundBtn('flip', 'Flip camera', '<path d="M4 9a8 8 0 0 1 14-3l2 2M20 3v5h-5M20 15a8 8 0 0 1-14 3l-2-2M4 21v-5h5"/>', () => { if (!rec && !busy) { play('flip'); back = !back; open(); } });
+    const box = el('section', { id: 'cam', role: 'dialog', ariaLabel: 'Camera' }, view,
+      el('div', { className: 'camTop' }, roundBtn('camClose', 'Close', X, () => finish(null)), flip),
+      el('div', { className: 'camLow' }, clock, shutter));
+    const off = () => { stream?.getTracks().forEach(t => t.stop()); stream = null; };
+    const finish = r => { if (over) return; over = true; closeNow = null; clearTimeout(hold); clearInterval(tick); hush(false); if (!r) { full(false); soft('close'); } else if (r.kind === 'video') play('stop'); box.classList.add(r ? 'taken' : 'shut'); if (!r && rec?.state === 'recording') { rec.onstop = null; rec.stop(); } off(); view.srcObject = null; leave(box); done(r); };
+    closeNow = () => finish(null);
+    async function open() {
+      busy = true; shutter.disabled = true; view.classList.remove('on'); off(); view.srcObject = null;
+      const video = { facingMode: back ? 'environment' : 'user', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
+      const get = c => navigator.mediaDevices.getUserMedia(c);
+      let s;
+      try { s = await get({ video, audio: { echoCancellation: false } }).catch(() => get({ video })).catch(() => get({ video: true })); }
+      catch { busy = false; if (!over) { say('Allow the camera for SHAKE!! to use it.'); finish(null); } return; }
+      if (over) return s.getTracks().forEach(t => t.stop());
+      stream = s; view.classList.toggle('mirror', !back); view.srcObject = s;
+      if (!view.videoWidth) await new Promise(r => { view.onloadeddata = r; setTimeout(r, 4000); });
+      await view.play().catch(() => {});
+      busy = false; if (over) return; view.classList.add('on'); shutter.disabled = false;
+    }
+    async function photo() {
+      if (busy || !view.videoWidth) return; busy = true; shutter.disabled = true;
+      // Keep exactly the part that was on screen.
+      const vw = view.videoWidth, vh = view.videoHeight, r = view.getBoundingClientRect(), k = Math.max(r.width / vw, r.height / vh), w = Math.round(r.width / k), h = Math.round(r.height / k);
+      const c = el('canvas', { width: w, height: h }), g = c.getContext('2d');
+      if (!back) { g.translate(w, 0); g.scale(-1, 1); }
+      g.drawImage(view, (vw - w) / 2, (vh - h) / 2, w, h, 0, 0, w, h); view.pause();
+      box.append(el('i', { className: 'flash' })); play('shutter'); navigator.vibrate?.(20);
+      try { const blob = await toJpeg(c); finish({ kind: 'photo', blob }); } catch { say('That photo didn’t work. Try again.'); finish(null); }
+    }
+    function record() {
+      hold = null; const parts = []; let type;
+      try { type = recType(); rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 3500000 }); hush(true); rec.start(500); } catch { hush(false); rec = null; return say('This phone can’t record video here.'); }
+      rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
+      rec.onstop = () => { const blob = new Blob(parts, { type: plain(rec.mimeType || type) }); if (!blob.size) { say('That video didn’t record. Try again.'); return finish(null); } finish({ kind: 'video', blob, secs: (performance.now() - t0) / 1000 }); };
+      t0 = performance.now(); shutter.classList.add('rec'); flip.hidden = true; navigator.vibrate?.(40);
+      const show = () => { const s = (performance.now() - t0) / 1000; clock.textContent = `${Math.floor(s)}s of ${MAX_RECORD}s`; if (s >= MAX_RECORD) stop(); };
+      show(); tick = setInterval(show, 200);
+    }
+    const stop = () => { clearInterval(tick); if (rec?.state === 'recording') rec.stop(); };
+    const letGo = () => setTimeout(stop, Math.max(0, 700 - (performance.now() - t0)));
+    shutter.onpointerdown = e => { e.preventDefault(); if (rec || busy || shutter.disabled) return; try { shutter.setPointerCapture(e.pointerId); } catch {} hold = setTimeout(record, 280); };
+    shutter.onpointerup = () => { if (rec) letGo(); else if (hold) { clearTimeout(hold); hold = null; photo(); } };
+    shutter.onpointercancel = () => { clearTimeout(hold); hold = null; if (rec) letGo(); };
+    box.oncontextmenu = e => e.preventDefault();
+    shutter.onclick = e => { if (e.detail === 0 && !rec && !shutter.disabled) photo(); }; // keyboard and screen readers
+    if (from) { box.style.setProperty('--x', from.x + 'px'); box.style.setProperty('--y', from.y + 'px'); }
+    full(true); document.body.append(box); open();
+  });
+}
+
+function lines(g, text, max) {
+  const out = []; let line = '';
+  for (const w of text.split(/\s+/)) { const next = line ? line + ' ' + w : w; if (line && g.measureText(next).width > max) { out.push(line); line = w; } else line = next; }
+  return line ? [...out, line] : out;
+}
+
+// ---------- the SHAKE!! mark and the clip at the end of videos ----------
+function logo(c, x, y, px, shade) {
+  c.save(); c.translate(x, y); c.rotate(-.07); c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.font = `${px}px Bowlby, Impact, sans-serif`;
+  c.fillStyle = shade; c.fillText('SHAKE!!', px * .06, px * .06);
+  if (shade === '#fff') { c.strokeStyle = shade; c.lineWidth = px * .16; c.strokeText('SHAKE!!', 0, 0); }
+  c.fillStyle = '#e5133f'; c.fillText('SHAKE!!', 0, 0); c.restore();
+}
+const art = {}; for (const id in STICKERS) { art[id] = new Image(); art[id].src = stickerUrl(id); }
+const badge = new Image(); badge.src = '/icon-192.png';
+// Bottom right corner: the app icon and the logo, with the sender's username and address under it.
+function stampMark(c, w, h, who) {
+  const u = Math.min(w, h) / 100; let px = 4 * u;
+  c.save(); c.font = `700 ${px}px system-ui, sans-serif`; const wide = c.measureText(who).width;
+  if (wide > w - 8 * u) { px *= (w - 8 * u) / wide; c.font = `700 ${px}px system-ui, sans-serif`; }
+  const tw = c.measureText(who).width, right = w - 4 * u, base = h - 4 * u;
+  c.font = `${9 * u}px Bowlby, Impact, sans-serif`; const lw = c.measureText('SHAKE!!').width;
+  const mid = base - px - 7.5 * u, side = 11 * u, left = right - lw - 2.5 * u - side;
+  c.globalAlpha = .92; logo(c, right - lw / 2, mid, 9 * u, '#fff');
+  if (badge.naturalWidth) { // the app icon with rounded corners and a white rim
+    const box = (x, y, s, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + s, y, x + s, y + s, r); c.arcTo(x + s, y + s, x, y + s, r); c.arcTo(x, y + s, x, y, r); c.arcTo(x, y, x + s, y, r); c.closePath(); };
+    const rim = .7 * u; c.save(); c.fillStyle = '#fff'; box(left - rim, mid - side / 2 - rim, side + 2 * rim, 3.2 * u); c.fill();
+    box(left, mid - side / 2, side, 2.6 * u); c.clip(); c.drawImage(badge, left, mid - side / 2, side, side); c.restore();
+  }
+  c.font = `700 ${px}px system-ui, sans-serif`; c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round';
+  c.strokeStyle = '#1a1208'; c.lineWidth = px * .22; c.strokeText(who, right - tw, base); c.fillStyle = '#fff'; c.fillText(who, right - tw, base); c.restore();
+}
+const END = 2200;
+function endClip(c, w, h, ms) {
+  const u = Math.min(w, h) / 100, pop = Math.min(1, ms / 220), shake = ms < 1100 ? Math.sin(ms / 28) * 3 * u * (1 - ms / 1100) : 0;
+  c.save(); c.fillStyle = '#ffd400'; c.fillRect(0, 0, w, h); c.translate(w / 2 + shake, h / 2); c.scale(.7 + .3 * pop, .7 + .3 * pop);
+  c.fillStyle = '#1a1208'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `${7 * u}px Bowlby, Impact, sans-serif`; c.fillText('Viewed on', 0, -14 * u);
+  logo(c, 0, 0, 17 * u, '#1a1208'); c.restore();
+}
+
+// Resolves with { blob, kind }, marked with who it is from, or null if closed.
+// keep(blob, kind) saves a copy to the phone and says how that went.
+export function editShot({ kind, blob, secs }, who, say, keep) {
+  return new Promise(async done => {
+    const url = URL.createObjectURL(blob), video = kind === 'video';
+    const src = video ? el('video', { src: url, muted: true, loop: true, playsInline: true, preload: 'auto' }) : el('img', { src: url, alt: '' });
+    let over = false, raf, sound, dest, made, tool = null, filter = 0, cur = null, baking = false, box; const marks = [], texts = [];
+    const finish = r => { if (over) return; over = true; closeNow = null; full(false); cancelAnimationFrame(raf); sound?.close(); if (video) src.pause(); leave(box); setTimeout(() => { if (video) { src.removeAttribute('src'); src.load(); } URL.revokeObjectURL(url); }, 400); done(r); };
+    closeNow = () => finish(null); full(true);
+    try {
+      if (video) await new Promise((ok, no) => { src.onloadeddata = ok; src.onerror = no; setTimeout(no, 10000); src.load(); });
+      else await src.decode();
+      await Promise.all(['700 40px "Shake Classic"', '700 40px "Shake Wide"', '40px Bowlby'].map(f => document.fonts.load(f)).concat([badge, ...Object.values(art)].map(i => i.decode().catch(() => {}))));
+    } catch { if (!over) { say(video ? 'This phone can’t play that video.' : 'Couldn’t open that photo.'); finish(null); } return; }
+    if (over) return;
+    const w0 = video ? src.videoWidth : src.naturalWidth, h0 = video ? src.videoHeight : src.naturalHeight, k = Math.min(1, (video ? 1280 : 1600) / Math.max(w0, h0));
+    const W = Math.max(2, Math.round(w0 * k / 2) * 2), H = Math.max(2, Math.round(h0 * k / 2) * 2), unit = Math.min(W, H) / 100;
+    // The picture's size on screen is fixed now, so the keyboard can't squash it later.
+    const sw = document.documentElement.clientWidth, sh = Math.max(innerHeight, document.documentElement.clientHeight), a = W / H / (sw / sh);
+    const scale = a > .72 && a < 1.4 ? Math.max(sw / W, sh / H) : Math.min(sw / W, sh / H), seen = Math.min(1, sw / (W * scale));
+    const canvas = el('canvas', { id: 'canvas', width: W, height: H }), g = canvas.getContext('2d');
+    if (video && !(secs = Number.isFinite(src.duration) ? src.duration : secs)) secs = MAX_EDIT + 1;
+    const canEdit = !video || secs <= MAX_EDIT;
+
+    // On screen the filter is drawn by the phone's graphics chip; look() makes the same thing for the finished file.
+    const tint = el('i'), edge = el('i');
+    const board = el('div', { id: 'board', style: `width:${W * scale}px;height:${H * scale}px;left:${(sw - W * scale) / 2}px;top:${(sh - H * scale) / 2}px` }, src, tint, edge, canvas);
+    const wear = f => { src.style.filter = f.css || 'none'; tint.style.cssText = f.tint ? `background:${f.tint[1]};opacity:${f.tint[2]};mix-blend-mode:${f.tint[0]}` : ''; edge.style.cssText = f.edge ? `background:radial-gradient(circle,#0000 35%,rgba(0,0,0,${f.edge}) 100%)` : ''; };
+    function look(c, from, f, w, h) {
+      if (canFilter) c.filter = f.css || 'none';
+      c.drawImage(from, 0, 0, w, h); if (canFilter) c.filter = 'none';
+      if (f.tint) { c.globalCompositeOperation = f.tint[0]; c.globalAlpha = f.tint[2]; c.fillStyle = f.tint[1]; c.fillRect(0, 0, w, h); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }
+      if (f.edge) { const R = Math.hypot(w, h) / 2, r = c.createRadialGradient(w / 2, h / 2, R * .35, w / 2, h / 2, R); r.addColorStop(0, '#0000'); r.addColorStop(1, `rgba(0,0,0,${f.edge})`); c.fillStyle = r; c.fillRect(0, 0, w, h); }
+    }
+    function extras(c, skip) {
+      c.lineCap = c.lineJoin = 'round';
+      for (const m of marks) { c.strokeStyle = m.color; c.lineWidth = m.size * unit; c.beginPath(); m.pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); if (m.pts.length === 1) c.lineTo(m.pts[0][0] + .1, m.pts[0][1]); c.stroke(); }
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      for (const t of texts) {
+        if (t === skip) continue;
+        if (t.sticker) { t.w = t.h = t.size * unit; c.drawImage(art[t.sticker], t.x - t.w / 2, t.y - t.h / 2, t.w, t.h); continue; }
+        const px = t.size * unit; c.font = `700 ${px}px ${FONTS[t.font].css}`; c.fillStyle = t.color;
+        const ls = lines(c, t.text, W * seen * .9); t.w = Math.max(px, ...ls.map(l => c.measureText(l).width)); t.h = Math.max(1, ls.length) * px * 1.15;
+        ls.forEach((l, i) => c.fillText(l, t.x, t.y + (i - (ls.length - 1) / 2) * px * 1.15));
+      }
+    }
+    let queued = false;
+    const redraw = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!over && !baking) { g.clearRect(0, 0, W, H); extras(g, tool === 'text' ? cur : null); } }); };
+
+    // ---------- tools ----------
+    const panel = el('div', { id: 'panel' }), tools = el('div', { className: 'tools' }), writer = el('div', { id: 'writer', hidden: true });
+    let ink = '#ff5fa8', pen = 1.6;
+    const chips = canFilter && canEdit ? FILTERS.map((f, i) => {
+      const s = 72, c = el('canvas', { width: s, height: s }), m = Math.min(w0, h0), sq = el('canvas', { width: s, height: s });
+      sq.getContext('2d').drawImage(src, (w0 - m) / 2, (h0 - m) / 2, m, m, 0, 0, s, s); look(c.getContext('2d'), sq, f, s, s);
+      return el('button', { id: 'filter-' + f.name, onclick: () => { filter = i; play('pick', i % 6); wear(f); panels(); } }, c, f.name);
+    }) : [];
+    function panels() {
+      const set = [chips.length && ['filters', 'Filters'], ['draw', 'Draw'], ['text', 'Text'], ['stickers', 'Stickers']].filter(Boolean);
+      tools.replaceChildren(...(canEdit ? set.map(([t, n]) => el('button', { id: 'tool-' + t, ariaPressed: String(tool === t), onclick: () => { cur = null; if (t === 'text') return write(null); tool = tool === t ? null : t; panels(); } }, n)) : [el('span', {}, `Editing works on videos up to ${MAX_EDIT} seconds.`)]));
+      const strip = panel.querySelector('.strip')?.scrollLeft, p = [];
+      if (tool === 'filters') { chips.forEach((c, i) => c.setAttribute('aria-pressed', i === filter)); p.push(el('div', { className: 'strip' }, ...chips)); }
+      if (tool === 'draw') p.push(colorRow(ink, c => { ink = c; }), el('div', { className: 'row' }, el('input', { type: 'range', min: .6, max: 6, step: .2, value: pen, ariaLabel: 'Brush size', oninput: e => { pen = +e.target.value; } }), el('button', { id: 'undo', onclick: () => { play('out'); marks.pop(); redraw(); } }, 'Undo')));
+      if (tool === 'stickers') {
+        // Tap one to add it, drag it into place; the last one touched can be resized or deleted.
+        if (cur) { const it = cur; p.push(el('div', { className: 'row' }, el('input', { type: 'range', min: 12, max: 90, step: 1, value: it.size, id: 'stickerSize', ariaLabel: 'Sticker size', oninput: e => { it.size = +e.target.value; redraw(); } }), el('button', { id: 'stickerDelete', onclick: () => { play('out'); texts.splice(texts.indexOf(it), 1); cur = null; panels(); redraw(); } }, 'Delete'))); }
+        p.push(el('div', { className: 'strip' }, ...stickerBtns(id => { cur = { sticker: id, x: W / 2 + (texts.length % 3 - 1) * 12 * unit, y: H * .4 + (texts.length % 2) * 12 * unit, size: 34 }; texts.push(cur); play('drop'); panels(); redraw(); })));
+      }
+      panel.replaceChildren(...p); const now = panel.querySelector('.strip'); if (strip && now) now.scrollLeft = strip;
+    }
+    // Typing happens on its own layer at the top, clear of the keyboard. Afterwards the words can be dragged; tap them to change them.
+    function write(t) {
+      const fresh = !t; cur = t || { text: '', font: 'classic', color: '#ffffff', x: W / 2, y: H * .42, size: 11 }; tool = 'text'; panels(); redraw();
+      const input = el('input', { id: 'editText', type: 'text', maxLength: 80, value: cur.text, placeholder: 'Type something', ariaLabel: 'Text', autocomplete: 'off', enterKeyHint: 'done', oninput: () => { cur.text = input.value; }, onkeydown: e => { if (e.key === 'Enter') end(); } });
+      const style = () => { input.style.fontFamily = FONTS[cur.font].css; input.style.color = cur.color; input.style.fontSize = Math.max(18, Math.min(54, cur.size * unit * scale)) + 'px'; };
+      const end = () => { cur.text = cur.text.trim(); if (!cur.text) { if (!fresh) texts.splice(texts.indexOf(cur), 1); } else if (fresh) texts.push(cur); play(cur.text ? 'place' : 'out'); cur = null; tool = null; input.blur(); writer.hidden = true; writer.replaceChildren(); panels(); redraw(); };
+      writer.replaceChildren(el('div', { className: 'row' }, el('button', { id: 'textDelete', onclick: () => { cur.text = ''; end(); } }, fresh ? 'Cancel' : 'Delete'), el('button', { id: 'textDone', onclick: end }, 'Done')), input, fontRow(cur.font, f => { cur.font = f; style(); }), colorRow(cur.color, c => { cur.color = c; style(); }),
+        el('input', { type: 'range', min: 5, max: 30, step: .5, value: cur.size, ariaLabel: 'Text size', oninput: e => { cur.size = +e.target.value; style(); } }));
+      writer.hidden = false; style(); input.focus();
+    }
+    const at = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]; };
+    let drag = null;
+    canvas.onpointerdown = e => {
+      if (!canEdit || baking || drag) return; const [x, y] = at(e); try { canvas.setPointerCapture(e.pointerId); } catch {}
+      if (tool === 'draw') { drag = { color: ink, size: pen, pts: [[x, y]] }; marks.push(drag); box.classList.add('touching'); return redraw(); }
+      const t = [...texts].reverse().find(t => Math.abs(x - t.x) < t.w / 2 + 5 * unit && Math.abs(y - t.y) < t.h / 2 + 4 * unit);
+      if (t) drag = { t, x, y, dx: t.x - x, dy: t.y - y };
+    };
+    canvas.onpointermove = e => {
+      if (!drag) return; const [x, y] = at(e);
+      if (drag.pts) { const [lx, ly] = drag.pts.at(-1); if (Math.hypot(x - lx, y - ly) > .4 * unit) drag.pts.push([x, y]); if (performance.now() - (drag.heard || 0) > 75) { drag.heard = performance.now(); play('scribble'); } }
+      else { if (Math.hypot(x - drag.x, y - drag.y) > 2 * unit) drag.moved = true; if (drag.moved) { box.classList.add('touching'); drag.t.x = Math.min(W, Math.max(0, x + drag.dx)); drag.t.y = Math.min(H, Math.max(0, y + drag.dy)); } }
+      redraw();
+    };
+    canvas.onpointerup = () => { const d = drag; drag = null; box.classList.remove('touching'); if (d?.moved) play('place'); if (d?.t?.sticker) { cur = d.t; tool = 'stickers'; panels(); } else if (d?.t && !d.moved) write(d.t); };
+    canvas.onpointercancel = () => { drag = null; box.classList.remove('touching'); };
+
+    // Videos are played through once and recorded again with the edits and the mark on top, then the end clip.
+    async function bake(progress) {
+      src.pause(); src.loop = false; src.muted = false; src.currentTime = 0;
+      const c = el('canvas', { width: W, height: H }), cg = c.getContext('2d', { alpha: false }), top = el('canvas', { width: W, height: H });
+      const tg = top.getContext('2d'); extras(tg); stampMark(tg, W, H, who); const paint = () => { look(cg, src, FILTERS[filter], W, H); cg.drawImage(top, 0, 0); }; paint();
+      const out = c.captureStream(30);
+      // A video can only be wired up for sound once, so saving and then sending share it.
+      try { if (!dest) { sound = new AudioContext(); dest = sound.createMediaStreamDestination(); sound.createMediaElementSource(src).connect(dest); } await sound.resume(); dest.stream.getAudioTracks().forEach(t => out.addTrack(t.clone())); } catch { src.muted = true; }
+      const type = recType(), rec = new MediaRecorder(out, { mimeType: type, videoBitsPerSecond: 3500000 }), parts = [];
+      rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
+      rec.start(500);
+      // Leaving the app pauses the work; coming back carries on.
+      const away = () => { if (document.hidden) { src.pause(); if (rec.state === 'recording') rec.pause(); } else { if (rec.state === 'paused') rec.resume(); if (!src.ended) src.play().catch(() => {}); } };
+      document.addEventListener('visibilitychange', away);
+      try {
+        await new Promise((ok, no) => {
+          src.onerror = no; let seenAt = -1, since = performance.now(); // gives up only if the video truly stops, however slow the phone
+          const watch = setInterval(() => { if (document.hidden || src.currentTime !== seenAt) { seenAt = src.currentTime; since = performance.now(); } else if (performance.now() - since > 6000) { clearInterval(watch); no(new Error('stuck')); } }, 500);
+          src.onended = () => { clearInterval(watch); ok(); };
+          const step = () => { if (over) { clearInterval(watch); return no(); } if (src.ended) return; paint(); progress(Math.min(.99, src.currentTime / secs)); raf = requestAnimationFrame(step); };
+          src.play().then(step, no);
+        });
+        await new Promise((ok, no) => {
+          let ms = 0, last = performance.now();
+          const step = now => { if (over) return no(); ms += Math.min(100, Math.max(0, now - last)); last = now; endClip(cg, W, H, ms); if (ms >= END) return ok(); raf = requestAnimationFrame(step); };
+          raf = requestAnimationFrame(step);
+        });
+      } finally { document.removeEventListener('visibilitychange', away); cancelAnimationFrame(raf); await new Promise(r => { rec.onstop = r; rec.state === 'inactive' ? r() : rec.stop(); }); out.getTracks().forEach(t => t.stop()); }
+      const b = new Blob(parts, { type: plain(rec.mimeType || type) }); if (!b.size) throw new Error('empty'); return b;
+    }
+    async function bakePhoto() { const c = el('canvas', { width: W, height: H }), cg = c.getContext('2d'); cg.fillStyle = '#fff'; cg.fillRect(0, 0, W, H); look(cg, src, FILTERS[filter], W, H); extras(cg); stampMark(cg, W, H, who); return toJpeg(c); }
+    // Makes the finished file once; saving and then sending without a change uses the same one.
+    async function finished(btn) {
+      const now = JSON.stringify([filter, marks, texts]); if (made?.now === now) return made.blob;
+      const words = btn.textContent; baking = true; ok.disabled = keepIt.disabled = true; tool = null; panels(); tools.inert = true; tools.style.opacity = .4;
+      try { const b = video ? await bake(p => { btn.textContent = `${Math.round(p * 100)}%`; }) : await bakePhoto(); made = { now, blob: b }; return b; }
+      finally {
+        baking = false; ok.disabled = keepIt.disabled = false; btn.textContent = words; tools.inert = false; tools.style.opacity = ''; redraw();
+        if (video && !over) { src.muted = true; src.loop = true; src.play().catch(() => {}); }
+      }
+    }
+    const oops = () => { if (!over) say('That didn’t work. Try again.'); };
+    const ok = el('button', { id: 'editDone', className: 'big', onclick: async () => { if (baking) return; try { finish({ kind, blob: await finished(ok) }); } catch { oops(); } } }, 'Put in envelope');
+    const keepIt = el('button', { id: 'editSave', className: 'big', onclick: async () => {
+      if (baking) return; let b; try { b = await finished(keepIt); } catch { return oops(); }
+      if (over) return; keepIt.disabled = true; try { await keep(b, kind); } finally { keepIt.disabled = false; }
+    } }, 'Save');
+    box = el('section', { id: 'edit', role: 'dialog', ariaLabel: 'Edit' }, board, el('div', { className: 'camTop' }, roundBtn('editClose', 'Close', X, () => finish(null))), el('div', { className: 'camLow' }, panel, tools, el('div', { className: 'finish' }, keepIt, ok)), writer);
+    document.body.append(box); panels(); if (video) src.play().catch(() => {});
+  });
+}
