@@ -2,11 +2,11 @@ import { Shaker } from '/motion.js';
 import { Mesh } from '/mesh.js';
 import { Feed } from '/feed.js';
 import { createTimeline } from '/timeline.js';
-import { VERSION, ADDRESSES, FONTS, MAX_THINGS, MAX_BUDDIES, MAX_POSTS, TEXT_MAX, STATUS_MAX, cleanName, cleanAddr, cleanPic, cleanFont, cleanColor, cleanStatus } from '/names.js';
+import { VERSION, ADDRESSES, FONTS, MAX_THINGS, MAX_BUDDIES, MAX_POSTS, CAPTION_MAX, cleanCaption, TEXT_MAX, STATUS_MAX, cleanName, cleanAddr, cleanPic, cleanFont, cleanColor, cleanStatus } from '/names.js';
 import { el, fontRow, colorRow, sticker, stickerBtns } from '/ui.js';
 import { play, soft, hush, soundOn, soundEverywhere, wakeSound } from '/sounds.js';
 import { TERMS, termsText } from '/terms.js';
-import { takeShot, editShot, cameraBusy, closeCamera } from '/camera.js';
+import { takeShot, editShot, markCopy, cameraBusy, closeCamera } from '/camera.js';
 
 const native = window.Native; // set only inside the Android app: phones talk directly, with no server
 
@@ -84,7 +84,7 @@ function connect() {
       secrets: { get: id => pals[id]?.k, set: (id, k) => { pals[id] = { ...pals[id], k }; save('pals', pals); } } });
     window.fromNative = (...a) => {
       if (a[0] === 'motion') shaker.reading({ x: a[1], y: a[2], z: a[3] }, null, performance.now());
-      else if (a[0] === 'shown') { shown = a[1]; if (!shown) { closeCamera(); tl.rest(); } }
+      else if (a[0] === 'shown') { shown = a[1]; if (!shown) { closeCamera(); tl.rest(); } else if (!$('sheet').open) tl.wake(); }
       else if (a[0] === 'open') tab(a[1]);
       else if (a[0] === 'back') back();
       else if (a[0] === 'inset') low(a[1]);
@@ -280,7 +280,7 @@ function chooseMedia(use = setFile, only) {
       edit({ kind, blob: f }, use);
     }); } }, 'Camera roll'));
 }
-async function edit(shot, use = setFile) { const e = await editShot(shot, address(me), toast, b => saveBlob(b, 'shake-' + Date.now().toString(36))); if (e) use(e.kind, e.blob); }
+async function edit(shot, use = setFile) { const e = await editShot(shot, address(me), toast, b => saveBlob(b, 'shake-' + Date.now().toString(36)), use !== setFile); if (e) use(e.kind, e.blob, e); }
 // The message a reply answers, small enough to travel with it.
 const reOf = async reply => reply && { kind: reply.kind, text: (reply.text || '').slice(0, 80), thumb: reply.blob && await thumbOf(reply) };
 // A reply is a status or a sticker; these two buttons switch between them.
@@ -378,14 +378,31 @@ const feed = native && new Feed({
     }
   },
 });
-const tl = feed && createTimeline({ feed, icon, face, address, sheet, closeSheet, toast, paintStatus, buzz, newPost, keepFile: p => saveBlob(p.blob, `shake-${p.id.slice(0, 6)}`), person: p => p.mine || p.by === mesh?.id ? me : { ...p.from, ...pals[p.by] } });
+const person = p => p.mine || p.by === mesh?.id ? me : { ...p.from, ...pals[p.by] };
+const tl = feed && createTimeline({ feed, icon, face, address, sheet, closeSheet, toast, paintStatus, buzz, newPost, keepFile, person });
+// Posts have no watermark; the copy that gets saved does. A video is recorded again for that, so it takes as long as it plays.
+async function keepFile(p) {
+  const name = `shake-${p.id.slice(0, 6)}`, who = address(person(p)); if (!p.clean) return saveBlob(p.blob, name);
+  if (p.kind === 'photo') try { return await saveBlob(await markCopy(p.blob, 'photo', who), name); } catch { play('oops'); return toast('Couldn’t save it.'); }
+  let stop = false; const src = el('video', { playsInline: true }), bar = el('i'), words = el('p', { role: 'status' }, 'Adding the watermark…');
+  tl.rest(); sheet(el('h2', {}, 'Saving video'), el('div', { className: 'saving' }, src), el('div', { className: 'track' }, bar), words, el('button', { className: 'plain', style: 'width:100%', onclick: closeSheet }, 'Cancel'));
+  $('sheet').onclose = () => { stop = true; };
+  try {
+    const b = await markCopy(p.blob, 'video', who, { src, stopped: () => stop || !src.isConnected, progress: t => { const all = Number.isFinite(src.duration) ? src.duration : p.secs, k = Math.min(1, t / (all || 30)); bar.style.transform = `scaleX(${k})`; words.textContent = `Adding the watermark… ${Math.round(k * 100)}%`; } });
+    if (stop || !src.isConnected) return; closeSheet(); await saveBlob(b, name);
+  } catch { if (!stop && src.isConnected) { closeSheet(); play('oops'); toast('Couldn’t save it.'); } }
+  finally { tl.wake(); }
+}
 function newPost() {
   const done = p => { play('whoosh'); feed.add(p); $('v-timeline').scrollTop = 0; toast('Posted! Your buddies get it when they’re near you.'); };
-  const file = async (kind, blob) => {
+  // A GIF skips the editor, so it asks for its caption here.
+  const gif = blob => { const url = URL.createObjectURL(blob), box = el('textarea', { id: 'words', maxLength: CAPTION_MAX, placeholder: 'Write a caption', ariaLabel: 'Caption' }); sheet(el('h2', {}, 'Post a GIF'), el('div', { className: 'saving' }, el('img', { src: url, alt: '' })), box, el('button', { className: 'big', id: 'loadIt', onclick: () => { closeSheet(); file('photo', blob, { cap: box.value }); } }, 'Post')); };
+  const file = async (kind, blob, more) => {
+    if (!more) return gif(blob);
     try { if (kind === 'photo') blob = await shrink(blob); } catch { return toast('Couldn’t open that photo.'); }
     if (blob.size > maxFile) return toast(`Too big. The limit is ${Math.round(maxFile / 1048576)} MB.`);
     const url = URL.createObjectURL(blob), type = (blob.type || 'video/mp4').split(';')[0];
-    const thumb = await preview(kind, url); URL.revokeObjectURL(url); done({ kind, type, blob, thumb });
+    const thumb = await preview(kind, url); URL.revokeObjectURL(url); done({ kind, type, blob, thumb, cap: cleanCaption(more.cap), secs: Math.round(more.secs || 0), clean: type !== 'image/gif' });
   };
   const go = { text: () => compose('text', null, done), status: () => compose('status', null, done), photo: () => chooseMedia(file, 'photo'), video: () => chooseMedia(file, 'video'), sticker: () => pickSticker(null, done) };
   sheet(el('h2', {}, 'New post'), el('div', { className: 'postKinds' }, ...Object.entries({ text: 'Text', status: 'Status', photo: 'Photo', video: 'Video', sticker: 'Stickers' }).map(([k, n]) => el('button', { id: 'post-' + k, onclick: go[k] }, icon(k), n))),

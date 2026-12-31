@@ -69,3 +69,7 @@ test('you can react on your own posts too, and buddies see it', async () => {
   await go.meet(a, b); b.f.react(only(b), { vote: 1 }); await wait(); assert.equal(a.f.view(p).up, 2); v = b.f.view(only(b)); assert.deepEqual([v.up, v.likes, v.my.like], [2, 1, undefined]);
   a.f.react(p, { vote: -1 }); await wait(); v = b.f.view(only(b)); assert.deepEqual([v.up, v.down], [1, 1]);
 });
+test('a caption and the no-watermark note travel with a post', async () => {
+  const [a, b, go] = phones('ada', 'bea'); a.f.add({ kind: 'video', type: 'video/mp4', blob: 'V', cap: 'x'.repeat(400), secs: 4, clean: true }); await go.meet(a, b);
+  const p = only(b); assert.deepEqual([p.cap.length, p.secs, p.clean], [150, 4, true]);
+});

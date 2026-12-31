@@ -1,6 +1,6 @@
 // The Timeline. Everyone keeps their own posts, and buddies copy them when their phones are close.
 // The phone that made a post keeps the real count of votes, stickers, likes and comments.
-import { MAX_POSTS, STICKER_IDS, cleanName, cleanThumb, cleanWords, cleanComment } from './names.js';
+import { MAX_POSTS, STICKER_IDS, cleanName, cleanThumb, cleanWords, cleanComment, cleanCaption } from './names.js';
 
 const MEDIA = { photo: /^image\/(jpeg|png|webp|gif)$/, video: /^video\/[\w.+-]+$/ }, ID = /^[0-9a-f]{16}$/;
 const newId = () => [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -32,7 +32,8 @@ export class Feed {
   }
   erase(p) { if (!p.mine) return; this.remove(p); for (const id of this.near()) this.sendList(id); }
   eraseComment(p, cid) { if (!p.mine) return; p.comments = p.comments.filter(c => c.id !== cid); this.save(p); this.share(p); }
-  pack({ id, kind, text, font, color, type, thumb, ts }) { return { id, kind, text, font, color, type, thumb, ts }; }
+  // clean: no watermark in the file, so it has to be added when someone saves a copy.
+  pack({ id, kind, text, font, color, type, thumb, ts, cap, secs, clean }) { return { id, kind, text, font, color, type, thumb, ts, cap, secs, clean }; }
   sendList(id) { return this.send(id, { op: 'list', ids: this.by().map(p => p.id) }); }
   // Someone's own reaction is left out of the counts they get, because their phone adds it itself.
   tally(p, except) {
@@ -122,7 +123,7 @@ export class Feed {
   }
   take(who, i) {
     if (!i || !ID.test(i.id) || this.posts.has(i.id)) return;
-    const words = i.kind === 'photo' || i.kind === 'video' ? MEDIA[i.kind].test(i.type) && { kind: i.kind, type: i.type, thumb: cleanThumb(i.thumb) } : cleanWords({ kind: i.kind, text: i.text, font: i.font, color: i.color });
+    const words = i.kind === 'photo' || i.kind === 'video' ? MEDIA[i.kind].test(i.type) && { kind: i.kind, type: i.type, thumb: cleanThumb(i.thumb), cap: cleanCaption(i.cap), secs: count(i.secs), clean: i.clean === true } : cleanWords({ kind: i.kind, text: i.text, font: i.font, color: i.color });
     if (!words) return;
     const p = { ...words, id: i.id, by: who.id, from: who, ts: when(i.ts), my: {} }; this.save(p);
     for (const old of this.by(who.id).slice(MAX_POSTS)) this.remove(old);

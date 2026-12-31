@@ -1,4 +1,4 @@
-export const VERSION = '1.9.8.2'; // keep the same as versionName in android/app/build.gradle
+export const VERSION = '1.9.9'; // keep the same as versionName in android/app/build.gradle
 // Usernames, addresses and profile pictures. Shared by the app, the phone-to-phone code and the server.
 export const ADDRESSES = {
   shake: { at: '@shake!!.apk', label: 'Normal distance', about: 'Same room', signal: -82 },
@@ -16,12 +16,13 @@ export const FONTS = {
   system: { label: 'System', css: 'system-ui, Roboto, sans-serif' },
 };
 export const COLORS = ['#ffffff', '#1a1208', '#e5133f', '#ff7a00', '#ffd400', '#19b35a', '#19c5d1', '#0a5bd6', '#8a3ffc', '#ff5fa8'];
-export const MAX_THINGS = 3, MAX_BUDDIES = 3, TEXT_MAX = 600, STATUS_MAX = 30, MAX_POSTS = 20, COMMENT_MAX = 150;
+export const MAX_THINGS = 3, MAX_BUDDIES = 3, TEXT_MAX = 600, STATUS_MAX = 30, MAX_POSTS = 20, COMMENT_MAX = 150, CAPTION_MAX = 150;
 export const STICKER_IDS = ['hi', 'haha', 'love', 'sad', 'angry', 'cool', 'sleepy', 'wow', 'party', 'nice', 'nope', 'brb', 'silly', 'sick', 'woohoo', 'freezing', 'sob', 'smirk'];
 export const cleanFont = f => Object.hasOwn(FONTS, f) ? f : 'system';
 export const cleanColor = (c, or = '#1a1208') => /^#[0-9a-f]{6}$/i.test(c) ? c : or;
 const cut = (s, n) => [...String(s ?? '').trim()].slice(0, n).join('');
 export const cleanStatus = s => cut(s, STATUS_MAX);
+export const cleanCaption = s => cut(s, CAPTION_MAX) || undefined;
 export const cleanComment = s => cut(s, COMMENT_MAX);
 const THUMB = /^data:image\/jpeg;base64,[\w+/=]+$/;
 export const cleanThumb = (t, max = 24000) => typeof t === 'string' && t.length <= max && THUMB.test(t) ? t : undefined;

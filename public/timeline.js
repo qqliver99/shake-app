@@ -11,7 +11,7 @@ export function createTimeline({ feed, icon, face, address, person, sheet, close
 
   const locked = (p, what) => { play('oops'); toast(`Locked. Get near ${name(p)} to ${what}.`); };
   const lock = () => icon('lock', 'lock');
-  // The watermark is part of every photo and video, so the saved copy has it too.
+  // Saves a copy with the watermark of whoever posted it.
   const saver = p => (p.kind === 'photo' || p.kind === 'video') && p.blob && el('button', { className: 'keep', ariaLabel: `Save this ${p.kind}`, onclick: async e => { const b = e.currentTarget; b.disabled = true; await keepFile(p); b.disabled = false; } }, icon('save'));
   // The buttons under a post, or down the side of a video.
   function acts(p, video) {
@@ -46,7 +46,7 @@ export function createTimeline({ feed, icon, face, address, person, sheet, close
   }
   const card = p => el('div', { className: 'card post', id: 'post-' + p.id },
     el('div', { className: 'who' }, face(person(p)), el('span', {}, p.mine ? 'You' : address(person(p))), el('time', {}, ago(p.ts)), saver(p), p.mine && el('button', { className: 'plain bin', onclick: () => sure(p) }, 'Delete')),
-    el('div', { className: 'taps', onclick: e => tap(p, e, p.kind === 'video' && (() => watch(p))) }, body(p)), chips(p), acts(p));
+    el('div', { className: 'taps', onclick: e => tap(p, e, p.kind === 'video' && (() => watch(p))) }, body(p)), p.cap && el('p', { className: 'cap' }, p.cap), chips(p), acts(p));
   function sure(p) {
     sheet(el('h2', {}, 'Delete this post?'), el('p', {}, 'It also goes from your buddies’ phones the next time you’re near them.'),
       el('div', { className: 'row' }, el('button', { onclick: closeSheet }, 'Keep it'), el('button', { id: 'reallyDelete', style: 'background:var(--hot)', onclick: () => { closeSheet(); play('out'); feed.erase(p); } }, 'Delete')));
@@ -123,30 +123,40 @@ export function createTimeline({ feed, icon, face, address, person, sheet, close
   // ---------- videos, one per screen ----------
   function openReel(first) {
     const items = feed.list().filter(p => p.kind === 'video' && p.blob).map(p => {
-      const v = el('video', { loop: true, playsInline: true, poster: p.thumb || '' }), side = el('div', { className: 'side' }), got = el('div', {});
-      const box = el('div', { className: 'reelItem' }, v, side, el('div', { className: 'reelWho' }, el('div', { className: 'who' }, face(person(p)), el('span', {}, p.mine ? 'You' : address(person(p))), el('time', {}, ago(p.ts))), got));
-      v.addEventListener('click', e => tap(p, e, () => { if (v.paused) v.play().catch(() => {}); else v.pause(); }));
-      return { p, v, side, box, chips: got };
+      const v = el('video', { loop: true, playsInline: true, preload: 'auto' }), side = el('div', { className: 'side' }), got = el('div', {}), bar = el('i');
+      const blur = el('div', { className: 'reelBack' }); if (p.thumb) blur.style.backgroundImage = `url(${p.thumb})`;
+      const box = el('div', { className: 'reelItem' }, blur, v, el('div', { className: 'reelPaused', ariaHidden: 'true' }, icon('play')), side,
+        el('div', { className: 'reelWho' }, el('div', { className: 'who' }, face(person(p)), el('span', {}, p.mine ? 'You' : address(person(p)), ' ', el('time', {}, ago(p.ts)))), p.cap && el('p', { className: 'cap', onclick: e => e.currentTarget.classList.toggle('all') }, p.cap), got),
+        el('div', { className: 'reelBar' }, bar));
+      v.addEventListener('click', e => tap(p, e, () => { if (v.paused) { box.classList.remove('paused'); v.play().catch(() => {}); } else { box.classList.add('paused'); v.pause(); } }));
+      v.addEventListener('playing', () => box.classList.add('on'));
+      return { p, v, side, box, bar, chips: got };
     });
     const list = el('div', { className: 'reels' }, ...items.map(i => i.box));
     const box = el('section', { id: 'reel', role: 'dialog', ariaLabel: 'Videos' }, list, el('button', { id: 'reelClose', className: 'round', ariaLabel: 'Close', onclick: closeReel }, '×'));
     document.body.append(box); reel = { box, items, now: null }; paint(); play('open');
     items.find(i => i.p === first)?.box.scrollIntoView({ behavior: 'instant' });
-    // Only the video on screen is loaded, so a long list doesn't slow the phone down.
+    const drop = i => { if (!i.v.src) return; i.v.pause(); i.v.removeAttribute('src'); i.v.load(); i.box.classList.remove('on'); };
+    // The videos just above and below are made ready too, so swiping is smooth. The rest are let go, to spare the phone.
     reel.watch = new IntersectionObserver(all => { for (const e of all) {
-      const i = items.find(k => k.box === e.target);
-      if (e.isIntersecting) { if (reel) reel.now = i; if (!i.v.src) i.v.src = src(i.p); i.v.play().catch(() => { i.v.muted = true; i.v.play().catch(() => {}); }); }
-      else if (i.v.src) { i.v.pause(); i.v.removeAttribute('src'); i.v.load(); }
+      const i = items.find(k => k.box === e.target), n = items.indexOf(i); if (!reel) return;
+      if (!e.isIntersecting) { i.v.pause(); continue; }
+      reel.now = i; items.forEach((k, m) => { if (Math.abs(m - n) > 1) drop(k); else if (!k.v.src) k.v.src = src(k.p); if (k !== i) { k.v.pause(); k.box.classList.remove('paused'); } });
+      if (i.v.currentTime > 0 && !i.box.classList.contains('paused')) i.v.currentTime = 0;
+      start(i);
     } }, { root: list, threshold: .6 });
     items.forEach(i => reel.watch.observe(i.box));
+    const tick = () => { if (!reel) return; const i = reel.now; if (i) { const all = Number.isFinite(i.v.duration) ? i.v.duration : i.p.secs; i.bar.style.transform = `scaleX(${all ? Math.min(1, i.v.currentTime / all) : 0})`; } requestAnimationFrame(tick); }; tick();
   }
+  const start = i => i.v.play().catch(e => { if (e.name !== 'NotAllowedError') return; i.v.muted = true; i.v.play().catch(() => {}); });
   function closeReel() {
     if (!reel) return; const r = reel; reel = null; r.watch.disconnect(); play('close');
-    r.items.forEach(i => { i.v.pause(); i.v.removeAttribute('src'); i.v.load(); }); r.box.classList.add('out'); r.box.inert = true; setTimeout(() => r.box.remove(), 220);
+    r.items.forEach(i => i.v.pause()); r.box.classList.add('out'); r.box.inert = true; setTimeout(() => { r.box.remove(); r.items.forEach(i => { i.v.removeAttribute('src'); i.v.load(); }); }, 240);
   }
-  const rest = () => reel?.items.forEach(i => i.v.pause()); // the app went to the background
+  const rest = () => reel?.items.forEach(i => i.v.pause()); // the app went to the background, or something else needs the sound
+  const wake = () => { const i = reel?.now; if (i && !i.box.classList.contains('paused')) start(i); };
 
   $('tlPost').onclick = newPost;
   $('tlUpdate').onclick = () => { const near = [...new Set(feed.near())]; if (!near.length) { play('oops'); return toast('No shake buddy nearby. Get close, with SHAKE!! open on both phones.'); } near.forEach(id => feed.sync(id, true)); feed.pull(); };
-  return { draw, burst, onShake, closeReel, rest, watching: () => !!reel };
+  return { draw, burst, onShake, closeReel, rest, wake, watching: () => !!reel };
 }

@@ -1,7 +1,7 @@
 // The camera, and the editor for drawing, text and filters.
 import { el, fontRow, colorRow, stickerBtns } from './ui.js';
 import { STICKERS, stickerUrl } from './stickers.js';
-import { FONTS } from './names.js';
+import { FONTS, CAPTION_MAX } from './names.js';
 import { play, soft, hush } from './sounds.js';
 
 export const MAX_RECORD = 30, MAX_EDIT = 60;
@@ -131,23 +131,79 @@ function endClip(c, w, h, ms) {
   logo(c, 0, 0, 17 * u, '#1a1208'); c.restore();
 }
 
-// Resolves with { blob, kind }, marked with who it is from, or null if closed.
-// keep(blob, kind) saves a copy to the phone and says how that went.
-export function editShot({ kind, blob, secs }, who, say, keep) {
+// Plays a video through once and records it again with whatever paint() puts on top, then the end clip.
+// sound: { dest, ac }, kept between goes, because a video can only be wired up for sound once.
+async function film(src, W, H, paint, { end, sound, progress, stopped }) {
+  src.pause(); src.loop = false; src.muted = false; src.currentTime = 0;
+  const c = el('canvas', { width: W, height: H }), cg = c.getContext('2d', { alpha: false }); paint(cg);
+  const out = c.captureStream(30);
+  try { if (!sound.dest) { sound.ac = new AudioContext(); sound.dest = sound.ac.createMediaStreamDestination(); sound.ac.createMediaElementSource(src).connect(sound.dest); } await sound.ac.resume(); sound.dest.stream.getAudioTracks().forEach(t => out.addTrack(t.clone())); } catch { src.muted = true; }
+  const type = recType(), rec = new MediaRecorder(out, { mimeType: type, videoBitsPerSecond: 3500000 }), parts = [];
+  rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
+  rec.start(500);
+  // Leaving the app pauses the work; coming back carries on.
+  const away = () => { if (document.hidden) { src.pause(); if (rec.state === 'recording') rec.pause(); } else { if (rec.state === 'paused') rec.resume(); if (!src.ended) src.play().catch(() => {}); } };
+  document.addEventListener('visibilitychange', away);
+  try {
+    await new Promise((ok, no) => {
+      src.onerror = no; let seenAt = -1, since = performance.now(); // gives up only if the video truly stops, however slow the phone
+      const watch = setInterval(() => { if (stopped()) { clearInterval(watch); no(new Error('stopped')); } else if (document.hidden || src.currentTime !== seenAt) { seenAt = src.currentTime; since = performance.now(); } else if (performance.now() - since > 6000) { clearInterval(watch); no(new Error('stuck')); } }, 500);
+      src.onended = () => { clearInterval(watch); ok(); };
+      const step = () => { if (stopped()) { clearInterval(watch); return no(new Error('stopped')); } if (src.ended) return; paint(cg); progress(src.currentTime); requestAnimationFrame(step); };
+      src.play().then(step, no);
+    });
+    if (end) await new Promise((ok, no) => {
+      let ms = 0, last = performance.now();
+      const step = now => { if (stopped()) return no(new Error('stopped')); ms += Math.min(100, Math.max(0, now - last)); last = now; endClip(cg, W, H, ms); if (ms >= END) return ok(); requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    });
+  } finally { document.removeEventListener('visibilitychange', away); src.onended = src.onerror = null; await new Promise(r => { rec.onstop = r; rec.state === 'inactive' ? r() : rec.stop(); }); out.getTracks().forEach(t => t.stop()); }
+  const b = new Blob(parts, { type: plain(rec.mimeType || type) }); if (!b.size) throw new Error('empty'); return b;
+}
+const artReady = () => Promise.all(['700 40px "Shake Classic"', '700 40px "Shake Wide"', '40px Bowlby'].map(f => document.fonts.load(f)).concat([badge, ...Object.values(art)].map(i => i.decode().catch(() => {}))));
+const sized = (w, h, most) => { const k = Math.min(1, most / Math.max(w, h)); return [w, h].map(n => Math.max(2, Math.round(n * k / 2) * 2)); };
+// A copy of a clean photo or video with the mark of whoever made it. src: the <video> to play it in, while the person waits.
+export async function markCopy(blob, kind, who, { src, progress, stopped } = {}) {
+  await artReady(); const url = URL.createObjectURL(blob);
+  try {
+    if (kind === 'photo') {
+      const img = el('img', { src: url }); await img.decode(); const W = img.naturalWidth, H = img.naturalHeight, c = el('canvas', { width: W, height: H }), g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(img, 0, 0); stampMark(g, W, H, who); return await toJpeg(c);
+    }
+    await new Promise((ok, no) => { src.onloadeddata = ok; src.onerror = no; setTimeout(no, 10000); src.src = url; src.load(); });
+    const [W, H] = sized(src.videoWidth, src.videoHeight, 1280), mark = el('canvas', { width: W, height: H }), sound = {}; stampMark(mark.getContext('2d'), W, H, who);
+    try { return await film(src, W, H, c => { c.drawImage(src, 0, 0, W, H); c.drawImage(mark, 0, 0); }, { end: true, sound, progress, stopped }); } finally { sound.ac?.close(); src.pause(); }
+  } finally { URL.revokeObjectURL(url); }
+}
+
+const P = { // the editor's own icons
+  filters: '<circle cx="12" cy="8.500" r="5"/><circle cx="8" cy="15" r="5"/><circle cx="16" cy="15" r="5"/>',
+  draw: '<path d="M4 20l1.200-4.800L16 4.400a2.200 2.200 0 0 1 3.200 0l.4.4a2.200 2.200 0 0 1 0 3.200L8.800 18.800zM14 6.500l3.500 3.500"/>',
+  text: '<path d="M5 7V4.500h14V7M12 4.500v15M9 19.500h6"/>',
+  stickers: '<path d="M20 13V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h6zM20 13h-4a3 3 0 0 0-3 3v4M8.500 9v.5M15 9v.5M8.500 13a4 4 0 0 0 3.500 1.500"/>',
+  save: '<path d="M12 4v11M7 10.500l5 5 5-5M5 20h14"/>',
+  go: '<path d="M4 12h15M13 5.500l6.500 6.500-6.500 6.500"/>',
+};
+const pic = k => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${P[k]}</svg>`; return t.content.firstChild; };
+const railBtn = (id, k, label, props) => el('button', { id, className: 'railBtn', ...props }, el('i', {}, pic(k)), label);
+
+// Resolves with { blob, kind, cap, secs }, or null if closed. An envelope gets the marked file; a post gets the clean one and can have a caption.
+// keep(blob, kind) saves a marked copy to the phone and says how that went.
+export function editShot({ kind, blob, secs }, who, say, keep, post = false) {
   return new Promise(async done => {
     const url = URL.createObjectURL(blob), video = kind === 'video';
     const src = video ? el('video', { src: url, muted: true, loop: true, playsInline: true, preload: 'auto' }) : el('img', { src: url, alt: '' });
-    let over = false, raf, sound, dest, made, tool = null, filter = 0, cur = null, baking = false, box; const marks = [], texts = [];
-    const finish = r => { if (over) return; over = true; closeNow = null; full(false); cancelAnimationFrame(raf); sound?.close(); if (video) src.pause(); leave(box); setTimeout(() => { if (video) { src.removeAttribute('src'); src.load(); } URL.revokeObjectURL(url); }, 400); done(r); };
+    const fromCamera = video && !!secs, wire = {}, made = {}; let cap = '', over = false, tool = null, filter = 0, cur = null, baking = false, box; const marks = [], texts = [];
+    const finish = r => { if (over) return; over = true; closeNow = null; full(false); wire.ac?.close(); if (video) src.pause(); leave(box); setTimeout(() => { if (video) { src.removeAttribute('src'); src.load(); } URL.revokeObjectURL(url); }, 400); done(r); };
     closeNow = () => finish(null); full(true);
     try {
       if (video) await new Promise((ok, no) => { src.onloadeddata = ok; src.onerror = no; setTimeout(no, 10000); src.load(); });
       else await src.decode();
-      await Promise.all(['700 40px "Shake Classic"', '700 40px "Shake Wide"', '40px Bowlby'].map(f => document.fonts.load(f)).concat([badge, ...Object.values(art)].map(i => i.decode().catch(() => {}))));
+      await artReady();
     } catch { if (!over) { say(video ? 'This phone can’t play that video.' : 'Couldn’t open that photo.'); finish(null); } return; }
     if (over) return;
-    const w0 = video ? src.videoWidth : src.naturalWidth, h0 = video ? src.videoHeight : src.naturalHeight, k = Math.min(1, (video ? 1280 : 1600) / Math.max(w0, h0));
-    const W = Math.max(2, Math.round(w0 * k / 2) * 2), H = Math.max(2, Math.round(h0 * k / 2) * 2), unit = Math.min(W, H) / 100;
+    const w0 = video ? src.videoWidth : src.naturalWidth, h0 = video ? src.videoHeight : src.naturalHeight, [W, H] = sized(w0, h0, video ? 1280 : 1600);
+    const unit = Math.min(W, H) / 100;
     // The picture's size on screen is fixed now, so the keyboard can't squash it later.
     const sw = document.documentElement.clientWidth, sh = Math.max(innerHeight, document.documentElement.clientHeight), a = W / H / (sw / sh);
     const scale = a > .72 && a < 1.4 ? Math.max(sw / W, sh / H) : Math.min(sw / W, sh / H), seen = Math.min(1, sw / (W * scale));
@@ -181,7 +237,7 @@ export function editShot({ kind, blob, secs }, who, say, keep) {
     const redraw = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!over && !baking) { g.clearRect(0, 0, W, H); extras(g, tool === 'text' ? cur : null); } }); };
 
     // ---------- tools ----------
-    const panel = el('div', { id: 'panel' }), tools = el('div', { className: 'tools' }), writer = el('div', { id: 'writer', hidden: true });
+    const panel = el('div', { id: 'panel' }), tools = el('div', { className: 'tools' }), rail = el('div', { className: 'rail' }), writer = el('div', { id: 'writer', hidden: true });
     let ink = '#ff5fa8', pen = 1.6;
     const chips = canFilter && canEdit ? FILTERS.map((f, i) => {
       const s = 72, c = el('canvas', { width: s, height: s }), m = Math.min(w0, h0), sq = el('canvas', { width: s, height: s });
@@ -190,8 +246,8 @@ export function editShot({ kind, blob, secs }, who, say, keep) {
     }) : [];
     function panels() {
       const set = [chips.length && ['filters', 'Filters'], ['draw', 'Draw'], ['text', 'Text'], ['stickers', 'Stickers']].filter(Boolean);
-      tools.replaceChildren(...(canEdit ? set.map(([t, n]) => el('button', { id: 'tool-' + t, ariaPressed: String(tool === t), onclick: () => { cur = null; if (t === 'text') return write(null); tool = tool === t ? null : t; panels(); } }, n)) : [el('span', {}, `Editing works on videos up to ${MAX_EDIT} seconds.`)]));
-      const strip = panel.querySelector('.strip')?.scrollLeft, p = [];
+      tools.replaceChildren(...(canEdit ? set.map(([t, n]) => railBtn('tool-' + t, t, n, { ariaPressed: String(tool === t), onclick: () => { cur = null; if (t === 'text') return write(null); tool = tool === t ? null : t; panels(); } })) : []));
+      const strip = panel.querySelector('.strip')?.scrollLeft, p = canEdit ? [] : [el('span', {}, `Editing works on videos up to ${MAX_EDIT} seconds.`)];
       if (tool === 'filters') { chips.forEach((c, i) => c.setAttribute('aria-pressed', i === filter)); p.push(el('div', { className: 'strip' }, ...chips)); }
       if (tool === 'draw') p.push(colorRow(ink, c => { ink = c; }), el('div', { className: 'row' }, el('input', { type: 'range', min: .6, max: 6, step: .2, value: pen, ariaLabel: 'Brush size', oninput: e => { pen = +e.target.value; } }), el('button', { id: 'undo', onclick: () => { play('out'); marks.pop(); redraw(); } }, 'Undo')));
       if (tool === 'stickers') {
@@ -199,7 +255,7 @@ export function editShot({ kind, blob, secs }, who, say, keep) {
         if (cur) { const it = cur; p.push(el('div', { className: 'row' }, el('input', { type: 'range', min: 12, max: 90, step: 1, value: it.size, id: 'stickerSize', ariaLabel: 'Sticker size', oninput: e => { it.size = +e.target.value; redraw(); } }), el('button', { id: 'stickerDelete', onclick: () => { play('out'); texts.splice(texts.indexOf(it), 1); cur = null; panels(); redraw(); } }, 'Delete'))); }
         p.push(el('div', { className: 'strip' }, ...stickerBtns(id => { cur = { sticker: id, x: W / 2 + (texts.length % 3 - 1) * 12 * unit, y: H * .4 + (texts.length % 2) * 12 * unit, size: 34 }; texts.push(cur); play('drop'); panels(); redraw(); })));
       }
-      panel.replaceChildren(...p); const now = panel.querySelector('.strip'); if (strip && now) now.scrollLeft = strip;
+      panel.replaceChildren(...p); panel.hidden = !p.length; const now = panel.querySelector('.strip'); if (strip && now) now.scrollLeft = strip;
     }
     // Typing happens on its own layer at the top, clear of the keyboard. Afterwards the words can be dragged; tap them to change them.
     function write(t) {
@@ -211,6 +267,14 @@ export function editShot({ kind, blob, secs }, who, say, keep) {
         el('input', { type: 'range', min: 5, max: 30, step: .5, value: cur.size, ariaLabel: 'Text size', oninput: e => { cur.size = +e.target.value; style(); } }));
       writer.hidden = false; style(); input.focus();
     }
+    // The caption is typed up there too.
+    function caption() {
+      tool = null; cur = null; panels();
+      const input = el('textarea', { id: 'capText', maxLength: CAPTION_MAX, value: cap, placeholder: 'Write a caption', ariaLabel: 'Caption', enterKeyHint: 'done', oninput: () => { left.textContent = `${input.value.length} of ${CAPTION_MAX}`; }, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); end(); } } }), left = el('small', {}, `${cap.length} of ${CAPTION_MAX}`);
+      const end = () => { cap = input.value.trim(); play(cap ? 'place' : 'out'); input.blur(); writer.hidden = true; writer.replaceChildren(); capShow(); };
+      writer.replaceChildren(el('div', { className: 'row' }, el('b', {}, 'Caption'), el('button', { id: 'textDone', onclick: end }, 'Done')), input, left); writer.hidden = false; input.focus();
+    }
+    const capBtn = post && el('button', { id: 'caption', onclick: caption }), capShow = () => { if (!capBtn) return; capBtn.textContent = cap || 'Add a caption…'; capBtn.classList.toggle('some', !!cap); }; capShow();
     const at = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]; };
     let drag = null;
     canvas.onpointerdown = e => {
@@ -228,54 +292,33 @@ export function editShot({ kind, blob, secs }, who, say, keep) {
     canvas.onpointerup = () => { const d = drag; drag = null; box.classList.remove('touching'); if (d?.moved) play('place'); if (d?.t?.sticker) { cur = d.t; tool = 'stickers'; panels(); } else if (d?.t && !d.moved) write(d.t); };
     canvas.onpointercancel = () => { drag = null; box.classList.remove('touching'); };
 
-    // Videos are played through once and recorded again with the edits and the mark on top, then the end clip.
-    async function bake(progress) {
-      src.pause(); src.loop = false; src.muted = false; src.currentTime = 0;
-      const c = el('canvas', { width: W, height: H }), cg = c.getContext('2d', { alpha: false }), top = el('canvas', { width: W, height: H });
-      const tg = top.getContext('2d'); extras(tg); stampMark(tg, W, H, who); const paint = () => { look(cg, src, FILTERS[filter], W, H); cg.drawImage(top, 0, 0); }; paint();
-      const out = c.captureStream(30);
-      // A video can only be wired up for sound once, so saving and then sending share it.
-      try { if (!dest) { sound = new AudioContext(); dest = sound.createMediaStreamDestination(); sound.createMediaElementSource(src).connect(dest); } await sound.resume(); dest.stream.getAudioTracks().forEach(t => out.addTrack(t.clone())); } catch { src.muted = true; }
-      const type = recType(), rec = new MediaRecorder(out, { mimeType: type, videoBitsPerSecond: 3500000 }), parts = [];
-      rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
-      rec.start(500);
-      // Leaving the app pauses the work; coming back carries on.
-      const away = () => { if (document.hidden) { src.pause(); if (rec.state === 'recording') rec.pause(); } else { if (rec.state === 'paused') rec.resume(); if (!src.ended) src.play().catch(() => {}); } };
-      document.addEventListener('visibilitychange', away);
-      try {
-        await new Promise((ok, no) => {
-          src.onerror = no; let seenAt = -1, since = performance.now(); // gives up only if the video truly stops, however slow the phone
-          const watch = setInterval(() => { if (document.hidden || src.currentTime !== seenAt) { seenAt = src.currentTime; since = performance.now(); } else if (performance.now() - since > 6000) { clearInterval(watch); no(new Error('stuck')); } }, 500);
-          src.onended = () => { clearInterval(watch); ok(); };
-          const step = () => { if (over) { clearInterval(watch); return no(); } if (src.ended) return; paint(); progress(Math.min(.99, src.currentTime / secs)); raf = requestAnimationFrame(step); };
-          src.play().then(step, no);
-        });
-        await new Promise((ok, no) => {
-          let ms = 0, last = performance.now();
-          const step = now => { if (over) return no(); ms += Math.min(100, Math.max(0, now - last)); last = now; endClip(cg, W, H, ms); if (ms >= END) return ok(); raf = requestAnimationFrame(step); };
-          raf = requestAnimationFrame(step);
-        });
-      } finally { document.removeEventListener('visibilitychange', away); cancelAnimationFrame(raf); await new Promise(r => { rec.onstop = r; rec.state === 'inactive' ? r() : rec.stop(); }); out.getTracks().forEach(t => t.stop()); }
-      const b = new Blob(parts, { type: plain(rec.mimeType || type) }); if (!b.size) throw new Error('empty'); return b;
+    const top = mark => { const c = el('canvas', { width: W, height: H }), tg = c.getContext('2d'); extras(tg); if (mark) stampMark(tg, W, H, who); return c; };
+    async function bake(mark, progress) {
+      const over2 = top(mark);
+      return film(src, W, H, c => { look(c, src, FILTERS[filter], W, H); c.drawImage(over2, 0, 0); }, { end: mark, sound: wire, progress: t => progress(Math.min(.99, t / secs)), stopped: () => over });
     }
-    async function bakePhoto() { const c = el('canvas', { width: W, height: H }), cg = c.getContext('2d'); cg.fillStyle = '#fff'; cg.fillRect(0, 0, W, H); look(cg, src, FILTERS[filter], W, H); extras(cg); stampMark(cg, W, H, who); return toJpeg(c); }
-    // Makes the finished file once; saving and then sending without a change uses the same one.
-    async function finished(btn) {
-      const now = JSON.stringify([filter, marks, texts]); if (made?.now === now) return made.blob;
-      const words = btn.textContent; baking = true; ok.disabled = keepIt.disabled = true; tool = null; panels(); tools.inert = true; tools.style.opacity = .4;
-      try { const b = video ? await bake(p => { btn.textContent = `${Math.round(p * 100)}%`; }) : await bakePhoto(); made = { now, blob: b }; return b; }
+    async function bakePhoto(mark) { const c = el('canvas', { width: W, height: H }), cg = c.getContext('2d'); cg.fillStyle = '#fff'; cg.fillRect(0, 0, W, H); look(cg, src, FILTERS[filter], W, H); cg.drawImage(top(mark), 0, 0); return toJpeg(c); }
+    // Makes the finished file once; using it again without a change takes no time.
+    const bar = el('i'), busyText = el('b', {}), busy = el('div', { id: 'baking', role: 'status' }, busyText, el('div', { className: 'track' }, bar));
+    async function finished(mark, words) {
+      if (!mark && fromCamera && !filter && !marks.length && !texts.length) return blob; // nothing to add, so nothing to wait for
+      const now = JSON.stringify([filter, marks, texts]); if (made[mark]?.now === now) return made[mark].blob;
+      const show = p => { busyText.textContent = `${words} ${Math.round(p * 100)}%`; bar.style.transform = `scaleX(${p})`; };
+      baking = true; tool = null; panels(); show(0); if (video) box.classList.add('baking'); ok.disabled = keepIt.disabled = true;
+      try { const b = video ? await bake(mark, show) : await bakePhoto(mark); made[mark] = { now, blob: b }; return b; }
       finally {
-        baking = false; ok.disabled = keepIt.disabled = false; btn.textContent = words; tools.inert = false; tools.style.opacity = ''; redraw();
+        baking = false; ok.disabled = keepIt.disabled = false; box.classList.remove('baking'); redraw();
         if (video && !over) { src.muted = true; src.loop = true; src.play().catch(() => {}); }
       }
     }
     const oops = () => { if (!over) say('That didn’t work. Try again.'); };
-    const ok = el('button', { id: 'editDone', className: 'big', onclick: async () => { if (baking) return; try { finish({ kind, blob: await finished(ok) }); } catch { oops(); } } }, 'Put in envelope');
-    const keepIt = el('button', { id: 'editSave', className: 'big', onclick: async () => {
-      if (baking) return; let b; try { b = await finished(keepIt); } catch { return oops(); }
+    const ok = el('button', { id: 'editDone', className: 'big', onclick: async () => { if (baking) return; try { finish({ kind, blob: await finished(!post, 'Getting it ready'), cap, secs: video ? secs : 0 }); } catch { oops(); } } }, post ? 'Post' : 'Put in envelope', pic('go'));
+    const keepIt = railBtn('editSave', 'save', 'Save', { onclick: async () => {
+      if (baking) return; let b; try { b = await finished(true, 'Saving'); } catch { return oops(); }
       if (over) return; keepIt.disabled = true; try { await keep(b, kind); } finally { keepIt.disabled = false; }
-    } }, 'Save');
-    box = el('section', { id: 'edit', role: 'dialog', ariaLabel: 'Edit' }, board, el('div', { className: 'camTop' }, roundBtn('editClose', 'Close', X, () => finish(null))), el('div', { className: 'camLow' }, panel, tools, el('div', { className: 'finish' }, keepIt, ok)), writer);
+    } });
+    rail.append(tools, keepIt);
+    box = el('section', { id: 'edit', role: 'dialog', ariaLabel: 'Edit' }, board, el('div', { className: 'camTop' }, roundBtn('editClose', 'Close', X, () => finish(null))), rail, el('div', { className: 'camLow' }, panel, capBtn, ok), busy, writer);
     document.body.append(box); panels(); if (video) src.play().catch(() => {});
   });
 }
