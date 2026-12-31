@@ -4,7 +4,7 @@ export const TERMS = 1;
 export const TERMS_DATE = '31 December 2026';
 export const TEXT = [
   ['The short version', 'Be kind, hold on to your phone, and only share things you’re allowed to share. You are responsible for what you send and post. SHAKE!! is free and comes as it is, with no promises.'],
-  ['1. Agreeing', 'By tapping “I agree” or using SHAKE!!, you agree to these terms. If you don’t agree, please don’t use it. If you’re under 18, ask a parent or guardian to read this and agree for you first. “We” and “us” mean whoever made SHAKE!!.'],
+  ['1. Agreeing', 'By tapping “I agree” or using SHAKE!!, you agree to these terms. If you don’t agree, please don’t use it. If you’re under 13, ask a parent or guardian to read this and agree for you first. “We” and “us” mean whoever made SHAKE!!.'],
   ['2. Your stuff is your responsibility', 'What you send, post, comment or put on your profile is yours, and so is the responsibility for it. We don’t see it, check it or approve it. Only share things you made or have permission to share, and ask people before you share photos, videos or recordings of them.'],
   ['3. What you must not do', 'Don’t use SHAKE!! to bully, threaten, harass or scare anyone, to pretend to be someone else, to share sexual content, private information, scams, viruses or anything illegal, or to break anyone’s rights. Never share sexual content involving anyone under 18.'],
   ['4. Other people', 'We don’t control what other people send you or do with what you send them. Only shake with people you trust. If someone bothers you, remove them in People and stop sharing with them. If you’re in danger, or something is against the law, tell the police or an adult you trust.'],
