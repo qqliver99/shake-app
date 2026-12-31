@@ -13,6 +13,8 @@ outbox on the sender's phone until the two phones are in radio range. The backgr
 
 The Timeline (`public/feed.js` and `public/timeline.js`) is Android only: posts copy between phones that have shaken before, whenever they are close.
 
+The terms and conditions are in `public/terms.js`. Raise `TERMS` there after a change that matters, and everyone is asked to agree again.
+
 To rebuild: open `android/` in Android Studio, or run `gradle assembleRelease` there.
 The signing key is not in this repository. Without it the build still works, but comes out unsigned.
 Keep `android/shake.keystore` and `android/signing.properties` private and backed up: updates only install over the old app if signed with that key.

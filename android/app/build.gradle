@@ -5,7 +5,7 @@ if (keyFile.exists()) keyFile.withInputStream { keys.load(it) }
 android {
     namespace 'app.shake.phone'
     compileSdk 35
-    defaultConfig { applicationId 'app.shake.phone'; minSdk 24; targetSdk 34; versionCode 14; versionName '1.9.8' }
+    defaultConfig { applicationId 'app.shake.phone'; minSdk 24; targetSdk 34; versionCode 15; versionName '1.9.8.1' }
     compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11 }
     sourceSets.main.assets.srcDirs = ['../../public'] // the same screens as the web version
     signingConfigs { if (keyFile.exists()) release { storeFile rootProject.file(keys.file); storePassword keys.password; keyAlias keys.alias; keyPassword keys.password } }

@@ -1,5 +1,5 @@
 // Opens the app shell even on bad signal; always prefers the newest version.
-const SHELL = ['/', '/app.js', '/motion.js', '/mesh.js', '/feed.js', '/timeline.js', '/duals.js', '/names.js', '/ui.js', '/camera.js', '/sounds.js', '/stickers.js', '/classic.woff2', '/wide.woff2', '/style.css', '/bowlby.woff2', '/icon-192.png'];
+const SHELL = ['/', '/app.js', '/motion.js', '/mesh.js', '/feed.js', '/timeline.js', '/duals.js', '/names.js', '/ui.js', '/terms.js', '/camera.js', '/sounds.js', '/stickers.js', '/classic.woff2', '/wide.woff2', '/style.css', '/bowlby.woff2', '/icon-192.png'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open('shake').then(c => c.addAll(SHELL))); });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {

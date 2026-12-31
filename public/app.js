@@ -5,6 +5,7 @@ import { createTimeline } from '/timeline.js';
 import { VERSION, ADDRESSES, FONTS, MAX_THINGS, MAX_BUDDIES, MAX_POSTS, TEXT_MAX, STATUS_MAX, cleanName, cleanAddr, cleanPic, cleanFont, cleanColor, cleanStatus } from '/names.js';
 import { el, fontRow, colorRow, sticker, stickerBtns } from '/ui.js';
 import { play, soft, hush, soundOn, soundEverywhere, wakeSound } from '/sounds.js';
+import { TERMS, termsText } from '/terms.js';
 import { takeShot, editShot, cameraBusy, closeCamera } from '/camera.js';
 
 const native = window.Native; // set only inside the Android app: phones talk directly, with no server
@@ -662,5 +663,10 @@ profileForm($('hiForm'), 'name', { name: '', addr: 'shake', pic: '', hue: Math.f
 }, 'Start shaking', true);
 $('wakeBtn').onclick = start;
 if (native) $('hiNote').textContent = 'Your phone will ask to find nearby devices. SHAKE!! needs no internet: your stuff goes straight to your friend’s phone.';
-if (native && me) start(); else $(me ? 'wake' : 'hi').hidden = false; // a tap is needed each time: phones only allow motion and sound after one
+$('readTerms').onclick = () => sheet(el('h2', {}, 'Terms and conditions'), termsText(), el('button', { className: 'big', onclick: closeSheet }, 'Close'));
+// Nothing starts, not even looking for phones, until the terms are agreed to.
+if (read('terms', 0) < TERMS) {
+  $('termsText').replaceChildren(termsText()); $('terms').hidden = false;
+  $('agree').onclick = () => { save('terms', TERMS); $('terms').hidden = true; $('termsText').replaceChildren(); if (me) start(); else $('hi').hidden = false; };
+} else if (native && me) start(); else $(me ? 'wake' : 'hi').hidden = false; // a tap is needed each time: phones only allow motion and sound after one
 if (!native) navigator.serviceWorker?.register('/sw.js').catch(() => {});

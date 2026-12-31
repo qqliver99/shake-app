@@ -150,7 +150,7 @@ dialog[open]{animation:pop .22s cubic-bezier(.2,1.3,.5,1)}dialog[open]::backdrop
 .dots{display:flex;gap:8px;justify-content:center;margin-top:18px}.dots i{width:10px;height:10px;border-radius:50%;background:var(--ink);opacity:.25}.dots .now{opacity:1}
 #hi h2{font-size:30px;text-align:center;margin-bottom:14px}
 @media(prefers-reduced-motion:reduce){*,*::before,::backdrop{animation:none!important;transition:none!important}}
-#sounds{width:100%;margin:12px 0 20px;background:var(--paper);color:var(--ink);border:3px solid var(--ink)}#sounds[aria-pressed=false]{opacity:.7}
+#sounds,#readTerms{width:100%;margin:12px 0 0;background:var(--paper);color:var(--ink);border:3px solid var(--ink)}#sounds[aria-pressed=false]{opacity:.7}
 .sticker,.card .sticker{display:block;width:min(200px,60%);max-height:none;aspect-ratio:1;margin:auto;background:none;border-radius:0;object-fit:contain;filter:drop-shadow(0 1px 3px #0005)}.thing .sticker{inset:3px;width:calc(100% - 6px);height:calc(100% - 6px)}.quote .sticker,.card .quote .sticker{width:52px;height:52px;margin:0}
 .stickers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:14px}.pickSticker{background:none;padding:2px}.pickSticker .sticker{width:100%}.pickSticker:active .sticker{transform:scale(.88)}
 .strip .pickSticker{background:none;padding:0;width:74px}
@@ -186,3 +186,5 @@ body:has(#reel) #toast{bottom:auto;top:calc(84px + env(safe-area-inset-top))}
 @keyframes upPop{0%{transform:translateY(30px) scale(0) rotate(-20deg)}30%{transform:scale(1.25) rotate(6deg)}45%{transform:scale(1)}65%{transform:scale(1);opacity:1}100%{transform:translateY(-130px) scale(.7);opacity:0}}
 @keyframes upBit{from{transform:translate(0,20px) scale(.3);opacity:1}to{transform:translate(calc(var(--i)*90px),calc(-120px + var(--i)*var(--i)*45px)) rotate(calc(var(--i)*30deg)) scale(1);opacity:0}}
 @media(prefers-reduced-motion:reduce){.upPop .bit{display:none}}
+#readTerms{margin-bottom:20px}#terms{justify-content:flex-start;overflow:hidden}#terms h2{font-size:30px}#termsText{flex:1;min-height:0;width:100%;max-width:560px;display:flex}#terms .big{flex:none;margin:0}#terms small{margin:0}
+.terms{overflow:auto;background:var(--paper);border-radius:18px;padding:12px 16px;text-align:left;width:100%}.terms h3{font:700 18px/1.3 system-ui,Roboto,sans-serif;margin-top:16px}.terms p{margin:4px 0;font-size:16px}dialog .terms{max-height:58dvh}
