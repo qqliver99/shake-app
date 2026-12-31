@@ -47,3 +47,6 @@ Then open the link on both phones. "Add to Home Screen" makes it a full-screen a
 - New people confirm each other's name once. After that, shakes go straight through, even when closeness can't be checked.
 - Files wait in server memory, and are deleted on landing or after 15 minutes. What you receive is kept on your phone.
 - Limits: 50 MB a file, 250 MB in total. Change them in `createApp` in `server.js`.
+
+## The ad
+`ad/ad.html` is the 33-second ad, made from real app screens. `ad/make.sh` turns it into a video with the voice, music and sounds.

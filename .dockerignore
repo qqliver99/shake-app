@@ -6,3 +6,5 @@ android/local.properties
 android/signing.properties
 android/shake.keystore
 *.apk
+
+ad
