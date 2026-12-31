@@ -49,4 +49,4 @@ Then open the link on both phones. "Add to Home Screen" makes it a full-screen a
 - Limits: 50 MB a file, 250 MB in total. Change them in `createApp` in `server.js`.
 
 ## The ad
-`ad/ad.html` is the 33-second ad, made from real app screens. `ad/make.sh` turns it into a video with the voice, music and sounds.
+`ad/ad.html` is the 33-second ad, made from real app screens. `ad/make.sh` turns it into a video with the voice, music and sounds. `ad/creepy.html` and `ad/creepy.sh` do the same for the creepy test pattern.

@@ -1,0 +1,90 @@
+<!DOCTYPE html><meta charset="utf-8"><title>SHAKE!! please stand by</title>
+<!-- A test pattern that goes wrong. Open in a browser to watch it without sound. creepy.sh makes the video. -->
+<style>@font-face{font-family:Bowlby;src:url(../public/bowlby.woff2)}html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}b{font:1px Bowlby;position:absolute;opacity:0}</style><b>x</b><canvas id="tv" width="1920" height="1080"></canvas>
+<script>
+const LENGTH = 43;
+// [when, how long, how strong]. creepy.py reads this line too, so the crackles match.
+const GLITCH = [[5.2,0.15,0.25],[7.4,0.2,0.4],[9.0,0.55,0.5],[11.2,0.2,0.4],[12.6,0.5,0.7],[14.7,0.5,0.8],[17.0,0.4,0.7],[18.6,1.2,1.0],[22.4,0.2,0.4],[25.1,0.25,0.5],[27.3,0.3,0.6],[28.6,0.8,1.0],[31.4,0.3,0.5],[33.0,0.3,0.5],[34.6,1.6,1.0],[40.3,0.3,0.5],[41.3,0.5,0.9]];
+const W = 960, H = 720, tv = document.getElementById('tv').getContext('2d', { alpha: false }), mk = (w = W, h = H) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c.getContext('2d'); };
+const g = mk(), one = mk(), sum = mk(), grain = mk(320, 240), bent = mk(1440, 1080);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); }, mix = (a, b, k) => a + (b - a) * k;
+const rnd = seed => { let s = (Math.floor(seed * 7919) + 13) % 2147483646 + 1; return () => (s = s * 16807 % 2147483647) / 2147483647; };
+const glitch = t => GLITCH.reduce((m, [a, d, v]) => t >= a && t < a + d ? Math.max(m, v) : m, 0);
+const text = (s, x, y, px, col, font = 'Bowlby', align = 'center') => { g.font = `${font === 'Bowlby' ? '' : '700 '}${px}px ${font}`; g.textAlign = align; g.textBaseline = 'middle'; g.fillStyle = col; g.fillText(s, x, y); };
+function logo(x, y, px, rot = -.06, face = '#e5133f', shade = '#1a1208') { g.save(); g.translate(x, y); g.rotate(rot); text('SHAKE!!', px * .06, px * .06, px, shade); text('SHAKE!!', 0, 0, px, face); g.restore(); }
+// Eyes that open (o: 0 to 1) and look towards lx, ly.
+function eyes(x, y, r, gap, o, lx = 0, ly = 0, col = '#f4efe0') {
+  if (o <= .02) return;
+  for (const s of [-1, 1]) { g.save(); g.translate(x + s * gap, y); g.beginPath(); g.ellipse(0, 0, r, r * o, 0, 0, 7); g.fillStyle = col; g.fill(); g.clip(); g.beginPath(); g.arc(lx * r * .4, ly * r * .4, r * .3, 0, 7); g.fillStyle = '#050304'; g.fill(); g.restore(); }
+}
+function smile(x, y, w, k, col = '#f4efe0') { // far too many teeth
+  if (k <= .02) return; const dip = w * .42 * k, n = 15, top = u => y + dip * (1 - (2 * u - 1) ** 2) * .55, low = u => y + dip * (1 - (2 * u - 1) ** 2) * 1.25;
+  for (let i = 0; i < n; i++) { const a = i / n, b = (i + .86) / n, m = (a + b) / 2, X = u => x + (u - .5) * w; g.beginPath(); g.moveTo(X(a), top(a)); g.lineTo(X(b), top(b)); g.lineTo(X(m) + w * .012, low(m)); g.lineTo(X(m) - w * .012, low(m)); g.fillStyle = col; g.fill(); }
+}
+function pattern(t, wrong, words, eye) {
+  const bars = ['#e9e4d4', '#ffd400', '#19b7c9', '#1fa855', '#b52ba8', '#e5133f', '#1f4fd8'], sick = ['#6d6a60', '#6b5a10', '#1c3b3d', '#1a3a24', '#3a1436', '#5a0a1a', '#101a40'];
+  const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), melt = wrong * 60;
+  g.fillStyle = '#111'; g.fillRect(0, 0, W, H);
+  bars.forEach((c, i) => { const a = hex(c), b = hex(sick[i]); g.fillStyle = `rgb(${a.map((v, k) => mix(v, b[k], wrong) | 0)})`; const x = i * W / 7, y = 470 + melt * (1 + Math.sin(i * 2.1 + t)); g.fillRect(x, 0, W / 7 + 1, y); });
+  for (let i = 0; i < 12; i++) { const v = Math.round(i / 11 * 255 * (1 - wrong * .6)); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(i * W / 12, 610, W / 12 + 1, 110); }
+  g.strokeStyle = `rgba(255,255,255,${.35 - wrong * .2})`; g.lineWidth = 2; g.beginPath(); for (let x = 0; x <= W; x += 80) { g.moveTo(x, 0); g.lineTo(x, 610); } for (let y = 40; y < 610; y += 80) { g.moveTo(0, y); g.lineTo(W, y); } g.stroke();
+  const cx = W / 2, cy = 290, R = 222; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fillStyle = `rgb(${mix(255, 20, wrong) | 0},${mix(212, 8, wrong) | 0},${mix(0, 10, wrong) | 0})`; g.fill(); g.lineWidth = 9; g.strokeStyle = wrong > .6 ? '#8a8474' : '#fff'; g.stroke();
+  const w = wrong * Math.sin(t * 31) * 5; logo(cx + w, cy - 70 + wrong * 14, 84, -.06 + wrong * .05 * Math.sin(t * 2), wrong > .6 ? '#8c0c22' : '#e5133f', wrong > .6 ? '#000' : '#1a1208');
+  g.fillStyle = '#1a1208'; g.fillRect(cx - R + 34, cy + 8, 2 * R - 68, 74); if (!eye) text('CHANNEL 19', cx, cy + 47, 34, wrong > .6 ? '#9b927c' : '#fff');
+  if (eye) { eyes(cx, cy + 45, 26, 66, eye, 0, 0); }
+  text('TEST PATTERN', cx, cy + 122, 24, wrong > .6 ? '#9b927c' : '#1a1208');
+  g.fillStyle = '#0b0a0c'; g.fillRect(120, 520, W - 240, 76); text(words, cx, 560, words.length > 20 ? 34 : 42, wrong > .6 ? '#ff2b4a' : '#fff');
+}
+function finder(t) { // it is looking for buddies, and finds one
+  const k = t - 20; g.fillStyle = '#0a1216'; g.fillRect(0, 0, W, H); const cx = W / 2, cy = 338;
+  for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(cx, cy, 56 + i * 56, 0, 7); g.strokeStyle = `rgba(255,212,0,${.6 - i * .09})`; g.lineWidth = 3; g.stroke(); }
+  const p = k % 1.5 / 1.5; g.beginPath(); g.arc(cx, cy, 20 + p * 210, 0, 7); g.strokeStyle = `rgba(255,212,0,${.7 * (1 - p)})`; g.lineWidth = 6; g.stroke();
+  g.fillStyle = '#ffd400'; g.beginPath(); g.roundRect(cx - 15, cy - 26, 30, 52, 7); g.fill(); g.fillStyle = '#05080a'; g.fillRect(cx - 10, cy - 18, 20, 33); text('YOU', cx, cy + 44, 17, '#ffd400');
+  text(k < 2.4 ? 'LOOKING FOR BUDDIES…' : '1 BUDDY NEARBY', cx, 66, 40, k < 2.4 ? '#ffd400' : '#ff2b4a');
+  if (k < 2.4) return; const steps = [[2.4, 40], [3.7, 21], [5.0, 9], [6.1, 3], [7.0, 1], [7.8, 0]], i = steps.findLastIndex(s => k >= s[0]), d = [218, 170, 122, 82, 50, 24][i], a = 2.3 + i * .55;
+  g.save(); const x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d; g.fillStyle = '#ff2b4a'; g.shadowColor = '#ff2b4a'; g.shadowBlur = 30; g.beginPath(); g.arc(x, y, 13 + 2 * Math.sin(k * 9), 0, 7); g.fill(); g.restore();
+  text('?????@shake!!.apk', cx, 592, 30, '#d8d2c0', 'monospace'); text(i === 5 ? 'BEHIND YOU' : steps[i][1] + ' m away', cx, 642, i === 5 ? 48 : 34, i === 5 ? '#ff2b4a' : '#d8d2c0', i === 5 ? 'Bowlby' : 'monospace');
+}
+function envelope(t) {
+  const k = t - 29.4, z = 1 + smooth((k - 4.6) / 2.2) * 2.6; g.fillStyle = '#040203'; g.fillRect(0, 0, W, H);
+  const q = g.createRadialGradient(W / 2, 380, 40, W / 2, 380, 520); q.addColorStop(0, '#3a0610'); q.addColorStop(1, '#040203'); g.fillStyle = q; g.fillRect(0, 0, W, H);
+  g.save(); g.translate(W / 2, 370); g.scale(z, z); const rattle = k < 2 ? Math.max(0, Math.sin(k * 5)) * Math.sin(k * 60) * 6 : Math.sin(k * 47) * 1.6; g.translate(rattle, 0); g.rotate(rattle * .004);
+  const w = 440, h = 270, o = smooth((k - 2) / 1.6), top = -h / 2 + 30;
+  g.fillStyle = '#6d0a1c'; g.beginPath(); g.roundRect(-w / 2, top, w, h, 16); g.fill();
+  if (o > 0) { g.fillStyle = '#000'; g.beginPath(); g.moveTo(-w / 2 + 10, top + 4); g.lineTo(0, top - 150 * o); g.lineTo(w / 2 - 10, top + 4); g.lineTo(w / 2 - 10, top + 40 + 150 * o); g.quadraticCurveTo(0, top + 90 + 170 * o, -w / 2 + 10, top + 40 + 150 * o); g.fill(); }
+  g.fillStyle = o > .5 ? '#8c0f26' : '#a01230'; g.beginPath(); g.moveTo(-w / 2, top + 6); g.lineTo(w / 2, top + 6); g.lineTo(0, top + mix(150, -175, o)); g.fill(); if (o > .3) { g.fillStyle = '#000'; g.beginPath(); g.moveTo(-w / 2 + 26, top + 7); g.lineTo(w / 2 - 26, top + 7); g.lineTo(0, top + mix(150, -175, o) + 18); g.fill(); }
+  eyes(0, top + 34, 25, 62, smooth((k - 3.3) / .5) * (k > 4.1 && k < 4.22 ? .05 : 1), Math.sin(k * 1.3) * (k < 4.3 ? .9 : 0), 0); smile(0, top + 78, 250, smooth((k - 4.1) / 1.5)); g.restore();
+  if (k < 4.4) text(k < 2 ? 'YOU GOT 1 THING' : 'IT PUT ITSELF IN', W / 2, 640, 36, '#d8d2c0');
+}
+function scene(t) {
+  if (t < 19.5) {
+    const wrong = smooth((t - 11) / 8), odd = t > 9 && t < 9.55; // for a blink, it says something else
+    return pattern(t, wrong, odd || (t > 12.6 && t < 14.9) ? 'PLEASE STAND STILL' : t >= 14.9 ? (t > 17.2 ? 'IT CAN FEEL YOU SHAKING' : 'DO NOT SHAKE YOUR PHONE') : 'PLEASE STAND BY', t > 16.4 ? smooth((t - 16.4) / .6) : 0);
+  }
+  if (t < 20) { g.fillStyle = '#040405'; return g.fillRect(0, 0, W, H); }
+  if (t < 29.4) return finder(t); if (t < 36.2) return envelope(t);
+  if (t < 38.4) { g.fillStyle = '#000'; g.fillRect(0, 0, W, H); if (t > 36.9) text('now you’re theirs.', W / 2, H / 2, 30, `rgba(216,210,192,${smooth((t - 36.9) / .6)})`, 'monospace'); return; }
+  pattern(t, 0, t > 41.3 ? 'SHAKE BACK' : 'PLEASE STAND BY', t > 40.4 ? (t > 40.95 && t < 41.05 ? .05 : smooth((t - 40.4) / .25)) : 0);
+}
+function seek(t) {
+  const G = glitch(t), beat = Math.floor(t * 12), r = rnd(beat + 5), quiet = t >= 36.2 && t < 38.4, base = quiet ? .5 : 2 + smooth((t - 6) / 25) * 3 * (t < 36);
+  g.save(); scene(t); g.restore();
+  if (G && !quiet) for (let i = 0; i < 4 + G * 13; i++) { const y = r() * H, h = 6 + r() * 60 * G; g.drawImage(g.canvas, 0, y, W, h, (r() - .5) * 260 * G, y + (r() < .2 ? (r() - .5) * 120 * G : 0), W, h); }
+  sum.globalCompositeOperation = 'source-over'; sum.fillStyle = '#000'; sum.fillRect(0, 0, W, H); // red, green and blue drift apart
+  [['#f00', -1], ['#0f0', 0], ['#00f', 1]].forEach(([c, s]) => { one.globalCompositeOperation = 'copy'; one.drawImage(g.canvas, 0, 0); one.globalCompositeOperation = 'multiply'; one.fillStyle = c; one.fillRect(0, 0, W, H); sum.globalCompositeOperation = 'lighter'; sum.drawImage(one.canvas, s * (base + G * 16), s * G * 3); });
+  tv.fillStyle = '#000'; tv.fillRect(0, 0, 1920, 1080); tv.save(); const off = clamp((t - 41.9) / .28);
+  tv.beginPath(); tv.roundRect(240, 0, 1440, 1080, 46); tv.clip();
+  if (off > 0) { const h = Math.max(4, 1080 * (1 - smooth(off * 1.3))), w = off > .77 ? 1440 * (1 - smooth((off - .77) / .23)) : 1440; if (off < 1) { tv.drawImage(sum.canvas, 960 - w / 2, 540 - h / 2, w, h); tv.fillStyle = `rgba(230,240,255,${off * .8})`; tv.fillRect(960 - w / 2, 540 - h / 2, w, h); } tv.restore(); return; }
+  const roll = G > .85 ? Math.sin(t * 9) * 70 : 0, z = 1.02; bent.fillStyle = '#000'; bent.fillRect(0, 0, 1440, 1080);
+  for (let y = 0; y < 1080; y += 12) { const bend = Math.sin(y * .011 + t * 2.3) * (1 + base * .5) + (Math.sin(y * .05 + t * 40) > .93 ? 9 * G : 0) + Math.max(0, y - 1030) * .7 * Math.sin(t * 25); const sy = ((y - roll) / 1080 * H + H) % H; bent.drawImage(sum.canvas, 0, Math.min(sy, H - 8), W, 8, bend - 14, y, 1440 * z, 12.6); }
+  tv.filter = 'blur(1.1px)'; tv.drawImage(bent.canvas, 240, 0); tv.filter = 'none';
+  const n = rnd(Math.floor(t * 30) + 99), d = grain.createImageData(320, 240); let s = Math.floor(n() * 1e9) | 1; for (let i = 0; i < d.data.length; i += 4) { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; const v = s >>> 24; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } grain.putImageData(d, 0, 0);
+  tv.globalAlpha = quiet ? .05 : .09 + G * .16; tv.drawImage(grain.canvas, 240, 0, 1440, 1080); tv.globalAlpha = 1;
+  const band = (t * 190) % 1500 - 200; const bq = tv.createLinearGradient(0, band, 0, band + 200); bq.addColorStop(0, '#fff0'); bq.addColorStop(.5, '#ffffff12'); bq.addColorStop(1, '#fff0'); tv.fillStyle = bq; tv.fillRect(240, band, 1440, 200);
+  if (G) for (let i = 0; i < 5 * G; i++) { tv.fillStyle = `rgba(235,235,245,${.2 + r() * .4})`; tv.fillRect(240 + r() * 1100, r() * 1080, 80 + r() * 500, 2 + r() * 5); }
+  tv.fillStyle = '#0000002e'; for (let y = 0; y < 1080; y += 4) tv.fillRect(240, y, 1440, 2);
+  const v = tv.createRadialGradient(960, 540, 420, 960, 540, 980); v.addColorStop(0, '#0000'); v.addColorStop(1, '#000000c8'); tv.fillStyle = v; tv.fillRect(240, 0, 1440, 1080); tv.restore();
+}
+seek(0);
+if (!location.search.includes('render')) document.fonts.load('40px Bowlby').then(() => { const t0 = performance.now(); (function go() { seek((performance.now() - t0) / 1000 % LENGTH); requestAnimationFrame(go); })(); });
+</script>
