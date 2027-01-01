@@ -2,6 +2,8 @@
 
 Shake two phones together to swap text, photos, videos, audio and statuses, or to start a Dual.
 
+Speaks 10 languages (Settings → 🌐 Language). The words are in `public/lang/`, one file per language; `npm test` says if one is missing.
+
 ## Android app (phone to phone, no internet)
 Install `shake.apk` on both phones. The phones find each other over Bluetooth and Wi-Fi using Google Nearby Connections.
 Needs Android 7+ with Google Play services. The screens are the same files as the web version (`public/`);

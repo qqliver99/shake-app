@@ -7,6 +7,7 @@ import { el, fontRow, colorRow, sticker, stickerBtns } from '/ui.js';
 import { buzz, buzzOn, play, soft, hush, soundOn, soundEverywhere, wakeSound } from '/sounds.js';
 import { TERMS, termsText } from '/terms.js';
 import { INTRO, playIntro, introOn, skipIntro } from '/intro.js';
+import { T, lang, LANGS, useLang, phoneLang, labels } from '/lang.js';
 import { takeShot, editShot, markCopy, cameraBusy, closeCamera } from '/camera.js';
 
 const native = window.Native; // set only inside the Android app: phones talk directly, with no server
@@ -49,11 +50,13 @@ const GAMES = {
   rps: ['Rock Paper Shake', 'Pick your hand in secret, then shake to throw it.'],
 };
 const KINDS = { text: 'Text', media: 'Media', audio: 'Audio', status: 'Status', sticker: 'Stickers' };
-const NAMES = { text: 'a message', photo: 'a photo', video: 'a video', audio: 'a sound', status: 'a status', sticker: 'a sticker' };
+const NAMES = { text: 'Message', photo: 'Photo', video: 'Video', audio: 'Sound', status: 'Status', sticker: 'Sticker' };
+const SENT = { text: '{0} sent you a message', photo: '{0} sent you a photo', video: '{0} sent you a video', audio: '{0} sent you a sound', status: '{0} sent you a status', sticker: '{0} sent you a sticker' };
 
 // ---------- saved on this phone ----------
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+await useLang(read('lang', null) ?? (read('me', null) ? 'en' : phoneLang())).catch(() => {}); // people who were here before languages stay in English until they choose
 let me = read('me', null), pals = read('pals', {}), unseen = read('unseen', 0);
 if (me && !me.key) me = null;
 if (me) { me.name = cleanName(me.name) || 'shaker'; me.addr = cleanAddr(me.addr); me.pic = cleanPic(me.pic); me.status = cleanStatus(me.status); }
@@ -71,7 +74,7 @@ const stuff = store('stuff'), outbox = store('outbox'), kept = store('posts'); /
 // ---------- feedback ----------
 let toastT; const toast = s => { soft('note'); $('toast').textContent = s; $('toast').classList.add('up'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('up'), 3200); };
 let sayT; const readying = () => items.find(i => i.up != null);
-const HINT = () => dualPick ? `${GAMES[dualPick][0]} is loaded. Shake together to start!` : !items.length ? 'Put something in the envelope, or just shake to receive.' : readying() ? `Getting it ready… ${Math.round(readying().up * 100)}%` : items.every(i => i.to) ? `Loaded! Shake with ${items[0].toName} to reply.` : me.addr === 'experience' ? 'Loaded! Now shake both phones.' : 'Loaded! Get close and shake both phones.';
+const HINT = () => dualPick ? T('{0} is loaded. Shake together to start!', T(GAMES[dualPick][0])) : !items.length ? T('Put something in the envelope, or just shake to receive.') : readying() ? T('Getting it ready… {0}%', Math.round(readying().up * 100)) : items.every(i => i.to) ? T('Loaded! Shake with {0} to reply.', items[0].toName) : me.addr === 'experience' ? T('Loaded! Now shake both phones.') : T('Loaded! Get close and shake both phones.');
 const say = (s, ms = 3500) => { $('say').textContent = s || HINT(); clearTimeout(sayT); if (s) sayT = setTimeout(() => say(), ms); };
 const face = (w, cls = '') => { const pic = cleanPic(w.pic), f = el('div', { className: 'face ' + cls }, pic ? el('img', { src: pic, alt: '' }) : (w.name || '?')[0].toUpperCase()); f.style.background = HUES[w.hue] || HUES[0]; return f; };
 
@@ -100,70 +103,70 @@ function connect() {
     $('net').hidden = false; $('stage').classList.remove('on');
     if (dual) closeDual();
     if ($('sheet').dataset.meet) closeSheet();
-    if (e.code === 4000) { $('net').textContent = 'SHAKE!! is open somewhere else'; return; }
+    if (e.code === 4000) { $('net').textContent = T('SHAKE!! is open somewhere else'); return; }
     // Local mode only: iPhones can refuse the live connection until the certificate is trusted.
-    if (retry >= 2 && /^[\d.]+$/.test(location.hostname)) $('net').replaceChildren('Can’t connect. ', el('a', { href: '/setup', style: 'color:inherit' }, 'On iPhone? Fix it here'));
+    if (retry >= 2 && /^[\d.]+$/.test(location.hostname)) $('net').replaceChildren(T('Can’t connect.') + ' ', el('a', { href: '/setup', style: 'color:inherit' }, T('On iPhone? Fix it here')));
     setTimeout(connect, Math.min(5000, 300 * 2 ** retry++));
   };
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) awake(); });
 const awake = () => navigator.wakeLock?.request('screen').catch(() => {});
 
-let someone = false, cantLook = false, radioOff = false, shown = true; // shown: is the app on screen (Android only)
+let lastRadio = null, someone = false, cantLook = false, radioOff = false, shown = true; // shown: is the app on screen (Android only)
 const remember = w => { pals[w.id] = { ...pals[w.id], name: w.name, hue: w.hue, status: w.status, font: w.font, color: w.color, addr: w.addr, pic: w.pic, ts: Date.now() }; save('pals', pals); drawPeople(); };
 const on = {
-  near(m) { if (radioOff) return; if (m.n > 0 && !someone) soft('link'); someone = m.n > 0; $('net').hidden = m.n > 0; $('net').textContent = 'Looking for phones nearby…'; },
-  radio(m) { radioOff = !m.ok; cantLook = m.fix === 'allow'; $('net').hidden = m.ok; if (m.ok) mesh.near(); else if (m.fix === 'allow') $('net').hidden = true; // no message for this: the phone's own pop-up asks, and shaking asks again
-    else if (m.fix !== 'location') $('net').textContent = m.text;
-    else if (!$('locate')) $('net').replaceChildren(el('button', { id: 'locate', onclick: () => native.locate() }, m.text)); },
-  arriving(m) { const b = $('arr-' + m.file); if (b) b.textContent = `Arriving… ${Math.round(m.part * 100)}%`; },
+  near(m) { if (radioOff) return; if (m.n > 0 && !someone) soft('link'); someone = m.n > 0; $('net').hidden = m.n > 0; $('net').textContent = T('Looking for phones nearby…'); },
+  radio(m) { lastRadio = m; radioOff = !m.ok; cantLook = m.fix === 'allow'; $('net').hidden = m.ok; if (m.ok) mesh.near(); else if (m.fix === 'allow') $('net').hidden = true; // no message for this: the phone's own pop-up asks, and shaking asks again
+    else if (m.fix !== 'location') $('net').textContent = T(m.text);
+    else if (!$('locate')) $('net').replaceChildren(el('button', { id: 'locate', onclick: () => native.locate() }, T(m.text))); },
+  arriving(m) { const b = $('arr-' + m.file); if (b) b.textContent = T('Arriving… {0}%', Math.round(m.part * 100)); },
   welcome(m) { retry = 0; maxFile = m.maxFile; $('net').hidden = true; if (items.length || dualPick) load(); },
-  loaded(m) { if (!m.ok) { empty(); toast('That expired. Pick it again.'); } },
+  loaded(m) { if (!m.ok) { empty(); toast(T('That expired. Pick it again.')); } },
   unloaded(m) {
     const sent = items.filter(i => !m.left.includes(i.n)); if (!m.xs.length && !dualPick) return;
     $('env').classList.add('go'); play('whoosh');
     items = items.filter(i => !sent.includes(i)); if (!m.xs.length) dualPick = null;
     setTimeout(() => { $('env').classList.remove('go'); sent.forEach(forget); drawSlot(); }, 340);
-    if (m.xs.length) { flight = { xs: new Set(m.xs), ms: 0 }; say('Whoosh! Your envelope is on its way…', 60000); }
+    if (m.xs.length) { flight = { xs: new Set(m.xs), ms: 0 }; say(T('Whoosh! Your envelope is on its way…'), 60000); }
   },
   landed(m) {
     if (m.direct) return posted(m);
     if (!flight?.xs.delete(m.x)) return;
     flight.ms = Math.max(flight.ms, m.ms); if (flight.xs.size) return;
-    buzz(40); play('arrived'); say(`Landed on ${m.who.name}’s phone in ${(flight.ms / 1000).toFixed(2)}s`, 5000); flight = null;
+    buzz(40); play('arrived'); say(T('Landed on {0}’s phone in {1}s', m.who.name, (flight.ms / 1000).toFixed(2)), 5000); flight = null;
   },
   trusted(m) { if (pals[m.id]?.buddy === 'asked') send({ t: 'buddy', id: m.id, say: 'ask' }); post(m.id); feed.sync(m.id); },
   tl(m) { feed.hear(m.who, m.m); },
-  gone(m) { if (mesh) feed.gone(m.id); for (const [x, o] of posting) if (o.to === m.id) posting.delete(x); if (m.lost && flight) { flight = null; say('It dropped on the way. Pick it and shake again.'); } },
+  gone(m) { if (mesh) feed.gone(m.id); for (const [x, o] of posting) if (o.to === m.id) posting.delete(x); if (m.lost && flight) { flight = null; say(T('It dropped on the way. Pick it and shake again.')); } },
   buddy(m) {
     const p = pals[m.who.id]; if (!p) return;
     if (m.say === 'ask') {
       if (p.letIn) return send({ t: 'buddy', id: m.who.id, say: 'yes' });
-      if (!p.asks) { const t = `${p.name} wants to be your no-shake buddy`; if (shown) toast(t + '. See People.'); else native.notify(t, 'Tap to answer', 'people'); }
+      if (!p.asks) { const t = T('{0} wants to be your no-shake buddy', p.name); if (shown) toast(T('{0}. See People.', t)); else native.notify(t, T('Tap to answer'), 'people'); }
       p.asks = true;
-    } else if (m.say === 'yes') { if (p.buddy === 'asked') play('meet'), toast(`${p.name} is now your no-shake buddy!`); if (p.buddy) p.buddy = 'yes'; }
-    else if (p.buddy) { delete p.buddy; dropPost(m.who.id); toast(`${p.name} isn’t taking no-shake stuff.`); }
+    } else if (m.say === 'yes') { if (p.buddy === 'asked') play('meet'), toast(T('{0} is now your no-shake buddy!', p.name)); if (p.buddy) p.buddy = 'yes'; }
+    else if (p.buddy) { delete p.buddy; dropPost(m.who.id); toast(T('{0} isn’t taking no-shake stuff.', p.name)); }
     changedPals();
   },
   miss(m) {
     calmStage(); play('oops');
-    say({ far: me.addr === 'hotlive' ? 'Too far apart for @hotlive.apk. Get right next to each other!' : 'Too far apart for one of your addresses. Move closer!', alone: 'No phone found yet. Open SHAKE!! on theirs, with Bluetooth on.', crowd: 'Too many people shaking! Try again, just you two.', location: 'Nobody found. Allow location for SHAKE!!, or join the same Wi-Fi.', nobody: 'Nobody shook back. Shake at the same time!' }[m.why], 4500);
+    say({ far: me.addr === 'hotlive' ? T('Too far apart for @hotlive.apk. Get right next to each other!') : T('Too far apart for one of your addresses. Move closer!'), alone: T('No phone found yet. Open SHAKE!! on theirs, with Bluetooth on.'), crowd: T('Too many people shaking! Try again, just you two.'), location: T('Nobody found. Allow location for SHAKE!!, or join the same Wi-Fi.'), nobody: T('Nobody shook back. Shake at the same time!') }[m.why], 4500);
   },
   meet(m) {
     calmStage(); buzz([40, 40, 40]); play('meet');
-    sheet(face(m.who, 'xl'), el('h2', { style: 'text-align:center;margin-top:14px' }, `Is this ${m.who.name}?`),
+    sheet(face(m.who, 'xl'), el('h2', { style: 'text-align:center;margin-top:14px' }, T('Is this {0}?', m.who.name)),
       el('p', { className: 'addr', style: 'text-align:center' }, address(m.who)),
-      el('p', {}, 'You only check once. After that, shakes go straight through.'),
+      el('p', {}, T('You only check once. After that, shakes go straight through.')),
       el('div', { className: 'row' },
-        el('button', { onclick: () => { send({ t: 'answer', yes: false }); closeSheet(); } }, 'No'),
-        el('button', { id: 'yes', style: 'background:var(--hot)', onclick: e => { send({ t: 'answer', yes: true }); e.target.disabled = true; e.target.textContent = 'Waiting for them…'; } }, 'Yes!')));
+        el('button', { onclick: () => { send({ t: 'answer', yes: false }); closeSheet(); } }, T('No')),
+        el('button', { id: 'yes', style: 'background:var(--hot)', onclick: e => { send({ t: 'answer', yes: true }); e.target.disabled = true; e.target.textContent = T('Waiting for them…'); } }, T('Yes!'))));
     $('sheet').dataset.meet = '1';
   },
-  nomeet(m) { closeSheet(); toast(m.why === 'timeout' ? 'Took too long. Shake again.' : 'Not connected.'); },
+  nomeet(m) { closeSheet(); toast(m.why === 'timeout' ? T('Took too long. Shake again.') : T('Not connected.')); },
   match(m) {
     closeSheet(); calmStage(); remember(m.who); buzz(60); if (!m.sending && !m.getting) play('meet');
-    if (m.held) say(`That reply is for ${items.find(i => i.to)?.toName || 'someone else'}, so it stayed in your envelope.`, 5000);
-    else if (!m.sending && !m.getting) say(`You’re connected with ${m.who.name}!`);
+    if (m.held) say(T('That reply is for {0}, so it stayed in your envelope.', items.find(i => i.to)?.toName || T('someone else')), 5000);
+    else if (!m.sending && !m.getting) say(T('You’re connected with {0}!', m.who.name));
   },
   async receive(m) {
     const got = () => send({ t: 'got', x: m.x, to: m.from.id }), i = m.item;
@@ -180,12 +183,12 @@ const on = {
         if (mesh) rec.blob = await mesh.fetchFile(i.blob, i.type);
         else { const r = await fetch(`/blob/${i.blob}`); if (!r.ok) throw 0; rec.blob = await r.blob(); }
         if (card) mesh ? card.replaceWith(dropCard(rec, URL.createObjectURL(rec.blob))) : (card.querySelector('.row').prepend(saveBtn(rec)), ownCopy(card, rec.blob));
-      } catch { arrived.delete(m.x); card?.remove(); if (!$('drop').querySelector('.card')) closeDrop(); if (shown) toast('Something dropped on the way. Ask them to send it again.'); return; }
+      } catch { arrived.delete(m.x); card?.remove(); if (!$('drop').querySelector('.card')) closeDrop(); if (shown) toast(T('Something dropped on the way. Ask them to send it again.')); return; }
     }
-    try { await stuff('readwrite', s => s.put(rec)); } catch { if (m.direct) { arrived.delete(m.x); return; } toast('Phone storage is full, so this one won’t be kept.'); }
+    try { await stuff('readwrite', s => s.put(rec)); } catch { if (m.direct) { arrived.delete(m.x); return; } toast(T('Phone storage is full, so this one won’t be kept.')); }
     got(); unseen++; save('unseen', unseen); drawTabs(); drawStuff();
-    if (!shown) native.notify(`${rec.from.name} sent you ${rec.re ? 'a reply' : NAMES[rec.kind]}`, rec.kind !== 'sticker' && rec.text || rec.cap || 'Tap to open it', 'stuff');
-    else if (!show) toast(`${rec.from.name} sent you ${NAMES[rec.kind]}. It’s in Stuff.`);
+    if (!shown) native.notify(T(rec.re ? '{0} sent you a reply' : SENT[rec.kind], rec.from.name), rec.kind !== 'sticker' && rec.text || rec.cap || T('Tap to open it'), 'stuff');
+    else if (!show) toast(T('{0}. It’s in Stuff.', T(SENT[rec.kind], rec.from.name)));
   },
   dual: m => dualMsg(m),
 };
@@ -197,7 +200,7 @@ const arrived = new Set();
 function forget(i) { if (i.url) URL.revokeObjectURL(i.url); i.xhr?.abort(); }
 function empty() { items.forEach(forget); items = []; dualPick = null; load(); drawSlot(); say(); }
 function takeOut(i) { play('out'); items = items.filter(k => k !== i); forget(i); load(); drawSlot(); say(); }
-const room = () => items.length < MAX_THINGS || (toast(`The envelope is full. It holds ${MAX_THINGS} things.`), false);
+const room = () => items.length < MAX_THINGS || (toast(T('The envelope is full. It holds {0} things.', MAX_THINGS)), false);
 function putIn(i) { dualPick = null; i.n = ++counter; items.push(i); tab('shake'); drawSlot(); say(); play('drop', items.length); return i; }
 const load = () => send({ t: 'load', dual: dualPick, items: items.filter(i => i.up == null).map(({ n, kind, text, font, color, re, to, blob, type, thumb, cap }) => ({ n, kind, text, font, color, re, to, blob, cap, ...(mesh && { type, thumb }) })) });
 // A tiny picture that travels with the shake itself, so something shows up at once.
@@ -222,11 +225,11 @@ function drawSlot() {
   const env = $('env'), full = items.length > 0 || !!dualPick, last = items.at(-1);
   env.classList.toggle('shut', full && !readying()); env.classList.toggle('full-up', full);
   $('envFrom').textContent = address(me); $('stamp').replaceChildren(face(me)); // your picture is the stamp
-  $('slot').replaceChildren(...(dualPick ? [icon(dualPick), GAMES[dualPick][0]] : last ? [peek(last)] : []));
-  $('inside').replaceChildren(...items.map(i => el('div', { className: 'thing' }, peek(i), i.up != null && el('i', { id: 'bar-' + i.n, style: `width:${i.up * 100}%` }), el('button', { ariaLabel: `Take out ${NAMES[i.kind]}`, onclick: () => takeOut(i) }, '×'))),
-    ...(items.length ? [el('span', {}, `${items.length} of ${MAX_THINGS}`)] : dualPick ? [el('button', { className: 'plain', onclick: empty }, 'Take it out')] : []));
+  $('slot').replaceChildren(...(dualPick ? [icon(dualPick), T(GAMES[dualPick][0])] : last ? [peek(last)] : []));
+  $('inside').replaceChildren(...items.map(i => el('div', { className: 'thing' }, peek(i), i.up != null && el('i', { id: 'bar-' + i.n, style: `width:${i.up * 100}%` }), el('button', { ariaLabel: `${T('Take it out')}: ${T(NAMES[i.kind])}`, onclick: () => takeOut(i) }, '×'))),
+    ...(items.length ? [el('span', {}, T('{0} of {1}', items.length, MAX_THINGS))] : dualPick ? [el('button', { className: 'plain', onclick: empty }, T('Take it out'))] : []));
   const near = mesh && items.length && !readying() ? Object.entries(pals).filter(([id, p]) => p.buddy === 'yes' && !items.some(i => i.to && i.to !== id)) : [];
-  $('noshake').replaceChildren(...near.map(([id, p]) => el('button', { onclick: () => sendDirect(id) }, face(p), `Send to ${p.name}, no shake`)));
+  $('noshake').replaceChildren(...near.map(([id, p]) => el('button', { onclick: () => sendDirect(id) }, face(p), T('Send to {0}, no shake', p.name))));
 }
 function progress(i, part) { i.up = part; const b = $('bar-' + i.n); if (b) b.style.width = part * 100 + '%'; say(); }
 async function shrink(file) { // photos go out as ~1600px JPEGs so they land fast
@@ -242,8 +245,8 @@ async function shrink(file) { // photos go out as ~1600px JPEGs so they land fas
 }
 // The file goes up as soon as you pick it, so the shake itself has nothing to wait for.
 async function setFile(kind, file, more) {
-  try { if (kind === 'photo') file = await shrink(file); } catch { return toast('Couldn’t open that photo.'); }
-  if (file.size > maxFile) return toast(`Too big. The limit is ${Math.round(maxFile / 1048576)} MB.`);
+  try { if (kind === 'photo') file = await shrink(file); } catch { return toast(T('Couldn’t open that photo.')); }
+  if (file.size > maxFile) return toast(T('Too big. The limit is {0} MB.', Math.round(maxFile / 1048576)));
   if (!room()) return;
   const type = (file.type || { video: 'video/mp4', audio: 'audio/mpeg' }[kind]).split(';')[0];
   const mine = putIn({ kind, file, type, cap: cleanCaption(more?.cap), url: URL.createObjectURL(file), up: 0 }), here = () => items.includes(mine);
@@ -253,7 +256,7 @@ async function setFile(kind, file, more) {
       mine.thumb = await preview(kind, mine.url);
       const id = await mesh.stage(file, p => { if (here()) progress(mine, p); }, () => !here());
       if (here()) ready(id); else if (id) native.dropFile(id);
-    } catch { if (here()) { takeOut(mine); toast('That didn’t load. Is the phone full?'); } }
+    } catch { if (here()) { takeOut(mine); toast(T('That didn’t load. Is the phone full?')); } }
     return;
   }
   const x = mine.xhr = new XMLHttpRequest();
@@ -261,10 +264,10 @@ async function setFile(kind, file, more) {
   x.upload.onprogress = e => { if (here()) progress(mine, e.loaded / e.total); };
   x.onload = () => {
     if (!here()) return;
-    if (x.status !== 201) { takeOut(mine); return toast(x.responseText || 'That didn’t load.'); }
+    if (x.status !== 201) { takeOut(mine); return toast(T(x.responseText) || T('That didn’t load.')); }
     mine.xhr = null; ready(JSON.parse(x.responseText).id);
   };
-  x.onerror = () => { if (here()) { takeOut(mine); toast('No connection. Try again.'); } };
+  x.onerror = () => { if (here()) { takeOut(mine); toast(T('No connection. Try again.')); } };
   x.send(file);
 }
 function pickFile(accept, use) {
@@ -272,24 +275,24 @@ function pickFile(accept, use) {
   f.onchange = () => { if (f.files[0]) use(f.files[0]); }; f.click();
 }
 function chooseMedia(use = setFile, only) {
-  sheet(el('h2', {}, only ? NAMES[only].replace('a ', 'Post a ') : 'Media'),
-    el('button', { className: 'big', id: 'fromCam', onclick: async e => { const r = e.currentTarget.getBoundingClientRect(); closeSheet(); play('camera'); const s = await takeShot(toast, { x: r.x + r.width / 2, y: r.y + r.height / 2 }); if (s) edit(s, use); } }, 'My camera'),
+  sheet(el('h2', {}, only ? T(only === 'photo' ? 'Post a photo' : 'Post a video') : T('Media')),
+    el('button', { className: 'big', id: 'fromCam', onclick: async e => { const r = e.currentTarget.getBoundingClientRect(); closeSheet(); play('camera'); const s = await takeShot(toast, { x: r.x + r.width / 2, y: r.y + r.height / 2 }); if (s) edit(s, use); } }, T('My camera')),
     el('button', { className: 'big', id: 'fromRoll', style: 'background:var(--sky)', onclick: () => { closeSheet(); pickFile(only === 'photo' ? 'image/*' : only === 'video' ? 'video/*' : 'image/*,video/*', f => {
       const kind = f.type.startsWith('video/') ? 'video' : f.type.startsWith('image/') ? 'photo' : null;
-      if (!kind) return toast('Pick a photo or a video.');
+      if (!kind) return toast(T('Pick a photo or a video.'));
       if (f.type === 'image/gif') return use('photo', f); // drawing on a GIF would freeze it
       edit({ kind, blob: f }, use);
-    }); } }, 'Camera roll'));
+    }); } }, T('Camera roll')));
 }
 async function edit(shot, use = setFile) { const e = await editShot(shot, address(me), toast, b => saveBlob(b, 'shake-' + Date.now().toString(36)), use !== setFile); if (e) use(e.kind, e.blob, e); }
 // The message a reply answers, small enough to travel with it.
 const reOf = async reply => reply && { kind: reply.kind, text: (reply.text || '').slice(0, 80), thumb: reply.blob && await thumbOf(reply) };
 // A reply is a status or a sticker; these two buttons switch between them.
-const replyTabs = (reply, now) => el('div', { className: 'seg' }, ...[['status', 'Status', () => compose('status', reply)], ['sticker', 'Sticker', () => pickSticker(reply)]].map(([k, n, go]) => el('button', { id: 'reply-' + k, ariaPressed: String(k === now), onclick: () => { if (k !== now) go(); } }, n)));
+const replyTabs = (reply, now) => el('div', { className: 'seg' }, ...[['status', 'Status', () => compose('status', reply)], ['sticker', 'Sticker', () => pickSticker(reply)]].map(([k, n, go]) => el('button', { id: 'reply-' + k, ariaPressed: String(k === now), onclick: () => { if (k !== now) go(); } }, T(n))));
 async function pickSticker(reply, post) {
   if (!post && !room()) return;
   const re = await reOf(reply);
-  sheet(el('h2', {}, reply ? `Reply to ${reply.from.name}` : 'Stickers'), re && quote(re), reply && replyTabs(reply, 'sticker'),
+  sheet(el('h2', {}, reply ? T('Reply to {0}', reply.from.name) : T('Stickers')), re && quote(re), reply && replyTabs(reply, 'sticker'),
     el('div', { className: 'stickers' }, ...stickerBtns(id => { closeSheet(); if (post) return post({ kind: 'sticker', text: id }); closeDrop(); putIn({ kind: 'sticker', text: id, ...(reply && { re, to: reply.from.id, toName: reply.from.name }) }); load(); })));
 }
 // Words. A status has a font and a colour; as a reply it carries the message it answers.
@@ -297,17 +300,17 @@ async function compose(kind, reply, post) {
   if (!post && !room()) return;
   const status = kind === 'status', max = status ? STATUS_MAX : TEXT_MAX;
   const style = { font: cleanFont(me.font), color: cleanColor(me.color) };
-  const box = el(status ? 'input' : 'textarea', { id: 'words', maxLength: max, value: status && !reply ? me.status || '' : '', placeholder: reply ? 'Your reply' : status ? 'What are you up to?' : 'Say something', ariaLabel: reply ? 'Reply' : KINDS[kind], autocomplete: 'off' });
-  const left = el('small', { id: 'left' }), show = () => { left.textContent = `${box.value.length} of ${max}`; if (status) paintStatus(box, box.value ? style : {}); };
+  const box = el(status ? 'input' : 'textarea', { id: 'words', maxLength: max, value: status && !reply ? me.status || '' : '', placeholder: reply ? T('Your reply') : status ? T('What are you up to?') : T('Say something'), ariaLabel: T(reply ? 'Reply' : KINDS[kind]), autocomplete: 'off' });
+  const left = el('small', { id: 'left' }), show = () => { left.textContent = T('{0} of {1}', box.value.length, max); if (status) paintStatus(box, box.value ? style : {}); };
   box.oninput = show;
   const re = await reOf(reply);
-  sheet(el('h2', {}, reply ? `Reply to ${reply.from.name}` : status ? 'Your status' : 'Text'), re && quote(re), reply && replyTabs(reply, 'status'), box, left,
+  sheet(el('h2', {}, reply ? T('Reply to {0}', reply.from.name) : status ? T('Your status') : T('Text')), re && quote(re), reply && replyTabs(reply, 'status'), box, left,
     status && fontRow(style.font, f => { style.font = f; show(); }), status && colorRow(style.color, c => { style.color = c; show(); }),
     el('button', { className: 'big', id: 'loadIt', onclick: () => {
       const text = box.value.trim(); if (!text) return;
       if (status && !reply) { Object.assign(me, { status: text, ...style }); save('me', me); profile(); }
       box.blur(); closeSheet(); if (post) return post({ kind, text, ...(status && style) }); closeDrop(); putIn({ kind, text, ...(status && style), ...(reply && { re, to: reply.from.id, toName: reply.from.name }) }); load();
-    } }, post ? 'Post it' : 'Put in envelope'));
+    } }, post ? T('Post it') : T('Put in envelope')));
   show(); box.focus();
 }
 async function thumbOf(rec) { const url = URL.createObjectURL(rec.blob); try { return await preview(rec.kind, url, 140, 9000); } finally { URL.revokeObjectURL(url); } }
@@ -316,7 +319,7 @@ function paintStatus(e, { font, color }) {
   const c = color && cleanColor(color), n = c && [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
   e.style.fontFamily = FONTS[cleanFont(font)].css; e.style.color = c || ''; e.style.background = c && n[0] * .3 + n[1] * .59 + n[2] * .11 > 125 ? 'var(--ink)' : '#fff'; return e;
 }
-const quote = re => el('div', { className: 'quote' }, re.kind === 'sticker' ? sticker(re.text) : re.thumb ? el('img', { src: re.thumb, alt: '' }) : icon(re.kind), el('span', {}, re.kind !== 'sticker' && re.text || NAMES[re.kind].replace(/^a /, '').replace(/^./, c => c.toUpperCase())));
+const quote = re => el('div', { className: 'quote' }, re.kind === 'sticker' ? sticker(re.text) : re.thumb ? el('img', { src: re.thumb, alt: '' }) : icon(re.kind), el('span', {}, re.kind !== 'sticker' && re.text || T(NAMES[re.kind])));
 
 // ---------- no-shake buddies ----------
 const posting = new Map(); // thing id -> the outbox entry it belongs to, while it's on its way
@@ -329,9 +332,9 @@ async function keep() {
 async function sendDirect(id) {
   const list = items; if (!list.length || readying()) return;
   const entry = { id: crypto.randomUUID(), to: id, ts: Date.now(), items: list.map(({ kind, text, font, color, re, type, thumb, cap, file }) => ({ x: [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join(''), kind, text, font, color, re, type, thumb, cap, file })) };
-  try { await outbox('readwrite', s => s.put(entry)); } catch { return toast('Your phone is full.'); }
+  try { await outbox('readwrite', s => s.put(entry)); } catch { return toast(T('Your phone is full.')); }
   items = []; load(); // out at once, so anything added next starts a new envelope
-  $('env').classList.add('go'); play('whoosh'); setTimeout(() => { $('env').classList.remove('go'); list.forEach(forget); drawSlot(); say(mesh.linkTo(id) ? `On its way to ${pals[id]?.name}…` : `Saved. It goes to ${pals[id]?.name} when your phones are near each other.`, 6000); }, 340);
+  $('env').classList.add('go'); play('whoosh'); setTimeout(() => { $('env').classList.remove('go'); list.forEach(forget); drawSlot(); say(mesh.linkTo(id) ? T('On its way to {0}…', pals[id]?.name) : T('Saved. It goes to {0} when your phones are near each other.', pals[id]?.name), 6000); }, 340);
   post(id); keep();
 }
 // Sends whatever is waiting for this buddy. Things keep their ids, so a retry never shows up twice.
@@ -347,7 +350,7 @@ async function posted(m) {
   const o = posting.get(m.x); if (!o) return; posting.delete(m.x);
   o.items = o.items.filter(i => i.x !== m.x);
   await outbox('readwrite', s => o.items.length ? s.put({ ...o, items: o.items.map(({ blob, ...i }) => i) }) : s.delete(o.id)).catch(() => {});
-  if (!o.items.length) { if (shown) say(`${m.who.name} got it!`, 5000); keep(); }
+  if (!o.items.length) { if (shown) say(T('{0} got it!', m.who.name), 5000); keep(); }
 }
 async function dropPost(id) { for (const o of await outbox('readonly', s => s.getAll()).catch(() => [])) if (o.to === id) await outbox('readwrite', s => s.delete(o.id)); keep(); }
 function buddyRow(id, p) {
@@ -355,10 +358,10 @@ function buddyRow(id, p) {
   const set = f => () => { f(); changedPals(); }, btn = (t, f, plain) => el('button', { className: plain ? 'plain' : '', onclick: set(f) }, t);
   const yes = say => () => { p.letIn = say === 'yes'; delete p.asks; send({ t: 'buddy', id, say }); };
   return el('div', { className: 'buddy' },
-    p.asks && el('div', {}, `${p.name} wants to send you stuff without shaking.`, el('div', { className: 'row' }, btn('No', yes('no'), true), btn('Allow', yes('yes')))),
-    p.letIn && el('div', {}, `${p.name} can send you stuff without shaking.`, btn('Stop', yes('no'), true)),
-    p.buddy ? el('div', {}, p.buddy === 'yes' ? 'Your no-shake buddy.' : `No-shake buddy: waiting for ${p.name} to say yes.`, btn('Remove buddy', () => { delete p.buddy; dropPost(id); }, true))
-      : btn('Make no-shake buddy', () => { if (Object.values(pals).filter(k => k.buddy).length >= MAX_BUDDIES) return toast(`You can have ${MAX_BUDDIES} no-shake buddies. Remove one first.`); p.buddy = 'asked'; send({ t: 'buddy', id, say: 'ask' }); }));
+    p.asks && el('div', {}, T('{0} wants to send you stuff without shaking.', p.name), el('div', { className: 'row' }, btn(T('No'), yes('no'), true), btn(T('Allow'), yes('yes')))),
+    p.letIn && el('div', {}, T('{0} can send you stuff without shaking.', p.name), btn(T('Stop'), yes('no'), true)),
+    p.buddy ? el('div', {}, p.buddy === 'yes' ? T('Your no-shake buddy.') : T('No-shake buddy: waiting for {0} to say yes.', p.name), btn(T('Remove buddy'), () => { delete p.buddy; dropPost(id); }, true))
+      : btn(T('Make no-shake buddy'), () => { if (Object.values(pals).filter(k => k.buddy).length >= MAX_BUDDIES) return toast(T('You can have {0} no-shake buddies. Remove one first.', MAX_BUDDIES)); p.buddy = 'asked'; send({ t: 'buddy', id, say: 'ask' }); }));
 }
 // ---------- the Timeline ----------
 // Phone to phone only, so it lives in the Android app.
@@ -371,11 +374,11 @@ const feed = native && new Feed({
   emit: m => {
     tl?.draw();
     if (m.ev === 'new' && (at !== 'timeline' || !shown)) { newPosts++; save('newPosts', newPosts); drawTabs(); }
-    else if (m.ev === 'synced' && m.asked) { play('ready'); toast(m.fresh ? `${m.fresh} new from ${m.who.name}!` : `You’re all caught up with ${m.who.name}.`); }
-    else if (m.ev === 'full') toast('Your phone is full, so that won’t be kept.');
+    else if (m.ev === 'synced' && m.asked) { play('ready'); toast(m.fresh ? T('{0} new from {1}!', m.fresh, m.who.name) : T('You’re all caught up with {0}.', m.who.name)); }
+    else if (m.ev === 'full') toast(T('Your phone is full, so that won’t be kept.'));
     else if (m.ev === 'reacted') {
-      const t = m.what === 'like' ? `${m.who.name} SHAKE LIKED your post!!` : m.what === 'comment' ? `${m.who.name}: ${m.text}` : `${m.who.name} put a sticker on your post`;
-      if (!shown) native.notify(t, 'Tap to see it', 'timeline'); else { if (m.what === 'like' && !cameraBusy() && !dual) tl.burst(); toast(t); }
+      const t = m.what === 'like' ? T('{0} SHAKE LIKED your post!!', m.who.name) : m.what === 'comment' ? `${m.who.name}: ${m.text}` : T('{0} put a sticker on your post', m.who.name);
+      if (!shown) native.notify(t, T('Tap to see it'), 'timeline'); else { if (m.what === 'like' && !cameraBusy() && !dual) tl.burst(); toast(t); }
     }
   },
 });
@@ -384,30 +387,30 @@ const tl = feed && createTimeline({ feed, icon, face, address, sheet, closeSheet
 // Posts have no watermark; the copy that gets saved does. A video is recorded again for that, so it takes as long as it plays.
 async function keepFile(p) {
   const name = `shake-${p.id.slice(0, 6)}`, who = address(person(p)); if (!p.clean) return saveBlob(p.blob, name);
-  if (p.kind === 'photo') try { return await saveBlob(await markCopy(p.blob, 'photo', who), name); } catch { play('oops'); return toast('Couldn’t save it.'); }
-  let stop = false; const src = el('video', { playsInline: true }), bar = el('i'), words = el('p', { role: 'status' }, 'Adding the watermark…');
-  tl.rest(); sheet(el('h2', {}, 'Saving video'), el('div', { className: 'saving' }, src), el('div', { className: 'track' }, bar), words, el('button', { className: 'plain', style: 'width:100%', onclick: closeSheet }, 'Cancel'));
+  if (p.kind === 'photo') try { return await saveBlob(await markCopy(p.blob, 'photo', who), name); } catch { play('oops'); return toast(T('Couldn’t save it.')); }
+  let stop = false; const src = el('video', { playsInline: true }), bar = el('i'), words = el('p', { role: 'status' }, T('Adding the watermark…'));
+  tl.rest(); sheet(el('h2', {}, T('Saving video')), el('div', { className: 'saving' }, src), el('div', { className: 'track' }, bar), words, el('button', { className: 'plain', style: 'width:100%', onclick: closeSheet }, T('Cancel')));
   $('sheet').onclose = () => { stop = true; };
   try {
-    const b = await markCopy(p.blob, 'video', who, { src, stopped: () => stop || !src.isConnected, progress: t => { const all = Number.isFinite(src.duration) ? src.duration : p.secs, k = Math.min(1, t / (all || 30)); bar.style.transform = `scaleX(${k})`; words.textContent = `Adding the watermark… ${Math.round(k * 100)}%`; } });
+    const b = await markCopy(p.blob, 'video', who, { src, stopped: () => stop || !src.isConnected, progress: t => { const all = Number.isFinite(src.duration) ? src.duration : p.secs, k = Math.min(1, t / (all || 30)); bar.style.transform = `scaleX(${k})`; words.textContent = `${T('Adding the watermark…')} ${Math.round(k * 100)}%`; } });
     if (stop || !src.isConnected) return; closeSheet(); await saveBlob(b, name);
-  } catch { if (!stop && src.isConnected) { closeSheet(); play('oops'); toast('Couldn’t save it.'); } }
+  } catch { if (!stop && src.isConnected) { closeSheet(); play('oops'); toast(T('Couldn’t save it.')); } }
   finally { tl.wake(); }
 }
 function newPost() {
-  const done = p => { play('whoosh'); feed.add(p); $('v-timeline').scrollTop = 0; toast('Posted! Your buddies get it when they’re near you.'); };
+  const done = p => { play('whoosh'); feed.add(p); $('v-timeline').scrollTop = 0; toast(T('Posted! Your buddies get it when they’re near you.')); };
   // A GIF skips the editor, so it asks for its caption here.
-  const gif = blob => { const url = URL.createObjectURL(blob), box = el('textarea', { id: 'words', maxLength: CAPTION_MAX, placeholder: 'Write a caption', ariaLabel: 'Caption' }); sheet(el('h2', {}, 'Post a GIF'), el('div', { className: 'saving' }, el('img', { src: url, alt: '' })), box, el('button', { className: 'big', id: 'loadIt', onclick: () => { closeSheet(); file('photo', blob, { cap: box.value }); } }, 'Post')); };
+  const gif = blob => { const url = URL.createObjectURL(blob), box = el('textarea', { id: 'words', maxLength: CAPTION_MAX, placeholder: T('Write a caption'), ariaLabel: T('Caption') }); sheet(el('h2', {}, T('Post a GIF')), el('div', { className: 'saving' }, el('img', { src: url, alt: '' })), box, el('button', { className: 'big', id: 'loadIt', onclick: () => { closeSheet(); file('photo', blob, { cap: box.value }); } }, T('Post'))); };
   const file = async (kind, blob, more) => {
     if (!more) return gif(blob);
-    try { if (kind === 'photo') blob = await shrink(blob); } catch { return toast('Couldn’t open that photo.'); }
-    if (blob.size > maxFile) return toast(`Too big. The limit is ${Math.round(maxFile / 1048576)} MB.`);
+    try { if (kind === 'photo') blob = await shrink(blob); } catch { return toast(T('Couldn’t open that photo.')); }
+    if (blob.size > maxFile) return toast(T('Too big. The limit is {0} MB.', Math.round(maxFile / 1048576)));
     const url = URL.createObjectURL(blob), type = (blob.type || 'video/mp4').split(';')[0];
     const thumb = await preview(kind, url); URL.revokeObjectURL(url); done({ kind, type, blob, thumb, cap: cleanCaption(more.cap), secs: Math.round(more.secs || 0), clean: type !== 'image/gif' });
   };
   const go = { text: () => compose('text', null, done), status: () => compose('status', null, done), photo: () => chooseMedia(file, 'photo'), video: () => chooseMedia(file, 'video'), sticker: () => pickSticker(null, done) };
-  sheet(el('h2', {}, 'New post'), el('div', { className: 'postKinds' }, ...Object.entries({ text: 'Text', status: 'Status', photo: 'Photo', video: 'Video', sticker: 'Stickers' }).map(([k, n]) => el('button', { id: 'post-' + k, onclick: go[k] }, icon(k), n))),
-    el('small', {}, `Your newest ${MAX_POSTS} posts stay on your Timeline.`));
+  sheet(el('h2', {}, T('New post')), el('div', { className: 'postKinds' }, ...Object.entries({ text: 'Text', status: 'Status', photo: 'Photo', video: 'Video', sticker: 'Stickers' }).map(([k, n]) => el('button', { id: 'post-' + k, onclick: go[k] }, icon(k), T(n)))),
+    el('small', {}, T('Your newest {0} posts stay on your Timeline.', MAX_POSTS)));
 }
 function recordAudio() {
   if (!room()) return;
@@ -415,15 +418,15 @@ function recordAudio() {
   const stop = () => { hush(false); clearInterval(tick); stream?.getTracks().forEach(t => t.stop()); };
   const btn = el('button', { className: 'big', onclick: async () => {
     if (rec) return rec.stop();
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return toast('Allow the microphone to record.'); }
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return toast(T('Allow the microphone to record.')); }
     if (cancelled) return stop();
     rec = new MediaRecorder(stream); const t0 = Date.now();
     rec.ondataavailable = e => chunks.push(e.data);
     rec.onstop = () => { stop(); if (cancelled) return; play('stop'); closeSheet(); setFile('audio', new Blob(chunks, { type: (rec.mimeType || 'audio/mp4').split(';')[0].replace('video/', 'audio/') })); };
-    hush(true); rec.start(); btn.textContent = 'Stop 0s';
-    tick = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); btn.textContent = `Stop ${s}s`; if (s >= 120) rec.stop(); }, 250);
-  } }, 'Record');
-  sheet(el('h2', {}, 'Audio'), btn, el('button', { className: 'plain', onclick: () => { closeSheet(); pickFile('audio/*', f => setFile('audio', f)); } }, 'Choose a sound file instead'));
+    hush(true); rec.start(); btn.textContent = `${T('Stop')} 0`;
+    tick = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); btn.textContent = `${T('Stop')} ${s}`; if (s >= 120) rec.stop(); }, 250);
+  } }, T('Record'));
+  sheet(el('h2', {}, T('Audio')), btn, el('button', { className: 'plain', onclick: () => { closeSheet(); pickFile('audio/*', f => setFile('audio', f)); } }, T('Choose a sound file instead')));
   $('sheet').onclose = () => { cancelled = true; if (rec?.state === 'recording') rec.stop(); else if (!rec) stop(); };
 }
 
@@ -439,7 +442,7 @@ $('sheet').addEventListener('click', e => { if (e.target === $('sheet') && !$('s
 // ---------- what lands ----------
 let dropped = null; // the envelope on screen
 function media(rec, src, live) {
-  if (rec.kind === 'photo') return el('img', { src, alt: `Photo from ${rec.from.name}` });
+  if (rec.kind === 'photo') return el('img', { src, alt: T('Photo from {0}', rec.from.name) });
   if (rec.kind === 'video') { const v = el('video', { src, controls: true, playsInline: true, loop: true }); if (live) v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); return v; }
   if (rec.kind === 'audio') { const a = el('audio', { src, controls: true }); if (live) a.play().catch(() => {}); return a; }
   if (rec.kind === 'sticker') return el('div', {}, rec.re && quote(rec.re), sticker(rec.text));
@@ -451,14 +454,14 @@ async function saveBlob(blob, name) {
   if (mesh) {
     const id = await mesh.stage(blob, () => {}).catch(() => null);
     const ok = id && native.saveFile(id, blob.type, name); play(ok ? 'saved' : 'oops');
-    return toast(ok ? 'Saved to your phone' : 'Couldn’t save it.');
+    return toast(ok ? T('Saved to your phone') : T('Couldn’t save it.'));
   }
   const f = new File([blob], `${name}.${ext}`, { type: blob.type });
   if (navigator.canShare?.({ files: [f] })) try { return await navigator.share({ files: [f] }); } catch (e) { if (e.name === 'AbortError') return; }
   const url = URL.createObjectURL(f), a = el('a', { href: url, download: f.name }); a.click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
-const saveBtn = rec => el('button', { onclick: () => saveBlob(rec.blob, `shake-${rec.id.slice(0, 6)}`) }, 'Save');
-const replyBtn = rec => el('button', { className: 'reply', onclick: () => compose('status', rec) }, 'Reply');
+const saveBtn = rec => el('button', { onclick: () => saveBlob(rec.blob, `shake-${rec.id.slice(0, 6)}`) }, T('Save'));
+const replyBtn = rec => el('button', { className: 'reply', onclick: () => compose('status', rec) }, T('Reply'));
 // A photo or video that came alone fills the whole screen: tap a video to pause it.
 function bare(m) {
   if (m.tagName !== 'VIDEO') return [m];
@@ -468,7 +471,7 @@ function bare(m) {
 }
 function dropCard(rec, src, waiting) {
   const solo = $('drop').classList.contains('solo');
-  return el('div', { className: 'card' }, ...(waiting ? [waiting.thumb && el('img', { src: waiting.thumb, alt: 'Preview' }), el('p', { id: 'arr-' + waiting.blob, role: 'status' }, 'Arriving…')] : solo ? bare(media(rec, src, true)) : [media(rec, src, true)]), rec.cap && el('p', { className: 'cap' }, rec.cap), el('div', { className: 'row' }, rec.blob && saveBtn(rec), !waiting && replyBtn(rec)));
+  return el('div', { className: 'card' }, ...(waiting ? [waiting.thumb && el('img', { src: waiting.thumb, alt: T('Preview') }), el('p', { id: 'arr-' + waiting.blob, role: 'status' }, T('Arriving…'))] : solo ? bare(media(rec, src, true)) : [media(rec, src, true)]), rec.cap && el('p', { className: 'cap' }, rec.cap), el('div', { className: 'row' }, rec.blob && saveBtn(rec), !waiting && replyBtn(rec)));
 }
 // Everything from one envelope lands on one screen.
 // The server forgets a file once it has arrived, so what's on screen moves over to our own copy first.
@@ -481,8 +484,8 @@ function addDrop(g, rec, src, waiting, solo) {
   if (dropped !== g) {
     closeDrop(); dropped = g; $('drop').classList.toggle('solo', !!solo);
     const still = waiting?.thumb || rec.kind === 'photo' && src, back = solo && el('div', { className: 'reelBack' }); if (back && still) back.style.backgroundImage = `url(${still})`;
-    $('drop').replaceChildren(back || '', el('div', { className: 'mail', ariaHidden: 'true' }, el('i')), el('h2', {}, `From ${rec.from.name}!`), el('div', { className: 'row addr', style: 'align-items:center;margin:0' }, face(rec.from), address(rec.from)),
-      el('div', { id: 'dropped' }), el('button', { id: 'dropOk', onclick: closeDrop }, 'Nice'));
+    $('drop').replaceChildren(back || '', el('div', { className: 'mail', ariaHidden: 'true' }, el('i')), el('h2', {}, T('From {0}!', rec.from.name)), el('div', { className: 'row addr', style: 'align-items:center;margin:0' }, face(rec.from), address(rec.from)),
+      el('div', { id: 'dropped' }), el('button', { id: 'dropOk', onclick: closeDrop }, T('Nice')));
     $('drop').hidden = false;
   }
   const card = dropCard(rec, src, waiting); $('dropped').append(card); return card;
@@ -498,9 +501,9 @@ async function drawStuff() {
   $('stuff').replaceChildren(...(all.length ? all.map(r => {
     let src; if (r.blob) urls.push(src = URL.createObjectURL(r.blob));
     return el('div', { className: 'card' },
-      el('div', { className: 'who' }, face(r.from), el('span', {}, address(r.from)), el('time', {}, new Date(r.ts).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))),
-      media(r, src), r.cap && el('p', { className: 'cap' }, r.cap), el('div', { className: 'row' }, r.blob && saveBtn(r), pals[r.from.id] && replyBtn(r), el('button', { className: 'plain', onclick: async () => { await stuff('readwrite', s => s.delete(r.id)); drawStuff(); } }, 'Delete')));
-  }) : [el('p', {}, 'Nothing yet. Everything friends shake to you is kept here, on this phone.')]));
+      el('div', { className: 'who' }, face(r.from), el('span', {}, address(r.from)), el('time', {}, new Date(r.ts).toLocaleString(lang(), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))),
+      media(r, src), r.cap && el('p', { className: 'cap' }, r.cap), el('div', { className: 'row' }, r.blob && saveBtn(r), pals[r.from.id] && replyBtn(r), el('button', { className: 'plain', onclick: async () => { await stuff('readwrite', s => s.delete(r.id)); drawStuff(); } }, T('Delete'))));
+  }) : [el('p', {}, T('Nothing yet. Everything friends shake to you is kept here, on this phone.'))]));
 }
 
 // ---------- people ----------
@@ -509,33 +512,33 @@ function drawPeople() {
   const list = Object.entries(pals).sort((a, b) => b[1].ts - a[1].ts);
   $('people').replaceChildren(...(list.length ? list.map(([id, p]) => el('div', { className: 'card' },
     el('div', { className: 'who', style: 'margin:0' }, face(p), el('span', {}, address(p), p.status && paintStatus(el('div', { className: 'status small' }, p.status), p)),
-      el('button', { className: 'plain', onclick: () => { delete pals[id]; send({ t: 'unfriend', id }); dropPost(id); if (mesh) feed.forget(id); changedPals(); } }, 'Remove')), buddyRow(id, p))) : [el('p', {}, 'Nobody yet. Go shake someone’s phone!')]));
+      el('button', { className: 'plain', onclick: () => { delete pals[id]; send({ t: 'unfriend', id }); dropPost(id); if (mesh) feed.forget(id); changedPals(); } }, T('Remove'))), buddyRow(id, p))) : [el('p', {}, T('Nobody yet. Go shake someone’s phone!'))]));
 }
 // One form, used on the first screen and under People.
 function profileForm(form, nameId, d, done, button, steps) {
-  const pic = el('button', { type: 'button', className: 'picBtn', ariaLabel: 'Choose a profile picture', onclick: () => pickPic(p => { d.pic = p; draw(); }) });
+  const pic = el('button', { type: 'button', className: 'picBtn', ariaLabel: T('Choose a profile picture'), onclick: () => pickPic(p => { d.pic = p; draw(); }) });
   const name = el('input', { id: nameId, maxLength: 20, autocomplete: 'off', autocapitalize: 'none', spellcheck: false, required: true, value: d.name });
-  const rule = el('small', { id: nameId + 'Rule' }, 'Letters, numbers, . and _ only'), list = el('div', { className: 'addrs' });
+  const rule = el('small', { id: nameId + 'Rule' }, T('Letters, numbers, . and _ only')), list = el('div', { className: 'addrs' });
   name.oninput = () => { const c = cleanName(name.value); rule.classList.toggle('bad', c !== name.value); if (c !== name.value) name.value = c; d.name = c; draw(); };
   const draw = () => {
-    pic.replaceChildren(face(d.name || d.pic ? d : { ...d, name: '+' }, 'xl'), el('span', {}, d.pic ? 'Change picture' : 'Add a picture'));
-    list.replaceChildren(...Object.entries(ADDRESSES).map(([k, a]) => el('button', { type: 'button', id: `${nameId}-${k}`, ariaPressed: String(d.addr === k), onclick: () => { d.addr = k; draw(); } }, el('b', {}, (d.name || 'you') + a.at), `${a.label}. ${a.about}.`)));
+    pic.replaceChildren(face(d.name || d.pic ? d : { ...d, name: '+' }, 'xl'), el('span', {}, d.pic ? T('Change picture') : T('Add a picture')));
+    list.replaceChildren(...Object.entries(ADDRESSES).map(([k, a]) => el('button', { type: 'button', id: `${nameId}-${k}`, ariaPressed: String(d.addr === k), onclick: () => { d.addr = k; draw(); } }, el('b', {}, (d.name || 'you') + a.at), T(a.label), el('br'), T(a.about))));
   };
   if (steps) {
     // First time: address, then username, then picture, one screen each.
     let n = 0; const go = to => { const back = to < n; n = to; show(back); };
-    const parts = [['Choose your address', [list]], ['Choose your username', [el('label', { htmlFor: nameId }, 'Username'), name, rule]], ['Choose your picture', [pic]]];
+    const parts = [[T('Choose your address'), [list]], [T('Choose your username'), [el('label', { htmlFor: nameId }, T('Username')), name, rule]], [T('Choose your picture'), [pic]]];
     const show = back => {
       draw(); const last = n === parts.length - 1;
       form.replaceChildren(el('div', { className: 'step' + (back ? ' back' : '') }, el('h2', {}, parts[n][0]), ...parts[n][1]),
-        el('button', { className: 'big', id: 'next' }, last ? button : 'Next'), n > 0 && el('button', { type: 'button', className: 'plain', style: 'width:100%', onclick: () => go(n - 1) }, 'Back') || '',
+        el('button', { className: 'big', id: 'next' }, last ? button : T('Next')), n > 0 && el('button', { type: 'button', className: 'plain', style: 'width:100%', onclick: () => go(n - 1) }, T('Back')) || '',
         el('div', { className: 'dots', ariaHidden: 'true' }, ...parts.map((_, i) => el('i', { className: i === n ? 'now' : '' }))));
       if (n === 1 && !back) name.focus();
     };
     form.onsubmit = e => { e.preventDefault(); if (n < parts.length - 1) { if (n === 1) { if (!d.name) return; name.blur(); } return go(n + 1); } done(d); };
     return show();
   }
-  form.replaceChildren(pic, el('label', { htmlFor: nameId }, 'Username'), name, rule, el('span', { className: 'lab' }, 'Your address'), list, el('button', { className: 'big' }, button));
+  form.replaceChildren(pic, el('label', { htmlFor: nameId }, T('Username')), name, rule, el('span', { className: 'lab' }, T('Your address')), list, el('button', { className: 'big' }, button));
   form.onsubmit = e => { e.preventDefault(); if (!d.name) return; name.blur(); done(d); };
   draw();
 }
@@ -550,14 +553,14 @@ function pickPic(done) {
       const n = Math.min(img.naturalWidth, img.naturalHeight), c = el('canvas', { width: 160, height: 160 }), g = c.getContext('2d');
       g.fillStyle = '#fff'; g.fillRect(0, 0, 160, 160); g.drawImage(img, (img.naturalWidth - n) / 2, (img.naturalHeight - n) / 2, n, n, 0, 0, 160, 160);
       const p = [.75, .5, .3].map(q => c.toDataURL('image/jpeg', q)).find(cleanPic); if (!p) throw 0; done(p);
-    } catch { toast('Couldn’t open that picture.'); } finally { URL.revokeObjectURL(url); }
+    } catch { toast(T('Couldn’t open that picture.')); } finally { URL.revokeObjectURL(url); }
   };
   f.click();
 }
 let sounds = read('sounds', true); soundOn(sounds); buzzOn(read('buzz', true));
-soundEverywhere(); $('version').textContent = 'v' + VERSION; $('version').ariaLabel = `Version ${VERSION}. Play the intro again`;
+soundEverywhere(); $('version').textContent = 'v' + VERSION; 
 addEventListener('pointerdown', wakeSound, true); // phones pause sound after a call or a while in the background
-const drawMe = () => profileForm($('meForm'), 'meName', { ...me }, d => { Object.assign(me, { name: d.name, addr: d.addr, pic: d.pic }); save('me', me); profile(); drawSlot(); toast('Saved'); }, 'Save');
+const drawMe = () => profileForm($('meForm'), 'meName', { ...me }, d => { Object.assign(me, { name: d.name, addr: d.addr, pic: d.pic }); save('me', me); profile(); drawSlot(); toast(T('Saved')); }, T('Save'));
 
 // ---------- Duals ----------
 let dual = null; // { game, foe, phase, ... }
@@ -567,17 +570,18 @@ function dualScreen(cls, ...mid) {
   D.replaceChildren(
     el('div', { className: 'top' }, face(me), el('span', { className: 'score' }, `${dual.score[0]} – ${dual.score[1]}`), face(dual.foe)),
     el('div', { className: 'mid' }, ...mid),
-    el('button', { className: 'plain', id: 'quit', onclick: () => { send({ t: 'leave' }); closeDual(); } }, 'Leave'));
+    el('button', { className: 'plain', id: 'quit', onclick: () => { send({ t: 'leave' }); closeDual(); } }, T('Leave')));
+  for (const e of D.querySelectorAll('.huge')) { const w = e.style.width; e.style.width = 'min-content'; const k = (innerWidth - 32) / e.offsetWidth; e.style.width = w; if (k < 1) e.style.fontSize = Math.floor(parseFloat(getComputedStyle(e).fontSize) * k) + 'px'; } // long words in other languages
 }
 const huge = s => el('div', { className: 'huge' }, s);
 const tapJolt = s => el('button', { className: 'big', id: 'tapJolt', onclick: () => jolt() }, s);
 function closeDual() { clearInterval(dual?.tick); dual = null; D.hidden = true; }
 function dualMsg(m) {
-  if (m.ev === 'left') { if (dual) toast(`${dual.foe.name} left the Dual.`); return closeDual(); }
+  if (m.ev === 'left') { if (dual) toast(T('{0} left the Dual.', dual.foe.name)); return closeDual(); }
   if (m.ev === 'count') {
     clearInterval(dual?.tick); closeDrop();
     dual = { game: m.game, foe: m.foe, score: m.score, phase: 'count' };
-    let n = Math.ceil(m.ms / 1000); const [title, how] = GAMES[m.game];
+    let n = Math.ceil(m.ms / 1000); const [title, how] = GAMES[m.game].map(s => T(s));
     const show = () => { dualScreen('', el('h2', {}, title), huge(String(n)), el('p', {}, how)); play('count'); };
     show(); dual.tick = setInterval(() => { if (--n > 0) show(); else clearInterval(dual.tick); }, 1000); return;
   }
@@ -585,35 +589,36 @@ function dualMsg(m) {
   const g = dual.game;
   if (m.ev === 'play') {
     clearInterval(dual.tick); dual.phase = 'play'; play('start'); buzz(80);
-    if (g === 'tug') { dualScreen('', huge('PULL!'), el('div', { className: 'rope' }, el('i', { id: 'rope' })), el('p', {}, 'Shake shake shake!'), tapJolt('Or tap fast')); }
-    if (g === 'draw') { dual.go = 0; dual.done = false; dualScreen('', huge('Wait…'), el('p', {}, 'Hold still.'), tapJolt('Or tap here')); }
+    if (g === 'tug') { dualScreen('', huge(T('PULL!')), el('div', { className: 'rope' }, el('i', { id: 'rope' })), el('p', {}, T('Shake shake shake!')), tapJolt(T('Or tap fast'))); }
+    if (g === 'draw') { dual.go = 0; dual.done = false; dualScreen('', huge(T('Wait…')), el('p', {}, T('Hold still.')), tapJolt(T('Or tap here'))); }
     if (g === 'bomb') { bomb(m.mine); dual.tick = setInterval(() => play('fuse', dual.mine ? 1 : 0), 500); }
     if (g === 'rps') { dual.pick = null; hands(); }
   }
   if (m.ev === 'pos') { play('pull', m.pos); $('rope').style.transform = `scaleX(${(1 + m.pos) / 2})`; }
-  if (m.ev === 'go') { dualScreen('go', huge('SHAKE!'), tapJolt('Or tap here')); dual.go = performance.now(); play('now'); buzz(150); }
+  if (m.ev === 'go') { dualScreen('go', huge(T('SHAKE!')), tapJolt(T('Or tap here'))); dual.go = performance.now(); play('now'); buzz(150); }
   if (m.ev === 'pass') { bomb(m.mine); play(m.mine ? 'hot' : 'phew'); if (m.mine) buzz(100); }
-  if (m.ev === 'thrown' && !m.me) play('note'), $('rpsSay').textContent = `${dual.foe.name} is ready…`;
-  if (m.ev === 'again') play('note'), $('againSay').textContent = m.me ? `Waiting for ${dual.foe.name}…` : `${dual.foe.name} wants another. Shake!`;
+  if (m.ev === 'thrown' && !m.me) play('note'), $('rpsSay').textContent = T('{0} is ready…', dual.foe.name);
+  if (m.ev === 'again') play('note'), $('againSay').textContent = m.me ? T('Waiting for {0}…', dual.foe.name) : T('{0} wants another. Shake!', dual.foe.name);
   if (m.ev === 'over') {
     clearInterval(dual.tick); dual.phase = 'over'; dual.score = m.score; dual.overAt = performance.now();
-    const f = dual.foe.name, t = x => x == null ? 'no shake' : (x / 1000).toFixed(2) + 's';
-    const why = m.early === 'me' ? 'Too early!' : m.early === 'foe' ? `${f} went too early.` : m.times ? `You ${t(m.times[0])}, ${f} ${t(m.times[1])}` : m.picks ? `You: ${m.picks[0] || 'nothing'}. ${f}: ${m.picks[1] || 'nothing'}.` : g === 'bomb' ? (m.result === 'win' ? `It blew up on ${f}.` : 'It blew up on you.') : '';
-    dualScreen(m.result, huge({ win: 'You win!', lose: 'You lose', tie: 'Tie!' }[m.result]), why && el('p', {}, why), el('p', { id: 'againSay' }, 'Both shake to go again.'), tapJolt('Go again'));
+    const f = dual.foe.name, t = x => x == null ? T('no shake') : (x / 1000).toFixed(2) + 's';
+    const why = m.early === 'me' ? T('Too early!') : m.early === 'foe' ? T('{0} went too early.', f) : m.times ? T('You: {0}. {1}: {2}', t(m.times[0]), f, t(m.times[1])) : m.picks ? T('You: {0}. {1}: {2}', T(HAND[m.picks[0]] || 'nothing'), f, T(HAND[m.picks[1]] || 'nothing')) : g === 'bomb' ? (m.result === 'win' ? T('It blew up on {0}.', f) : T('It blew up on you.')) : '';
+    dualScreen(m.result, huge({ win: T('You win!'), lose: T('You lose'), tie: T('Tie!') }[m.result]), why && el('p', {}, why), el('p', { id: 'againSay' }, T('Both shake to go again.')), tapJolt(T('Go again')));
     if (g === 'bomb') { play('boom'); setTimeout(() => dual?.phase === 'over' && play(m.result), 700); } else play(m.result); buzz(m.result === 'win' ? [60, 40, 60, 40, 120] : 400);
   }
 }
-function bomb(mine) { dual.mine = mine; dualScreen(mine ? 'go mine' : '', icon('bomb', 'bomb'), huge(mine ? 'BOMB!' : 'Phew'), el('p', {}, mine ? 'Shake it away!' : `${dual.foe.name} has it. Get ready…`), mine && tapJolt('Or tap 3 times')); }
+function bomb(mine) { dual.mine = mine; dualScreen(mine ? 'go mine' : '', icon('bomb', 'bomb'), huge(mine ? T('BOMB!') : T('Phew')), el('p', {}, mine ? T('Shake it away!') : T('{0} has it. Get ready…', dual.foe.name)), mine && tapJolt(T('Or tap 3 times'))); }
+const HAND = { rock: 'Rock', paper: 'Paper', scissors: 'Scissors' };
 function hands() {
-  dualScreen('', el('h2', {}, 'Pick your hand'), el('div', { className: 'hands' }, ...['rock', 'paper', 'scissors'].map(p => el('button', { id: 'h-' + p, ariaPressed: String(dual.pick === p), onclick: () => { if (dual.done) return; dual.pick = p; play('pick', ['rock', 'paper', 'scissors'].indexOf(p)); hands(); } }, icon(p), p[0].toUpperCase() + p.slice(1)))),
-    el('p', { id: 'rpsSay' }, dual.pick ? 'Now shake to throw!' : 'They can’t see it yet.'), dual.pick && tapJolt('Or tap to throw'));
+  dualScreen('', el('h2', {}, T('Pick your hand')), el('div', { className: 'hands' }, ...['rock', 'paper', 'scissors'].map(p => el('button', { id: 'h-' + p, ariaPressed: String(dual.pick === p), onclick: () => { if (dual.done) return; dual.pick = p; play('pick', ['rock', 'paper', 'scissors'].indexOf(p)); hands(); } }, icon(p), T(HAND[p])))),
+    el('p', { id: 'rpsSay' }, dual.pick ? T('Now shake to throw!') : T('They can’t see it yet.')), dual.pick && tapJolt(T('Or tap to throw')));
 }
 function jolt() {
   if (!dual) return;
   if (dual.phase === 'over') { if (performance.now() - dual.overAt > 1200) send({ t: 'jolt' }); return; }
   if (dual.phase !== 'play') return;
   if (dual.game === 'draw') { if (dual.done) return; dual.done = true; send(dual.go ? { t: 'jolt', ms: performance.now() - dual.go } : { t: 'jolt', early: true }); }
-  else if (dual.game === 'rps') { if (!dual.pick || dual.done) return; dual.done = true; send({ t: 'jolt', pick: dual.pick }); $('rpsSay').textContent = `Thrown! Waiting for ${dual.foe.name}…`; $('tapJolt').remove(); }
+  else if (dual.game === 'rps') { if (!dual.pick || dual.done) return; dual.done = true; send({ t: 'jolt', pick: dual.pick }); $('rpsSay').textContent = T('Thrown! Waiting for {0}…', dual.foe.name); $('tapJolt').remove(); }
   else send({ t: 'jolt' });
   if (dual.game !== 'tug') play('swing');
 }
@@ -623,11 +628,11 @@ const calmStage = () => $('stage').classList.remove('on');
 function shake() {
   if (shown && !dual && !cameraBusy() && tl?.onShake()) return;
   if (dual || $('sheet').open || $('app').hidden || !shown || cameraBusy() || introOn()) return;
-  if (readying()) return say(`Nearly ready… ${Math.round(readying().up * 100)}%`);
+  if (readying()) return say(T('Nearly ready… {0}%', Math.round(readying().up * 100)));
   if (cantLook) return native.allow();
   closeDrop(); tab('shake');
-  if (!send({ t: 'shake' })) return toast('No connection yet.');
-  $('stage').classList.add('on'); buzz(50); play('shake'); say('Shaking…', 2500);
+  if (!send({ t: 'shake' })) return toast(T('No connection yet.'));
+  $('stage').classList.add('on'); buzz(50); play('shake'); say(T('Shaking…'), 2500);
   setTimeout(calmStage, 2500);
 }
 // In a Dual every jolt counts; a rematch takes a proper shake, so putting the phone down won't start one.
@@ -640,7 +645,7 @@ async function start(quiet = false) {
   const t0 = performance.now(); wakeSound().then(() => { if (!quiet && performance.now() - t0 < 1500) play('hello'); });
   if (!native && typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission) {
     const ok = await DeviceMotionEvent.requestPermission().catch(() => 'denied');
-    if (ok !== 'granted') toast('Without motion, use the “Press here” button.');
+    if (ok !== 'granted') toast(T('Without motion, use the “Press here” button.'));
   }
   if (!native) addEventListener('devicemotion', e => shaker.reading(e.acceleration, e.accelerationIncludingGravity, performance.now()));
   if (!native) navigator.geolocation?.watchPosition(p => { geo = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }; send({ t: 'geo', geo }); }, () => {}, { enableHighAccuracy: true, maximumAge: 30000 });
@@ -665,17 +670,34 @@ function settings() {
     const b = el('button', { id, className: 'switch', type: 'button', role: 'switch', onclick: () => { now = !now; save(key, now); set(now); draw(); play('ready'); } }, el('span', {}, el('b', {}, name), note), el('i')), draw = () => b.setAttribute('aria-checked', now);
     draw(); return b;
   };
-  const how = el('div', { className: 'pick3', role: 'group', ariaLabel: 'How hard to shake' }), drawHow = () => how.replaceChildren(...[['light', 'Light'], ['normal', 'Normal'], ['hard', 'Hard']].map(([k, n]) =>
+  const how = el('div', { className: 'pick3', role: 'group', ariaLabel: T('How hard to shake') }), drawHow = () => how.replaceChildren(...[['light', T('Light')], ['normal', T('Normal')], ['hard', T('Hard')]].map(([k, n]) =>
     el('button', { id: 'force-' + k, type: 'button', ariaPressed: String(read('force', 'normal') === k), onclick: () => { save('force', k); shaker.force = FORCE[k]; drawHow(); $('force-' + k).focus(); } }, n)));
   drawHow();
-  sheet(el('h2', {}, 'Settings'),
-    row('sounds', 'Sound effects', 'Taps, whooshes and jingles', 'sounds', sounds, v => { sounds = v; soundOn(v); }),
-    row('buzz', 'Vibration', 'Buzz when things happen', 'buzz', read('buzz', true), v => { buzzOn(v); buzz(60); }),
-    el('div', { className: 'setBox' }, el('b', {}, 'How hard to shake'), 'Light if it misses your shakes, Hard if it goes off by itself.', how),
-    el('button', { id: 'watchIntro', className: 'setBtn', onclick: replay }, 'Watch the update video again'),
-    el('button', { id: 'readTerms', className: 'setBtn', onclick: () => sheet(el('h2', {}, 'Terms and conditions'), termsText(), el('button', { className: 'big', onclick: settings }, 'Back')) }, 'Terms and conditions'),
-    el('button', { className: 'big', id: 'setDone', onclick: closeSheet }, 'Done'), el('small', { className: 'setVer' }, `SHAKE!! ${VERSION}`));
+  sheet(el('h2', {}, T('Settings')),
+    row('sounds', T('Sound effects'), T('Taps, whooshes and jingles'), 'sounds', sounds, v => { sounds = v; soundOn(v); }),
+    row('buzz', T('Vibration'), T('Buzz when things happen'), 'buzz', read('buzz', true), v => { buzzOn(v); buzz(60); }),
+    el('div', { className: 'setBox' }, el('b', {}, T('How hard to shake')), T('Light if it misses your shakes, Hard if it goes off by itself.'), how),
+    el('button', { id: 'pickLang', className: 'setBtn', onclick: () => languages(settings) }, '🌐 ', T('Language'), ': ', LANGS[lang()]),
+    el('button', { id: 'watchIntro', className: 'setBtn', onclick: replay }, T('Watch the update video again')),
+    el('button', { id: 'readTerms', className: 'setBtn', onclick: () => sheet(el('h2', {}, T('Terms and conditions')), termsText(), el('button', { className: 'big', onclick: settings }, T('Back'))) }, T('Terms and conditions')),
+    el('button', { className: 'big', id: 'setDone', onclick: closeSheet }, T('Done')), el('small', { className: 'setVer' }, `SHAKE!! ${VERSION}`));
 }
+// Each language is listed in its own words, so anyone can find theirs.
+function languages(then) {
+  sheet(el('h2', {}, T('Language')), el('div', { className: 'langs' }, ...Object.entries(LANGS).map(([k, n]) => el('button', { id: 'lang-' + k, lang: k, ariaPressed: String(k === lang()), onclick: async () => {
+    try { await useLang(k); } catch { return toast(T('That didn’t load.')); } save('lang', k); relabel(); play('ready'); then(); } }, n))),
+    el('button', { className: 'plain', style: 'width:100%', onclick: then }, T('Back')));
+}
+// Says everything again in the language that was just picked.
+function relabel() {
+  $('version').ariaLabel = T('Version {0}. Play the intro again', VERSION); $('drop').ariaLabel = T('Something landed'); drawNote(); drawTabs(); drawKinds(); drawGames(); nativeWords();
+  if (!$('terms').hidden) { $('termsText').replaceChildren(termsText()); $('langBtn').textContent = '🌐 ' + LANGS[lang()]; }
+  if (!me) return drawHi(); if ($('app').hidden) return;
+  drawMe(); drawPeople(); drawSlot(); drawStuff(); tl?.draw(); say(); if (native && !$('net').hidden) { if (radioOff) on.radio(lastRadio); else on.near({ n: 0 }); }
+}
+// Android's own pop-ups and notifications are written by the app around this page, so it gets their words too.
+const ANDROID = ['Stuff from buddies', 'Ready for buddies', 'Ready for no-shake buddies', 'Friends close by can send you stuff', 'Turn on Location', 'SHAKE!! needs Location on to find phones near you.', 'Turn on', 'Not now', 'SHAKE!! can’t look for phones', 'Android won’t ask again, so turn it on yourself: tap Open, then Permissions, and allow everything there.', 'Open'];
+const nativeWords = () => native?.words?.(JSON.stringify(Object.fromEntries(ANDROID.map(s => [s, T(s)]))));
 for (const id of ['openSet', 'openSet2']) { $(id).prepend(icon('gear')); $(id).onclick = settings; }
 
 // ---------- screens ----------
@@ -684,12 +706,12 @@ const TABS = { shake: 'Shake', stuff: 'Stuff', duals: 'Duals', people: 'People',
 document.documentElement.style.setProperty('--tabs', Object.keys(TABS).length);
 const order = Object.keys(TABS);
 // Built once and then only updated, so the highlight can glide from one tab to the next.
-const pill = el('i', { className: 'pill' }), tabBtns = Object.entries(TABS).map(([k, n]) => el('button', { onclick: () => { if (k !== at) play('tab', order.indexOf(k)); tab(k); }, id: 'tab-' + k, title: n }, icon(k), el('b', { hidden: true })));
+const pill = el('i', { className: 'pill' }), tabBtns = Object.entries(TABS).map(([k, n]) => el('button', { onclick: () => { if (k !== at) play('tab', order.indexOf(k)); tab(k); }, id: 'tab-' + k }, icon(k), el('b', { hidden: true })));
 $('tabs').append(pill, ...tabBtns);
 function drawTabs() {
   Object.entries(TABS).forEach(([k, n], i) => {
     const b = tabBtns[i], note = k === 'stuff' && unseen > 0 ? String(unseen) : k === 'timeline' && newPosts > 0 ? String(newPosts) : k === 'people' && Object.values(pals).some(p => p.asks) ? '!' : '';
-    b.lastChild.textContent = note; b.lastChild.hidden = !note; b.ariaLabel = n + (note ? note === '!' ? ', someone is asking' : `, ${note} new` : '');
+    b.lastChild.textContent = note; b.lastChild.hidden = !note; b.ariaLabel = b.title = T(n) + (note ? note === '!' ? ', ' + T('someone is asking') : `, ${T('{0} new', note)}` : '');
     if (k === at) { b.setAttribute('aria-current', 'page'); pill.style.transform = `translateX(${i * 100}%)`; } else b.removeAttribute('aria-current');
   });
 }
@@ -709,18 +731,20 @@ function tab(k) {
   if (k === 'timeline') { newPosts = 0; save('newPosts', 0); tl.draw(); }
   drawTabs();
 }
-$('kinds').append(...Object.entries(KINDS).map(([k, n]) => { const b = el('button', { onclick: () => k === 'audio' ? recordAudio() : k === 'media' ? room() && chooseMedia() : k === 'sticker' ? pickSticker() : compose(k) }, icon(k), n); b.dataset.k = k; return b; }));
-$('games').append(...Object.entries(GAMES).map(([k, [n, how]]) => el('button', { className: `game g-${k}`, id: 'g-' + k, onclick: () => { empty(); dualPick = k; load(); tab('shake'); drawSlot(); say(); } }, icon(k), el('span', {}, el('b', {}, n), how))));
+const drawKinds = () => $('kinds').replaceChildren(...Object.entries(KINDS).map(([k, n]) => { const b = el('button', { onclick: () => k === 'audio' ? recordAudio() : k === 'media' ? room() && chooseMedia() : k === 'sticker' ? pickSticker() : compose(k) }, icon(k), T(n)); b.dataset.k = k; return b; }));
+const drawGames = () => $('games').replaceChildren(...Object.entries(GAMES).map(([k, [n, how]]) => el('button', { className: `game g-${k}`, id: 'g-' + k, onclick: () => { empty(); dualPick = k; load(); tab('shake'); drawSlot(); say(); } }, icon(k), el('span', {}, el('b', {}, T(n)), T(how)))));
+drawKinds(); drawGames();
 
-profileForm($('hiForm'), 'name', { name: '', addr: 'shake', pic: '', hue: Math.floor(Math.random() * 5) }, d => {
-  const key = [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('');
+const hello = { name: '', addr: 'shake', pic: '', hue: Math.floor(Math.random() * 5) };
+const drawHi = () => profileForm($('hiForm'), 'name', hello, d => {  const key = [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('');
   me = { ...d, key, status: '' }; save('me', me); save('intro', INTRO); start();
-}, 'Start shaking', true);
+}, T('Start shaking'), true);
 $('wakeBtn').onclick = begin;
-if (native) $('hiNote').textContent = 'Your phone will ask to find nearby devices. SHAKE!! needs no internet: your stuff goes straight to your friend’s phone.';
+const drawNote = () => { if (native) $('hiNote').textContent = T('Your phone will ask to find nearby devices. SHAKE!! needs no internet: your stuff goes straight to your friend’s phone.'); }; drawNote();
 // Nothing starts, not even looking for phones, until the terms are agreed to.
 if (read('terms', 0) < TERMS) {
-  $('termsText').replaceChildren(termsText()); $('terms').hidden = false;
+  $('terms').hidden = false; $('langBtn').onclick = () => languages(closeSheet);
   $('agree').onclick = () => { save('terms', TERMS); $('terms').hidden = true; $('termsText').replaceChildren(); if (me) begin(); else $('hi').hidden = false; };
 } else if (native && me) begin(); else $(me ? 'wake' : 'hi').hidden = false; // a tap is needed each time: phones only allow motion and sound after one
+relabel();
 if (!native) navigator.serviceWorker?.register('/sw.js').catch(() => {});

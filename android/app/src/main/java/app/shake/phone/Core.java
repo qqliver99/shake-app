@@ -16,6 +16,7 @@ import android.webkit.*;
 import com.google.android.gms.nearby.connection.Payload;
 import java.io.*;
 import java.util.*;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /** The running app: the page and the radio. It can outlive the screen, so no-shake buddies still get through (see Stay). Main thread only. */
@@ -32,13 +33,15 @@ class Core {
 
     private Core(Context c) {
         app = c; out = fresh("out"); in = fresh("in"); radio = new Radio(app, in, this::heard);
-        NotificationManager n = app.getSystemService(NotificationManager.class);
-        if (Build.VERSION.SDK_INT >= 26) {
-            n.createNotificationChannel(new NotificationChannel("stuff", "Stuff from buddies", NotificationManager.IMPORTANCE_HIGH));
-            n.createNotificationChannel(new NotificationChannel("stay", "Ready for buddies", NotificationManager.IMPORTANCE_MIN));
-        }
-        page();
+        channels(); page();
     }
+    private void channels() { // doing this again only changes the names
+        if (Build.VERSION.SDK_INT < 26) return; NotificationManager n = app.getSystemService(NotificationManager.class);
+        n.createNotificationChannel(new NotificationChannel("stuff", say(app, "Stuff from buddies"), NotificationManager.IMPORTANCE_HIGH));
+        n.createNotificationChannel(new NotificationChannel("stay", say(app, "Ready for buddies"), NotificationManager.IMPORTANCE_MIN));
+    }
+    /** The sentence in the language picked in Settings. The page sends these words; until then it's English. */
+    static String say(Context c, String s) { return c.getSharedPreferences("words", 0).getString(s, s); }
     private void page() {
         holder = new MutableContextWrapper(screen != null ? screen : app);
         web = new WebView(holder); web.setBackgroundColor(0xFFFFD400);
@@ -116,6 +119,11 @@ class Core {
         @JavascriptInterface public boolean saveFile(String id, String type, String name) { return save(safe(out, id), type, name); }
         @JavascriptInterface public void fullscreen(boolean yes) { main.post(() -> { if (screen != null) screen.fullscreen(yes); }); }
         /** Height of the phone's own bottom bar, in page pixels. */
+        @JavascriptInterface public void words(String json) {
+            SharedPreferences.Editor e = app.getSharedPreferences("words", 0).edit().clear();
+            try { JSONObject o = new JSONObject(json); for (Iterator<String> i = o.keys(); i.hasNext(); ) { String k = i.next(); e.putString(k, o.getString(k)); } } catch (JSONException x) { return; }
+            e.commit(); main.post(Core.this::channels);
+        }
         @JavascriptInterface public int inset() { return low; }
         @JavascriptInterface public void locate() { main.post(() -> { if (screen != null && !screen.asking()) { askedLocation = true; screen.askLocation(); } }); }
         @JavascriptInterface public void allow() { main.post(() -> { if (screen != null) screen.insist(missing()); }); }

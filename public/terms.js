@@ -1,5 +1,6 @@
 // The terms and conditions. Raise TERMS when the meaning changes, and everyone is asked to agree again.
 import { el } from './ui.js';
+import { T, termsIn, lang } from './lang.js';
 export const TERMS = 1;
 export const TERMS_DATE = '31 December 2026';
 export const TEXT = [
@@ -16,4 +17,4 @@ export const TEXT = [
   ['10. Who pays if something happens', 'As far as the law allows, we are not responsible for any loss, damage, injury, cost or claim that comes from using SHAKE!!, from what people share with it, or from not being able to use it. If someone makes a claim against us because of what you shared or because you broke these terms, you are responsible for it, as far as the law allows. Nothing here takes away rights that the law says you always have.'],
   ['11. Changes', 'We can change or stop SHAKE!! at any time. If these terms change in a way that matters, the app asks you to agree again. If one part of these terms turns out not to count, the rest still does.'],
 ];
-export const termsText = () => el('div', { className: 'terms', tabIndex: 0 }, el('p', {}, `Last changed ${TERMS_DATE}`), ...TEXT.flatMap(([title, words]) => [el('h3', {}, title), el('p', {}, words)]));
+export const termsText = () => el('div', { className: 'terms', tabIndex: 0 }, el('p', {}, T('Last changed {0}', lang() === 'en' ? TERMS_DATE : new Date(TERMS_DATE).toLocaleDateString(lang(), { dateStyle: 'long' }))), termsIn() && el('p', {}, T('This is a translation. If it says something different, the English version counts.')), ...(termsIn() || TEXT).flatMap(([title, words]) => [el('h3', {}, title), el('p', {}, words)]));

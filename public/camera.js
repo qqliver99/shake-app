@@ -3,6 +3,7 @@ import { el, fontRow, colorRow, stickerBtns } from './ui.js';
 import { STICKERS, stickerUrl } from './stickers.js';
 import { FONTS, CAPTION_MAX } from './names.js';
 import { buzz, play, soft, hush, render } from './sounds.js';
+import { T } from './lang.js';
 
 export const MAX_RECORD = 30, MAX_EDIT = 60;
 // css: the main look. tint: [blend mode, colour, strength]. edge: darkness of the corners.
@@ -38,11 +39,11 @@ const leave = box => { if (!box) return; box.classList.add('out'); box.inert = t
 export function takeShot(say, from) {
   return new Promise(done => {
     let stream, rec, back = true, hold, t0, tick, over = false, busy = false;
-    const view = el('video', { muted: true, playsInline: true, autoplay: true }), clock = el('b', { id: 'clock' }, 'Tap for a photo, hold for a video');
-    const shutter = el('button', { id: 'shutter', ariaLabel: 'Tap for a photo, hold for a video', disabled: true });
-    const flip = roundBtn('flip', 'Flip camera', '<path d="M4 9a8 8 0 0 1 14-3l2 2M20 3v5h-5M20 15a8 8 0 0 1-14 3l-2-2M4 21v-5h5"/>', () => { if (!rec && !busy) { play('flip'); back = !back; open(); } });
-    const box = el('section', { id: 'cam', role: 'dialog', ariaLabel: 'Camera' }, view,
-      el('div', { className: 'camTop' }, roundBtn('camClose', 'Close', X, () => finish(null)), flip),
+    const view = el('video', { muted: true, playsInline: true, autoplay: true }), clock = el('b', { id: 'clock' }, T('Tap for a photo, hold for a video'));
+    const shutter = el('button', { id: 'shutter', ariaLabel: T('Tap for a photo, hold for a video'), disabled: true });
+    const flip = roundBtn('flip', T('Flip camera'), '<path d="M4 9a8 8 0 0 1 14-3l2 2M20 3v5h-5M20 15a8 8 0 0 1-14 3l-2-2M4 21v-5h5"/>', () => { if (!rec && !busy) { play('flip'); back = !back; open(); } });
+    const box = el('section', { id: 'cam', role: 'dialog', ariaLabel: T('Camera') }, view,
+      el('div', { className: 'camTop' }, roundBtn('camClose', T('Close'), X, () => finish(null)), flip),
       el('div', { className: 'camLow' }, clock, shutter));
     const off = () => { stream?.getTracks().forEach(t => t.stop()); stream = null; };
     const finish = r => { if (over) return; over = true; closeNow = null; clearTimeout(hold); clearInterval(tick); hush(false); if (!r) { full(false); soft('close'); } else if (r.kind === 'video') play('stop'); box.classList.add(r ? 'taken' : 'shut'); if (!r && rec?.state === 'recording') { rec.onstop = null; rec.stop(); } off(); view.srcObject = null; leave(box); done(r); };
@@ -53,7 +54,7 @@ export function takeShot(say, from) {
       const get = c => navigator.mediaDevices.getUserMedia(c);
       let s;
       try { s = await get({ video, audio: { echoCancellation: false } }).catch(() => get({ video })).catch(() => get({ video: true })); }
-      catch { busy = false; if (!over) { say('Allow the camera for SHAKE!! to use it.'); finish(null); } return; }
+      catch { busy = false; if (!over) { say(T('Allow the camera for SHAKE!! to use it.')); finish(null); } return; }
       if (over) return s.getTracks().forEach(t => t.stop());
       stream = s; view.classList.toggle('mirror', !back); view.srcObject = s;
       if (!view.videoWidth) await new Promise(r => { view.onloadeddata = r; setTimeout(r, 4000); });
@@ -68,15 +69,15 @@ export function takeShot(say, from) {
       if (!back) { g.translate(w, 0); g.scale(-1, 1); }
       g.drawImage(view, (vw - w) / 2, (vh - h) / 2, w, h, 0, 0, w, h); view.pause();
       box.append(el('i', { className: 'flash' })); play('shutter'); buzz(20);
-      try { const blob = await toJpeg(c); finish({ kind: 'photo', blob }); } catch { say('That photo didn’t work. Try again.'); finish(null); }
+      try { const blob = await toJpeg(c); finish({ kind: 'photo', blob }); } catch { say(T('That photo didn’t work. Try again.')); finish(null); }
     }
     function record() {
       hold = null; const parts = []; let type;
-      try { type = recType(); rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 3500000 }); hush(true); rec.start(500); } catch { hush(false); rec = null; return say('This phone can’t record video here.'); }
+      try { type = recType(); rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 3500000 }); hush(true); rec.start(500); } catch { hush(false); rec = null; return say(T('This phone can’t record video here.')); }
       rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
-      rec.onstop = () => { const blob = new Blob(parts, { type: plain(rec.mimeType || type) }); if (!blob.size) { say('That video didn’t record. Try again.'); return finish(null); } finish({ kind: 'video', blob, secs: (performance.now() - t0) / 1000 }); };
+      rec.onstop = () => { const blob = new Blob(parts, { type: plain(rec.mimeType || type) }); if (!blob.size) { say(T('That video didn’t record. Try again.')); return finish(null); } finish({ kind: 'video', blob, secs: (performance.now() - t0) / 1000 }); };
       t0 = performance.now(); shutter.classList.add('rec'); flip.hidden = true; buzz(40);
-      const show = () => { const s = (performance.now() - t0) / 1000; clock.textContent = `${Math.floor(s)}s of ${MAX_RECORD}s`; if (s >= MAX_RECORD) stop(); };
+      const show = () => { const s = (performance.now() - t0) / 1000; clock.textContent = T('{0} of {1}', Math.floor(s), MAX_RECORD); if (s >= MAX_RECORD) stop(); };
       show(); tick = setInterval(show, 200);
     }
     const stop = () => { clearInterval(tick); if (rec?.state === 'recording') rec.stop(); };
@@ -200,7 +201,7 @@ export function editShot({ kind, blob, secs }, who, say, keep, post = false) {
       if (video) await new Promise((ok, no) => { src.onloadeddata = ok; src.onerror = no; setTimeout(no, 10000); src.load(); });
       else await src.decode();
       await artReady();
-    } catch { if (!over) { say(video ? 'This phone can’t play that video.' : 'Couldn’t open that photo.'); finish(null); } return; }
+    } catch { if (!over) { say(video ? T('This phone can’t play that video.') : T('Couldn’t open that photo.')); finish(null); } return; }
     if (over) return;
     const w0 = video ? src.videoWidth : src.naturalWidth, h0 = video ? src.videoHeight : src.naturalHeight, [W, H] = sized(w0, h0, video ? 1280 : 1600);
     const unit = Math.min(W, H) / 100;
@@ -242,17 +243,17 @@ export function editShot({ kind, blob, secs }, who, say, keep, post = false) {
     const chips = canFilter && canEdit ? FILTERS.map((f, i) => {
       const s = 72, c = el('canvas', { width: s, height: s }), m = Math.min(w0, h0), sq = el('canvas', { width: s, height: s });
       sq.getContext('2d').drawImage(src, (w0 - m) / 2, (h0 - m) / 2, m, m, 0, 0, s, s); look(c.getContext('2d'), sq, f, s, s);
-      return el('button', { id: 'filter-' + f.name, onclick: () => { filter = i; play('pick', i % 6); wear(f); panels(); } }, c, f.name);
+      return el('button', { id: 'filter-' + f.name, onclick: () => { filter = i; play('pick', i % 6); wear(f); panels(); } }, c, T(f.name));
     }) : [];
     function panels() {
       const set = [chips.length && ['filters', 'Filters'], ['draw', 'Draw'], ['text', 'Text'], ['stickers', 'Stickers']].filter(Boolean);
-      tools.replaceChildren(...(canEdit ? set.map(([t, n]) => railBtn('tool-' + t, t, n, { ariaPressed: String(tool === t), onclick: () => { cur = null; if (t === 'text') return write(null); tool = tool === t ? null : t; panels(); } })) : []));
-      const strip = panel.querySelector('.strip')?.scrollLeft, p = canEdit ? [] : [el('span', {}, `Editing works on videos up to ${MAX_EDIT} seconds.`)];
+      tools.replaceChildren(...(canEdit ? set.map(([t, n]) => railBtn('tool-' + t, t, T(n), { ariaPressed: String(tool === t), onclick: () => { cur = null; if (t === 'text') return write(null); tool = tool === t ? null : t; panels(); } })) : []));
+      const strip = panel.querySelector('.strip')?.scrollLeft, p = canEdit ? [] : [el('span', {}, T('Editing works on videos up to {0} seconds.', MAX_EDIT))];
       if (tool === 'filters') { chips.forEach((c, i) => c.setAttribute('aria-pressed', i === filter)); p.push(el('div', { className: 'strip' }, ...chips)); }
-      if (tool === 'draw') p.push(colorRow(ink, c => { ink = c; }), el('div', { className: 'row' }, el('input', { type: 'range', min: .6, max: 6, step: .2, value: pen, ariaLabel: 'Brush size', oninput: e => { pen = +e.target.value; } }), el('button', { id: 'undo', onclick: () => { play('out'); marks.pop(); redraw(); } }, 'Undo')));
+      if (tool === 'draw') p.push(colorRow(ink, c => { ink = c; }), el('div', { className: 'row' }, el('input', { type: 'range', min: .6, max: 6, step: .2, value: pen, ariaLabel: T('Brush size'), oninput: e => { pen = +e.target.value; } }), el('button', { id: 'undo', onclick: () => { play('out'); marks.pop(); redraw(); } }, T('Undo'))));
       if (tool === 'stickers') {
         // Tap one to add it, drag it into place; the last one touched can be resized or deleted.
-        if (cur) { const it = cur; p.push(el('div', { className: 'row' }, el('input', { type: 'range', min: 12, max: 90, step: 1, value: it.size, id: 'stickerSize', ariaLabel: 'Sticker size', oninput: e => { it.size = +e.target.value; redraw(); } }), el('button', { id: 'stickerDelete', onclick: () => { play('out'); texts.splice(texts.indexOf(it), 1); cur = null; panels(); redraw(); } }, 'Delete'))); }
+        if (cur) { const it = cur; p.push(el('div', { className: 'row' }, el('input', { type: 'range', min: 12, max: 90, step: 1, value: it.size, id: 'stickerSize', ariaLabel: T('Sticker size'), oninput: e => { it.size = +e.target.value; redraw(); } }), el('button', { id: 'stickerDelete', onclick: () => { play('out'); texts.splice(texts.indexOf(it), 1); cur = null; panels(); redraw(); } }, T('Delete')))); }
         p.push(el('div', { className: 'strip' }, ...stickerBtns(id => { cur = { sticker: id, x: W / 2 + (texts.length % 3 - 1) * 12 * unit, y: H * .4 + (texts.length % 2) * 12 * unit, size: 34 }; texts.push(cur); play('drop'); panels(); redraw(); })));
       }
       panel.replaceChildren(...p); panel.hidden = !p.length; const now = panel.querySelector('.strip'); if (strip && now) now.scrollLeft = strip;
@@ -260,21 +261,21 @@ export function editShot({ kind, blob, secs }, who, say, keep, post = false) {
     // Typing happens on its own layer at the top, clear of the keyboard. Afterwards the words can be dragged; tap them to change them.
     function write(t) {
       const fresh = !t; cur = t || { text: '', font: 'classic', color: '#ffffff', x: W / 2, y: H * .42, size: 11 }; tool = 'text'; panels(); redraw();
-      const input = el('input', { id: 'editText', type: 'text', maxLength: 80, value: cur.text, placeholder: 'Type something', ariaLabel: 'Text', autocomplete: 'off', enterKeyHint: 'done', oninput: () => { cur.text = input.value; }, onkeydown: e => { if (e.key === 'Enter') end(); } });
+      const input = el('input', { id: 'editText', type: 'text', maxLength: 80, value: cur.text, placeholder: T('Type something'), ariaLabel: T('Text'), autocomplete: 'off', enterKeyHint: 'done', oninput: () => { cur.text = input.value; }, onkeydown: e => { if (e.key === 'Enter') end(); } });
       const style = () => { input.style.fontFamily = FONTS[cur.font].css; input.style.color = cur.color; input.style.fontSize = Math.max(18, Math.min(54, cur.size * unit * scale)) + 'px'; };
       const end = () => { cur.text = cur.text.trim(); if (!cur.text) { if (!fresh) texts.splice(texts.indexOf(cur), 1); } else if (fresh) texts.push(cur); play(cur.text ? 'place' : 'out'); cur = null; tool = null; input.blur(); writer.hidden = true; writer.replaceChildren(); panels(); redraw(); };
-      writer.replaceChildren(el('div', { className: 'row' }, el('button', { id: 'textDelete', onclick: () => { cur.text = ''; end(); } }, fresh ? 'Cancel' : 'Delete'), el('button', { id: 'textDone', onclick: end }, 'Done')), input, fontRow(cur.font, f => { cur.font = f; style(); }), colorRow(cur.color, c => { cur.color = c; style(); }),
-        el('input', { type: 'range', min: 5, max: 30, step: .5, value: cur.size, ariaLabel: 'Text size', oninput: e => { cur.size = +e.target.value; style(); } }));
+      writer.replaceChildren(el('div', { className: 'row' }, el('button', { id: 'textDelete', onclick: () => { cur.text = ''; end(); } }, fresh ? T('Cancel') : T('Delete')), el('button', { id: 'textDone', onclick: end }, T('Done'))), input, fontRow(cur.font, f => { cur.font = f; style(); }), colorRow(cur.color, c => { cur.color = c; style(); }),
+        el('input', { type: 'range', min: 5, max: 30, step: .5, value: cur.size, ariaLabel: T('Text size'), oninput: e => { cur.size = +e.target.value; style(); } }));
       writer.hidden = false; style(); input.focus();
     }
     // The caption is typed up there too.
     function caption() {
       tool = null; cur = null; panels();
-      const input = el('textarea', { id: 'capText', maxLength: CAPTION_MAX, value: cap, placeholder: 'Write a caption', ariaLabel: 'Caption', enterKeyHint: 'done', oninput: () => { left.textContent = `${input.value.length} of ${CAPTION_MAX}`; }, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); end(); } } }), left = el('small', {}, `${cap.length} of ${CAPTION_MAX}`);
+      const input = el('textarea', { id: 'capText', maxLength: CAPTION_MAX, value: cap, placeholder: T('Write a caption'), ariaLabel: T('Caption'), enterKeyHint: 'done', oninput: () => { left.textContent = T('{0} of {1}', input.value.length, CAPTION_MAX); }, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); end(); } } }), left = el('small', {}, T('{0} of {1}', cap.length, CAPTION_MAX));
       const end = () => { cap = input.value.trim(); play(cap ? 'place' : 'out'); input.blur(); writer.hidden = true; writer.replaceChildren(); capShow(); };
-      writer.replaceChildren(el('div', { className: 'row' }, el('b', {}, 'Caption'), el('button', { id: 'textDone', onclick: end }, 'Done')), input, left); writer.hidden = false; input.focus();
+      writer.replaceChildren(el('div', { className: 'row' }, el('b', {}, T('Caption')), el('button', { id: 'textDone', onclick: end }, T('Done'))), input, left); writer.hidden = false; input.focus();
     }
-    const capBtn = el('button', { id: 'caption', onclick: caption }), capShow = () => { capBtn.textContent = cap || 'Add a caption…'; capBtn.classList.toggle('some', !!cap); }; capShow();
+    const capBtn = el('button', { id: 'caption', onclick: caption }), capShow = () => { capBtn.textContent = cap || T('Add a caption…'); capBtn.classList.toggle('some', !!cap); }; capShow();
     const at = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]; };
     let drag = null;
     canvas.onpointerdown = e => {
@@ -311,14 +312,14 @@ export function editShot({ kind, blob, secs }, who, say, keep, post = false) {
         if (video && !over) { src.muted = true; src.loop = true; src.play().catch(() => {}); }
       }
     }
-    const oops = () => { if (!over) say('That didn’t work. Try again.'); };
-    const ok = el('button', { id: 'editDone', className: 'big', onclick: async () => { if (baking) return; try { finish({ kind, blob: await finished(!post, 'Getting it ready'), cap, secs: video ? secs : 0 }); } catch { oops(); } } }, post ? 'Post' : 'Put in envelope', pic('go'));
-    const keepIt = railBtn('editSave', 'save', 'Save', { onclick: async () => {
-      if (baking) return; let b; try { b = await finished(true, 'Saving'); } catch { return oops(); }
+    const oops = () => { if (!over) say(T('That didn’t work. Try again.')); };
+    const ok = el('button', { id: 'editDone', className: 'big', onclick: async () => { if (baking) return; try { finish({ kind, blob: await finished(!post, T('Getting it ready')), cap, secs: video ? secs : 0 }); } catch { oops(); } } }, post ? T('Post') : T('Put in envelope'), pic('go'));
+    const keepIt = railBtn('editSave', 'save', T('Save'), { onclick: async () => {
+      if (baking) return; let b; try { b = await finished(true, T('Saving')); } catch { return oops(); }
       if (over) return; keepIt.disabled = true; try { await keep(b, kind); } finally { keepIt.disabled = false; }
     } });
     rail.append(tools, keepIt);
-    box = el('section', { id: 'edit', role: 'dialog', ariaLabel: 'Edit' }, board, el('div', { className: 'camTop' }, roundBtn('editClose', 'Close', X, () => finish(null))), rail, el('div', { className: 'camLow' }, panel, capBtn, ok), busy, writer);
+    box = el('section', { id: 'edit', role: 'dialog', ariaLabel: T('Edit') }, board, el('div', { className: 'camTop' }, roundBtn('editClose', T('Close'), X, () => finish(null))), rail, el('div', { className: 'camLow' }, panel, capBtn, ok), busy, writer);
     document.body.append(box); panels(); if (video) src.play().catch(() => {});
   });
 }

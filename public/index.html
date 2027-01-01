@@ -15,55 +15,56 @@
 <body>
 
 <section id="terms" class="full" hidden>
-  <h2>Terms and conditions</h2>
+  <button id="langBtn" type="button"></button>
+  <h2 data-t>Terms and conditions</h2>
   <div id="termsText"></div>
-  <button class="big" id="agree">I agree</button>
-  <small>If you don’t agree, please close SHAKE!! and don’t use it.</small>
+  <button class="big" id="agree" data-t>I agree</button>
+  <small data-t>If you don’t agree, please close SHAKE!! and don’t use it.</small>
 </section>
 
 <section id="hi" class="full" hidden>
   <h1 class="logo">SHAKE!!</h1>
-  <p>Put it in the envelope. Shake both phones. It’s on theirs.</p>
+  <p data-t>Put it in the envelope. Shake both phones. It’s on theirs.</p>
   <form id="hiForm"></form>
-  <small id="hiNote">Your phone will ask for motion, to feel the shake, and location, to find who’s next to you. Location is never saved.</small>
+  <small id="hiNote" data-t>Your phone will ask for motion, to feel the shake, and location, to find who’s next to you. Location is never saved.</small>
 </section>
 
 <section id="wake" class="full" hidden>
   <h1 class="logo">SHAKE!!</h1>
-  <button class="big" id="wakeBtn">Tap to wake it up</button>
+  <button class="big" id="wakeBtn" data-t>Tap to wake it up</button>
 </section>
 
 <main id="app" hidden>
   <p id="net" role="status" hidden>Reconnecting…</p>
 
   <section id="v-shake" class="view">
-    <h1 class="logo">SHAKE!!</h1><div id="top"><button id="version"></button><button id="openSet">Settings</button></div>
+    <h1 class="logo">SHAKE!!</h1><div id="top"><button id="version"></button><button id="openSet"><span data-t>Settings</span></button></div>
     <div id="stage"><i class="wave l"></i>
       <div id="env"><div id="slot"></div><div id="front"><b id="envFrom"></b><div id="stamp"></div></div><div id="flap"></div></div>
     <i class="wave r"></i></div>
     <p id="say" role="status" aria-live="polite"></p>
     <div id="inside"></div><div id="noshake"></div>
     <div id="kinds"></div>
-    <button id="tapShake" class="plain">Can’t shake? Press here together</button>
+    <button id="tapShake" class="plain" data-t>Can’t shake? Press here together</button>
   </section>
 
-  <section id="v-stuff" class="view" hidden><h2>Stuff</h2><div id="stuff"></div></section>
+  <section id="v-stuff" class="view" hidden><h2 data-t>Stuff</h2><div id="stuff"></div></section>
 
   <section id="v-duals" class="view" hidden>
-    <h2>Duals</h2><p>Pick a game, then shake with a friend to start it on both phones.</p>
+    <h2 data-t>Duals</h2><p data-t>Pick a game, then shake with a friend to start it on both phones.</p>
     <div id="games"></div>
   </section>
 
   <section id="v-people" class="view" hidden>
-    <h2>People</h2>
+    <h2 data-t>People</h2>
     <div id="people"></div>
-    <h3>You</h3><form id="meForm"></form>
-    <button id="openSet2" class="setBtn" type="button">Settings</button>
+    <h3 data-t>You</h3><form id="meForm"></form>
+    <button id="openSet2" class="setBtn" type="button"><span data-t>Settings</span></button>
   </section>
 
   <section id="v-timeline" class="view" hidden>
-    <h2>Timeline</h2><p id="tlNear" role="status"></p>
-    <div class="row"><button id="tlPost">Post</button><button id="tlUpdate">Update feed</button></div>
+    <h2 data-t>Timeline</h2><p id="tlNear" role="status"></p>
+    <div class="row"><button id="tlPost" data-t>Post</button><button id="tlUpdate" data-t>Update feed</button></div>
     <div id="posts"></div>
   </section>
 

@@ -66,9 +66,9 @@ public class MainActivity extends Activity implements SensorEventListener {
                 if (isFinishing() || isDestroyed()) { locating = false; return; }
                 if (e instanceof ResolvableApiException) try { ((ResolvableApiException) e).startResolutionForResult(this, LOCATE); return; } catch (IntentSender.SendIntentException ignored) {}
                 // Phones without that pop-up get ours, which opens the right settings page.
-                new AlertDialog.Builder(this).setTitle("Turn on Location").setMessage("SHAKE!! needs Location on to find phones near you.")
-                    .setPositiveButton("Turn on", (d, w) -> { try { startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)); } catch (ActivityNotFoundException ignored) {} })
-                    .setNegativeButton("Not now", null).setOnDismissListener(d -> locating = false).show();
+                new AlertDialog.Builder(this).setTitle(Core.say(this, "Turn on Location")).setMessage(Core.say(this, "SHAKE!! needs Location on to find phones near you."))
+                    .setPositiveButton(Core.say(this, "Turn on"), (d, w) -> { try { startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)); } catch (ActivityNotFoundException ignored) {} })
+                    .setNegativeButton(Core.say(this, "Not now"), null).setOnDismissListener(d -> locating = false).show();
             });
     }
     @Override protected void onActivityResult(int code, int result, Intent data) {
@@ -92,9 +92,9 @@ public class MainActivity extends Activity implements SensorEventListener {
             core.permit(false); List<String> left = core.missing();
             boolean again = insisting; insisting = false;
             if (again && !left.isEmpty() && !shouldShowRequestPermissionRationale(left.get(0)))
-                new AlertDialog.Builder(this).setTitle("SHAKE!! can’t look for phones").setMessage("Android won’t ask again, so turn it on yourself: tap Open, then Permissions, and allow everything there.")
-                    .setPositiveButton("Open", (d, w) -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null))))
-                    .setNegativeButton("Not now", null).show();
+                new AlertDialog.Builder(this).setTitle(Core.say(this, "SHAKE!! can’t look for phones")).setMessage(Core.say(this, "Android won’t ask again, so turn it on yourself: tap Open, then Permissions, and allow everything there."))
+                    .setPositiveButton(Core.say(this, "Open"), (d, w) -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null))))
+                    .setNegativeButton(Core.say(this, "Not now"), null).show();
         }
         if (code == MEDIA && asked != null) {
             boolean all = true; for (String x : asked.getResources()) all &= core.has(NEEDS.get(x));

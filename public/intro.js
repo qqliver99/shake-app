@@ -1,6 +1,7 @@
 // The intro that plays once after a big update. Raise INTRO (and the number in NUMBER) for the next one.
 // Everything on screen is a function of the time, seek(t), so it stays in step with the music: public/intro.mp3.
 import { el } from './ui.js';
+import { T } from './lang.js';
 import { song } from './sounds.js';
 import { STICKERS, stickerUrl } from './stickers.js';
 export const INTRO = '7.0';
@@ -16,10 +17,10 @@ export function scene(calm = false) {
   const pic = n => el('img', { src: `/intro/${n}.webp`, alt: '' }), card = (...k) => el('div', { className: 'inCard' }, ...k);
   const rays = el('div', { className: 'inRays' }), dark = el('div', { className: 'inDark' }), glow = el('div', { className: 'inGlow' });
   const tunnel = Array.from({ length: 12 }, (_, i) => card(pic(SCREENS[i % SCREENS.length]))), stars = HITS.map(h => card(pic(h[1])));
-  const words = HITS.map(h => el('b', { className: 'inWord' }, h[2])), env = el('div', { className: 'inEnv' }, el('i'), el('u'));
+  const words = HITS.map(h => el('b', { className: 'inWord' }, T(h[2]))), env = el('div', { className: 'inEnv' }, el('i'), el('u'));
   const ids = Object.keys(STICKERS), bits = Array.from({ length: 18 }, (_, i) => el('img', { className: 'inBit', src: stickerUrl(ids[i % ids.length]), alt: '' }));
-  const hello = el('p', { className: 'inHello' }, 'Welcome to update...'), number = el('h1', { className: 'inNumber' }, NUMBER), ring = el('div', { className: 'inRing' });
-  const cam = el('div', { className: 'inCam' }, rays, dark, ...tunnel, glow, env, ...stars, ...words, ring, ...bits, hello, number), box = el('div', { id: 'intro', role: 'dialog', ariaLabel: `Welcome to update ${NUMBER}` }, cam);
+  const hello = el('p', { className: 'inHello' }, T('Welcome to update...')), number = el('h1', { className: 'inNumber' }, NUMBER), ring = el('div', { className: 'inRing' });
+  const cam = el('div', { className: 'inCam' }, rays, dark, ...tunnel, glow, env, ...stars, ...words, ring, ...bits, hello, number), box = el('div', { id: 'intro', role: 'dialog', ariaLabel: `${T('Welcome to update...')} ${NUMBER}` }, cam);
   const put = (e, seen, move) => { e.style.opacity = seen; e.style.visibility = seen > .003 ? 'visible' : 'hidden'; if (seen > .003 && move) e.style.transform = move; };
   function seek(t) {
     if (calm) t = Math.max(BOOM + 1.4, t); // for people who turned animations off: just the words
@@ -52,7 +53,9 @@ export function scene(calm = false) {
     bits.forEach((e, i) => { const a = i / bits.length * 6.283 + (i % 3) * .2, k = out(boom / 1.1), far = (62 + (i * 37 % 40)) * u; put(e, boom > 0 ? clamp(boom / .06) * (calm ? 1 : 1 - clamp((boom - 1.5) / .5)) : 0, `translate(${Math.cos(a) * far * k}px,${Math.sin(a) * far * 1.25 * k + Math.max(0, boom) ** 2 * 7 * u}px) rotate(${(i % 2 ? 1 : -1) * boom * 110}deg) scale(${.5 + .5 * k})`); });
     box.style.opacity = 1 - clamp((t - FADE) / (END - FADE));
   }
-  return { box, seek, ready: () => Promise.all([document.fonts.load('40px Bowlby'), ...[...box.querySelectorAll('img')].map(i => i.decode().catch(() => {}))]) };
+  // Some languages need more room than English: make the words as big as the screen allows.
+  const fit = () => { for (const [e, size] of [[hello, 6.5], ...words.map(w => [w, 14.5])]) { const k = box.clientWidth * .9 / (e.offsetWidth || 1); if (k < 1 && box.clientWidth) e.style.fontSize = `calc(${size * k}*var(--u))`; } };
+  return { box, seek, ready: () => Promise.all([document.fonts.load('40px Bowlby'), ...[...box.querySelectorAll('img')].map(i => i.decode().catch(() => {}))]).then(fit) };
 }
 
 let skip = null;
@@ -65,7 +68,7 @@ export async function playIntro({ loud = true, under = () => {} } = {}) {
   let over = false, music = null, wake; const ended = new Promise(r => { wake = r; });
   const finish = () => { if (over) return; over = true; music?.stop(); wake(); }, away = () => { if (document.hidden) finish(); };
   skip = finish; document.addEventListener('visibilitychange', away); window.Native?.fullscreen?.(true);
-  box.append(el('button', { id: 'skipIntro', onclick: finish }, 'Skip')); seek(0); document.body.append(box);
+  box.append(el('button', { id: 'skipIntro', onclick: finish }, T('Skip'))); seek(0); document.body.append(box);
   try {
     // Never keeps anyone waiting: without the music or the pictures it still goes on after a moment.
     const late = new Promise(r => setTimeout(r, 2500)); let asked = loud ? song('/intro.mp3').catch(() => null) : null;
