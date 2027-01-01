@@ -3,7 +3,7 @@ import { Mesh } from '/mesh.js';
 import { Feed } from '/feed.js';
 import { createTimeline } from '/timeline.js';
 import { VERSION, ADDRESSES, FONTS, MAX_THINGS, MAX_BUDDIES, MAX_POSTS, CAPTION_MAX, cleanCaption, TEXT_MAX, STATUS_MAX, cleanName, cleanAddr, cleanPic, cleanFont, cleanColor, cleanStatus } from '/names.js';
-import { machineGame, saysGame, can } from '/games.js';
+import { RING, SEVEN, machineGame, saysGame, can } from '/games.js';
 import { stickerUrl } from '/stickers.js';
 import { el, fontRow, colorRow, sticker, stickerBtns } from '/ui.js';
 import { groove, buzz, buzzOn, play, soft, hush, soundOn, soundEverywhere, wakeSound } from '/sounds.js';
@@ -43,9 +43,9 @@ const ICONS = {
   bomb: '<circle cx="10" cy="15" r="7" fill="currentColor"/><path d="M14 9q1-4 4-4"/><path d="M20.5 1.5v1M22.5 5h-1M22 2.500l-.5.5" stroke="#ffd400" stroke-width="1.6"/>',
   rps: '<path d="M8 12V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v10a6 6 0 0 1-11 3l-3-5a1.5 1.5 0 0 1 3-1z"/>',
   freeze: '<rect x="7" y="2" width="10" height="20" rx="5"/><circle cx="12" cy="7" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="17" r="2" fill="currentColor"/>',
-  seven: '<circle cx="12" cy="13.500" r="8.500"/><path d="M10 1.500h4M12 1.500V5M9 10h6l-3.500 8"/>',
+  seven: `<g fill="currentColor" stroke="none"><path d="M7.700 5 8.700.200h6.600l1 4.800zM7.700 19l1 4.800h6.600l1-4.800zM20 10.300h1.600q.8 0 .8.800v1.800q0 .8-.8.800H20z"/><path fill-rule="evenodd" transform="translate(1.840 2.060) scale(.2)" d="${RING}${SEVEN}"/></g>`, // a watch
   fizz: '<path d="M7 7h10l1.500 2.500v9L17 21H7l-1.500-2.500v-9zM5.500 12h13M5.500 17h13M9 3.500v.1M12 2v2M15 3.500v.1"/>',
-  colour: '<path d="M5 5h14L11 20" stroke-width="5"/><path d="M5 10h7" stroke-width="2"/>',
+  colour: `<path fill="currentColor" stroke="none" fill-rule="evenodd" transform="translate(-2.220 -1.920) scale(.28)" d="${RING}${SEVEN}"/>`,
   says: '<path d="M3 9v6h4l6 4.500v-15L7 9zM16.500 9q2 3 0 6M19.500 6.500q4 5.500 0 11"/>',
   solo: '<circle cx="15" cy="4" r="2.200"/><path d="M4 7.500l5 2.500 5-1 5-5M14 9l-2 6 5 3-1 4.500M12 15l-3 3-5 1"/>',
   disco: '<path d="M12 1v4"/><circle cx="12" cy="13" r="8"/><path d="M4.500 10.500h15M4.500 15.500h15M12 5c-4.500 4.500-4.500 11.500 0 16M12 5c4.500 4.500 4.500 11.500 0 16"/>',

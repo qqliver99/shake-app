@@ -26,10 +26,12 @@ export class Machine {
     this.pick(); this.tell('hit', i);
   }
 }
-// The 7 is seven stripes side by side, each going along the top and down the leg.
-const SEVEN = () => '<svg viewBox="0 0 200 220" aria-hidden="true" class="big7">' + COLOURS.map((c, i) => { const d = i * 12; return `<path style="--c:${c}" d="M8 ${14 + d}H${(190 - 1.625 * d).toFixed(1)}L${(90 - 1.12 * d).toFixed(1)} 214"/>`; }).join('') + '</svg>';
+// The 7 in its ring. It's cut into seven stripes side by side, each going along the top and down the leg, that together are exactly the 7.
+export const RING = 'M50.78 8.72a41.92 40.83 0 1 0 0 81.66a41.92 40.83 0 1 0 0-81.66zM51.0 17.32a32.62 32.08 0 1 0 0 64.16a32.62 32.08 0 1 0 0-64.16z', SEVEN = 'M31.16 30.43H72.72L53.47 73.72H39.09L54.46 41.63H31.16z';
+const line = t => [[31.16, 30.43 + 11.20 * t], [72.72 - 18.26 * t, 30.43 + 11.20 * t], [53.47 - 14.38 * t, 73.72]].map(p => p.map(n => n.toFixed(2)).join(' '));
+const sevenArt = () => `<svg viewBox="7 6 87.600 87.600" aria-hidden="true" class="big7"><path class="ring" d="${RING}"/>` + COLOURS.map((c, i) => `<path class="stripe7" style="--c:${c}" d="M${[...line(i / 7), ...line((i + 1) / 7).reverse()].join('L')}z"/>`).join('') + '</svg>';
 export function machineGame({ sticker, button, sound, done }) {
-  const seven = draw(SEVEN()), stripes = [...seven.children], lamps = COLOURS.map(c => { const e = el('i'); e.style.setProperty('--c', c); return e; }), hearts = [0, 1, 2].map(() => el('i')), fans = ['party', 'cool'].map(id => el('img', { src: sticker(id), alt: '' }));
+  const seven = draw(sevenArt()), stripes = [...seven.querySelectorAll('.stripe7')], lamps = COLOURS.map(c => { const e = el('i'); e.style.setProperty('--c', c); return e; }), hearts = [0, 1, 2].map(() => el('i')), fans = ['party', 'cool'].map(id => el('img', { src: sticker(id), alt: '' }));
   const score = el('b', { className: 'gameCount' }, '0'), say = el('p', {}, T('Shake when the light hits the arrow!')), box = el('div', { className: 'machine' }, el('div', { className: 'tube' }, seven, ...fans), el('div', { className: 'dials' }, score, el('span', { className: 'bulbs' }, ...hearts)), el('div', { className: 'lamps' }, ...lamps));
   const now = () => performance.now(); let frame = 0, late = 0;
   const show = () => { lamps.forEach((e, i) => { e.classList.toggle('on', i === g.at); e.classList.toggle('want', i === g.target && g.full.size < 7); }); stripes.forEach((e, i) => e.classList.toggle('full', g.full.has(i))); score.textContent = g.points; hearts.forEach((e, i) => e.classList.toggle('out', i >= g.lives)); box.style.setProperty('--want', COLOURS[g.target]); };
