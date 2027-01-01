@@ -4,7 +4,7 @@ import { Feed } from '/feed.js';
 import { createTimeline } from '/timeline.js';
 import { VERSION, ADDRESSES, FONTS, MAX_THINGS, MAX_BUDDIES, MAX_POSTS, CAPTION_MAX, cleanCaption, TEXT_MAX, STATUS_MAX, cleanName, cleanAddr, cleanPic, cleanFont, cleanColor, cleanStatus } from '/names.js';
 import { el, fontRow, colorRow, sticker, stickerBtns } from '/ui.js';
-import { play, soft, hush, soundOn, soundEverywhere, wakeSound } from '/sounds.js';
+import { buzz, buzzOn, play, soft, hush, soundOn, soundEverywhere, wakeSound } from '/sounds.js';
 import { TERMS, termsText } from '/terms.js';
 import { INTRO, playIntro, introOn, skipIntro } from '/intro.js';
 import { takeShot, editShot, markCopy, cameraBusy, closeCamera } from '/camera.js';
@@ -13,6 +13,7 @@ const native = window.Native; // set only inside the Android app: phones talk di
 
 const $ = id => document.getElementById(id);
 const ICONS = {
+  gear: '<circle cx="12" cy="12" r="3.200"/><path d="M12 2.800v3M12 18.200v3M2.800 12h3M18.200 12h3M5.500 5.500l2.100 2.100M16.400 16.400l2.100 2.100M5.500 18.500l2.100-2.100M16.400 7.600l2.100-2.100"/><circle cx="12" cy="12" r="6.400"/>',
   sticker: '<path d="M20 13V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h6zM20 13h-4a3 3 0 0 0-3 3v4M8.500 9v.5M15 9v.5M8.500 13a4 4 0 0 0 3.500 1.500"/>',
   shake: '<path d="M8 4h8v16H8zM11 17h2M4 8v8M1.500 10v4M20 8v8M22.500 10v4"/>',
   stuff: '<path d="M3 13v7h18v-7l-3-9H6zM3 13h5l2 3h4l2-3h5"/>',
@@ -68,7 +69,6 @@ const store = name => async (mode, fn) => { const s = (await db()).transaction(n
 const stuff = store('stuff'), outbox = store('outbox'), kept = store('posts'); // outbox: waiting for a no-shake buddy to be close by
 
 // ---------- feedback ----------
-const buzz = p => navigator.vibrate?.(p);
 let toastT; const toast = s => { soft('note'); $('toast').textContent = s; $('toast').classList.add('up'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('up'), 3200); };
 let sayT; const readying = () => items.find(i => i.up != null);
 const HINT = () => dualPick ? `${GAMES[dualPick][0]} is loaded. Shake together to start!` : !items.length ? 'Put something in the envelope, or just shake to receive.' : readying() ? `Getting it ready… ${Math.round(readying().up * 100)}%` : items.every(i => i.to) ? `Loaded! Shake with ${items[0].toName} to reply.` : me.addr === 'experience' ? 'Loaded! Now shake both phones.' : 'Loaded! Get close and shake both phones.';
@@ -554,11 +554,8 @@ function pickPic(done) {
   };
   f.click();
 }
-// Sound effects can be switched off under People.
-let sounds = JSON.parse(localStorage.getItem('sounds') ?? 'true'); soundOn(sounds);
-const drawSounds = () => { $('sounds').textContent = `Sound effects: ${sounds ? 'on' : 'off'}`; $('sounds').setAttribute('aria-pressed', sounds); };
+let sounds = read('sounds', true); soundOn(sounds); buzzOn(read('buzz', true));
 soundEverywhere(); $('version').textContent = 'v' + VERSION; $('version').ariaLabel = `Version ${VERSION}. Play the intro again`;
-$('sounds').onclick = () => { sounds = !sounds; save('sounds', sounds); soundOn(sounds); drawSounds(); play('ready'); };
 addEventListener('pointerdown', wakeSound, true); // phones pause sound after a call or a while in the background
 const drawMe = () => profileForm($('meForm'), 'meName', { ...me }, d => { Object.assign(me, { name: d.name, addr: d.addr, pic: d.pic }); save('me', me); profile(); drawSlot(); toast('Saved'); }, 'Save');
 
@@ -634,11 +631,13 @@ function shake() {
   setTimeout(calmStage, 2500);
 }
 // In a Dual every jolt counts; a rematch takes a proper shake, so putting the phone down won't start one.
+const FORCE = { light: 8, normal: 12, hard: 18 }; // how hard a jolt must be, in m/s²
 const shaker = new Shaker({ jolt: () => { if (dual && dual.phase !== 'over') jolt(); }, shake: () => dual?.phase === 'over' ? jolt() : shake() });
+shaker.force = FORCE[read('force', 'normal')] ?? FORCE.normal;
 $('tapShake').onclick = shake;
 
 async function start(quiet = false) {
-  const t0 = performance.now(); wakeSound().then(() => { if (!quiet && performance.now() - t0 < 1500) play('hello'); }); drawSounds();
+  const t0 = performance.now(); wakeSound().then(() => { if (!quiet && performance.now() - t0 < 1500) play('hello'); });
   if (!native && typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission) {
     const ok = await DeviceMotionEvent.requestPermission().catch(() => 'denied');
     if (ok !== 'granted') toast('Without motion, use the “Press here” button.');
@@ -657,7 +656,27 @@ async function begin() {
   if (!native) go(); // browsers only allow motion right after a tap
   await playIntro({ loud: sounds, under: go }).catch(() => {}); go();
 }
-$('version').onclick = () => { if (!dual) playIntro({ loud: sounds }).catch(() => {}); };
+const replay = () => { closeSheet(); if (!dual) playIntro({ loud: sounds }).catch(() => {}); };
+$('version').onclick = replay;
+
+// ---------- settings ----------
+function settings() {
+  const row = (id, name, note, key, now, set) => { // a switch
+    const b = el('button', { id, className: 'switch', type: 'button', role: 'switch', onclick: () => { now = !now; save(key, now); set(now); draw(); play('ready'); } }, el('span', {}, el('b', {}, name), note), el('i')), draw = () => b.setAttribute('aria-checked', now);
+    draw(); return b;
+  };
+  const how = el('div', { className: 'pick3', role: 'group', ariaLabel: 'How hard to shake' }), drawHow = () => how.replaceChildren(...[['light', 'Light'], ['normal', 'Normal'], ['hard', 'Hard']].map(([k, n]) =>
+    el('button', { id: 'force-' + k, type: 'button', ariaPressed: String(read('force', 'normal') === k), onclick: () => { save('force', k); shaker.force = FORCE[k]; drawHow(); $('force-' + k).focus(); } }, n)));
+  drawHow();
+  sheet(el('h2', {}, 'Settings'),
+    row('sounds', 'Sound effects', 'Taps, whooshes and jingles', 'sounds', sounds, v => { sounds = v; soundOn(v); }),
+    row('buzz', 'Vibration', 'Buzz when things happen', 'buzz', read('buzz', true), v => { buzzOn(v); buzz(60); }),
+    el('div', { className: 'setBox' }, el('b', {}, 'How hard to shake'), 'Light if it misses your shakes, Hard if it goes off by itself.', how),
+    el('button', { id: 'watchIntro', className: 'setBtn', onclick: replay }, 'Watch the update video again'),
+    el('button', { id: 'readTerms', className: 'setBtn', onclick: () => sheet(el('h2', {}, 'Terms and conditions'), termsText(), el('button', { className: 'big', onclick: settings }, 'Back')) }, 'Terms and conditions'),
+    el('button', { className: 'big', id: 'setDone', onclick: closeSheet }, 'Done'), el('small', { className: 'setVer' }, `SHAKE!! ${VERSION}`));
+}
+for (const id of ['openSet', 'openSet2']) { $(id).prepend(icon('gear')); $(id).onclick = settings; }
 
 // ---------- screens ----------
 let at = 'shake';
@@ -699,7 +718,6 @@ profileForm($('hiForm'), 'name', { name: '', addr: 'shake', pic: '', hue: Math.f
 }, 'Start shaking', true);
 $('wakeBtn').onclick = begin;
 if (native) $('hiNote').textContent = 'Your phone will ask to find nearby devices. SHAKE!! needs no internet: your stuff goes straight to your friend’s phone.';
-$('readTerms').onclick = () => sheet(el('h2', {}, 'Terms and conditions'), termsText(), el('button', { className: 'big', onclick: closeSheet }, 'Close'));
 // Nothing starts, not even looking for phones, until the terms are agreed to.
 if (read('terms', 0) < TERMS) {
   $('termsText').replaceChildren(termsText()); $('terms').hidden = false;

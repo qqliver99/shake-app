@@ -110,7 +110,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             for (int i = 0; i < 3; i++) gravity[i] = gravity[i] * .9f + e.values[i] * .1f;
             x -= gravity[0]; y -= gravity[1]; z -= gravity[2];
         }
-        if (x * x + y * y + z * z > 121) core.tell("motion", x, y, z);
+        if (x * x + y * y + z * z > 49) core.tell("motion", x, y, z);
     }
     @Override public void onAccuracyChanged(Sensor s, int a) {}
 

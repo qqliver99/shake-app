@@ -89,6 +89,10 @@ test('motion: shaking counts, walking and one bump do not', () => {
   assert.equal(run(5, 2, 5000), 0); assert.equal(run(30, 1, 400), 0);
 });
 
+test('motion: the setting changes how hard a shake must be', () => {
+  const shakes = (force, amp) => { let n = 0; const s = new Shaker({ shake: () => n++ }); s.force = force; for (let t = 0; t < 2000; t += 16) s.reading({ x: amp * Math.sin(t / 1000 * 4 * 2 * Math.PI), y: 0, z: 0 }, null, t); return n > 0; };
+  assert.deepEqual([shakes(8, 10), shakes(12, 10), shakes(12, 15), shakes(18, 15), shakes(18, 25)], [true, false, true, false, true]);
+});
 test('the version on the home screen is the version of the app', async () => {
   const { VERSION } = await import('../public/names.js'), { readFile } = await import('node:fs/promises');
   assert.ok((await readFile(new URL('../android/app/build.gradle', import.meta.url), 'utf8')).includes(`versionName '${VERSION}'`));

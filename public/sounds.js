@@ -73,6 +73,9 @@ export function render(ac, name, n, to = ac.destination) {
 }
 
 let ac = null, on = true, hushed = false, last = -1e9, next = null;
+let shaky = true;
+export const buzzOn = yes => { shaky = yes; };
+export const buzz = p => { if (shaky) navigator.vibrate?.(p); };
 export const soundOn = yes => { on = yes; };
 export async function wakeSound() { ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') await ac.resume?.().catch(() => {}); }
 // A piece of music from a file. start() plays it and says how many seconds until it's heard.

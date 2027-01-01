@@ -2,7 +2,7 @@
 import { el, fontRow, colorRow, stickerBtns } from './ui.js';
 import { STICKERS, stickerUrl } from './stickers.js';
 import { FONTS, CAPTION_MAX } from './names.js';
-import { play, soft, hush, render } from './sounds.js';
+import { buzz, play, soft, hush, render } from './sounds.js';
 
 export const MAX_RECORD = 30, MAX_EDIT = 60;
 // css: the main look. tint: [blend mode, colour, strength]. edge: darkness of the corners.
@@ -67,7 +67,7 @@ export function takeShot(say, from) {
       const c = el('canvas', { width: w, height: h }), g = c.getContext('2d');
       if (!back) { g.translate(w, 0); g.scale(-1, 1); }
       g.drawImage(view, (vw - w) / 2, (vh - h) / 2, w, h, 0, 0, w, h); view.pause();
-      box.append(el('i', { className: 'flash' })); play('shutter'); navigator.vibrate?.(20);
+      box.append(el('i', { className: 'flash' })); play('shutter'); buzz(20);
       try { const blob = await toJpeg(c); finish({ kind: 'photo', blob }); } catch { say('That photo didn’t work. Try again.'); finish(null); }
     }
     function record() {
@@ -75,7 +75,7 @@ export function takeShot(say, from) {
       try { type = recType(); rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 3500000 }); hush(true); rec.start(500); } catch { hush(false); rec = null; return say('This phone can’t record video here.'); }
       rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
       rec.onstop = () => { const blob = new Blob(parts, { type: plain(rec.mimeType || type) }); if (!blob.size) { say('That video didn’t record. Try again.'); return finish(null); } finish({ kind: 'video', blob, secs: (performance.now() - t0) / 1000 }); };
-      t0 = performance.now(); shutter.classList.add('rec'); flip.hidden = true; navigator.vibrate?.(40);
+      t0 = performance.now(); shutter.classList.add('rec'); flip.hidden = true; buzz(40);
       const show = () => { const s = (performance.now() - t0) / 1000; clock.textContent = `${Math.floor(s)}s of ${MAX_RECORD}s`; if (s >= MAX_RECORD) stop(); };
       show(); tick = setInterval(show, 200);
     }
