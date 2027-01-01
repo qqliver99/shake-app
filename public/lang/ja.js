@@ -250,7 +250,6 @@ export default {
   "Last changed {0}": "最終更新：{0}",
   "This is a translation. If it says something different, the English version counts.": "これは翻訳です。内容が違う場合は、英語版が正しいものとなります。",
   "Welcome to update...": "アップデートへようこそ...",
-  "Skip": "スキップ",
   "Tug of War": "つなひき",
   "Shake harder than your friend to drag the rope to your side.": "友だちより強く振って、ロープを引き寄せよう。",
   "Quick Draw": "早撃ち",

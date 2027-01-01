@@ -250,7 +250,6 @@ export default {
   "Last changed {0}": "마지막 변경: {0}",
   "This is a translation. If it says something different, the English version counts.": "이 글은 번역본이에요. 내용이 다르면 영어 원본이 기준이에요.",
   "Welcome to update...": "업데이트에 오신 걸 환영해요...",
-  "Skip": "건너뛰기",
   "Tug of War": "줄다리기",
   "Shake harder than your friend to drag the rope to your side.": "친구보다 세게 흔들어서 줄을 내 쪽으로 당기세요.",
   "Quick Draw": "빠른 대결",

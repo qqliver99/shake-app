@@ -8,7 +8,7 @@ import { groove, buzz, buzzOn, play, soft, hush, soundOn, soundEverywhere, wakeS
 import { Solo } from '/duals.js';
 import { danceFloor, Stepper, sideways } from '/dance.js';
 import { TERMS, termsText } from '/terms.js';
-import { INTRO, playIntro, introOn, skipIntro } from '/intro.js';
+import { INTRO, playIntro, introOn } from '/intro.js';
 import { T, lang, LANGS, useLang, phoneLang, labels } from '/lang.js';
 import { takeShot, editShot, markCopy, cameraBusy, closeCamera } from '/camera.js';
 
@@ -752,7 +752,8 @@ const low = n => document.documentElement.style.setProperty('--low', n + 'px');
 if (native?.inset) low(native.inset());
 // The phone's back button closes whatever is on top first.
 function back() {
-  if (introOn()) skipIntro(); else if (cameraBusy()) closeCamera(); else if ($('sheet').open) { if (!$('sheet').dataset.meet) closeSheet(); }
+  if (introOn()) return; // it can't be skipped
+  if (cameraBusy()) closeCamera(); else if ($('sheet').open) { if (!$('sheet').dataset.meet) closeSheet(); }
   else if (tl?.watching()) tl.closeReel(); else if (!$('drop').hidden) closeDrop(); else if (dual || at === 'shake' || $('app').hidden) native.leave(); else { play('tab'); tab('shake'); }
 }
 function tab(k) {

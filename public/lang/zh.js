@@ -250,7 +250,6 @@ export default {
   "Last changed {0}": "最后修改：{0}",
   "This is a translation. If it says something different, the English version counts.": "这是翻译版本。如有不同，以英文版为准。",
   "Welcome to update...": "欢迎来到新版本...",
-  "Skip": "跳过",
   "Tug of War": "拔河",
   "Shake harder than your friend to drag the rope to your side.": "比朋友摇得更用力，把绳子拉到你这边。",
   "Quick Draw": "快速对决",

@@ -234,7 +234,6 @@ body:has(#reel) #toast,body:has(#edit) #toast{bottom:auto;top:calc(84px + env(sa
 .inNumber{top:calc(50% + 2*var(--u));font-size:calc(44*var(--u));color:var(--hot);text-shadow:calc(2.6*var(--u)) calc(2.6*var(--u)) 0 var(--ink)}
 .inRing{left:50%;top:50%;width:calc(100*var(--u));height:calc(100*var(--u));margin:calc(-50*var(--u));border-radius:50%;border:calc(4*var(--u)) solid #fff}
 .inBit{left:50%;top:50%;width:calc(17*var(--u));height:calc(17*var(--u));margin:calc(-8.5*var(--u))}
-#skipIntro{position:absolute;right:16px;bottom:calc(16px + var(--low));background:#1a1208b3;border:2px solid #fff8;border-radius:24px;padding:8px 20px}
 button#version{min-height:0;border:0;position:relative}button#version::after{content:"";position:absolute;inset:-10px -8px}
 /* settings */
 #top{flex:none;display:flex;align-items:center;gap:16px;margin-top:10px}

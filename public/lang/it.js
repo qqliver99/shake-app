@@ -250,7 +250,6 @@ export default {
   "Last changed {0}": "Ultima modifica: {0}",
   "This is a translation. If it says something different, the English version counts.": "Questa è una traduzione. Se dice qualcosa di diverso, vale la versione inglese.",
   "Welcome to update...": "Benvenuti nella versione...",
-  "Skip": "Salta",
   "Tug of War": "Tiro alla fune",
   "Shake harder than your friend to drag the rope to your side.": "Scuoti più forte del tuo amico per tirare la fune dalla tua parte.",
   "Quick Draw": "Duello lampo",

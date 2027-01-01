@@ -58,25 +58,33 @@ export function scene(calm = false) {
   return { box, seek, ready: () => Promise.all([document.fonts.load('40px Bowlby'), ...[...box.querySelectorAll('img')].map(i => i.decode().catch(() => {}))]).then(fit) };
 }
 
-let skip = null;
-export const introOn = () => !!skip;
-export const skipIntro = () => skip?.();
-// Resolves when it's over, skipped, or the app is left. under(): called as it starts to fade, to put the app behind it.
+let on = false;
+export const introOn = () => on;
+// Resolves when it's over. It can't be skipped: leave the app in the middle and it starts again when you're back.
+// under(): called as it starts to fade, to put the app behind it.
 export async function playIntro({ loud = true, under = () => {} } = {}) {
-  if (skip) return;
+  if (on) return; on = true;
   const { box, seek, ready } = scene(matchMedia('(prefers-reduced-motion:reduce)').matches);
-  let over = false, music = null, wake; const ended = new Promise(r => { wake = r; });
-  const finish = () => { if (over) return; over = true; music?.stop(); wake(); }, away = () => { if (document.hidden) finish(); };
-  skip = finish; document.addEventListener('visibilitychange', away); window.Native?.fullscreen?.(true);
-  box.append(el('button', { id: 'skipIntro', onclick: finish }, T('Skip'))); seek(0); document.body.append(box);
-  try {
+  let run = 0, shown = false, music = null, end; const ended = new Promise(r => { end = r; });
+  const hush = () => { run++; music?.stop(); music = null; };
+  async function play() {
+    hush(); const mine = run; seek(0);
     // Never keeps anyone waiting: without the music or the pictures it still goes on after a moment.
-    const late = new Promise(r => setTimeout(r, 2500)); let asked = loud ? song('/intro.mp3').catch(() => null) : null;
-    await Promise.race([Promise.all([ready(), asked]), late, ended]);
-    if (!over) {
-      music = asked && await Promise.race([asked, Promise.resolve(null)]); const lag = music ? music.start() : 0, t0 = performance.now() + lag * 1000; let shown = false;
-      const step = () => { if (over) return; const t = Math.max(0, (performance.now() - t0) / 1000); if (t >= END) return finish(); if (t >= FADE && !shown) { shown = true; under(); } seek(t); requestAnimationFrame(step); };
-      step(); await ended;
-    }
-  } finally { skip = null; document.removeEventListener('visibilitychange', away); window.Native?.fullscreen?.(false); under(); box.remove(); }
+    const late = new Promise(r => setTimeout(r, 2500)), asked = loud ? song('/intro.mp3').catch(() => null) : null;
+    await Promise.race([Promise.all([ready().catch(() => {}), asked]), late]); if (mine !== run) return;
+    const tune = asked && await Promise.race([asked, Promise.resolve(null)]); if (mine !== run) return;
+    music = tune; const lag = music ? music.start() : 0, t0 = performance.now() + lag * 1000;
+    const step = () => {
+      if (mine !== run) return; const t = Math.max(0, (performance.now() - t0) / 1000); if (t >= END) return end();
+      if (t >= FADE && !shown) { shown = true; under(); }
+      try { seek(t); } catch (e) { end(); throw e; } // a broken picture must never lock anyone out
+      requestAnimationFrame(step);
+    };
+    step();
+  }
+  const look = () => { if (shown) end(); else if (document.hidden) hush(); // once it's fading it has been seen: a pop-up from the app behind it doesn't bring it back
+    else play().catch(end); };
+  document.addEventListener('visibilitychange', look); window.Native?.fullscreen?.(true); document.body.append(box);
+  try { seek(0); look(); await ended; }
+  finally { on = false; hush(); document.removeEventListener('visibilitychange', look); window.Native?.fullscreen?.(false); under(); box.remove(); }
 }

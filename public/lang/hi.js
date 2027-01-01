@@ -250,7 +250,6 @@ export default {
   "Last changed {0}": "आख़िरी बदलाव: {0}",
   "This is a translation. If it says something different, the English version counts.": "यह अनुवाद है। अगर इसमें कुछ अलग लिखा हो, तो अंग्रेज़ी वाला ही मान्य है।",
   "Welcome to update...": "इस अपडेट में स्वागत है...",
-  "Skip": "छोड़ें",
   "Tug of War": "रस्साकशी",
   "Shake harder than your friend to drag the rope to your side.": "रस्सी अपनी तरफ़ खींचने के लिए दोस्त से ज़ोर से हिलाएँ।",
   "Quick Draw": "फटाफट मुक़ाबला",
