@@ -156,7 +156,7 @@ export class Mesh {
     const { l } = p, host = this.id < l.who.id, theirs = GAMES.includes(p.go.dual) ? p.go.dual : null;
     let game = host ? p.dualHere || theirs : theirs || p.dualHere;
     // Someone on an older SHAKE!! doesn't have the newer Duals, and their phone carries on without one.
-    const old = game === 'disco' && !(Array.isArray(p.go.plays) && p.go.plays.includes(game)); if (old) game = null;
+    const old = GAMES.indexOf(game) > 3 && !(Array.isArray(p.go.plays) && p.go.plays.includes(game)); if (old) game = null; // the first four have always been there
     this.endPair();
     const mine = game ? [] : this.forWho(l);
     l.open = game ? 0 : Math.min(MAX_THINGS, Number(p.go.n) || 0);

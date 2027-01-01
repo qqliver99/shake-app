@@ -3,6 +3,8 @@ import { Mesh } from '/mesh.js';
 import { Feed } from '/feed.js';
 import { createTimeline } from '/timeline.js';
 import { VERSION, ADDRESSES, FONTS, MAX_THINGS, MAX_BUDDIES, MAX_POSTS, CAPTION_MAX, cleanCaption, TEXT_MAX, STATUS_MAX, cleanName, cleanAddr, cleanPic, cleanFont, cleanColor, cleanStatus } from '/names.js';
+import { hopGame, saysGame, can } from '/games.js';
+import { stickerUrl } from '/stickers.js';
 import { el, fontRow, colorRow, sticker, stickerBtns } from '/ui.js';
 import { groove, buzz, buzzOn, play, soft, hush, soundOn, soundEverywhere, wakeSound } from '/sounds.js';
 import { Solo } from '/duals.js';
@@ -40,6 +42,11 @@ const ICONS = {
   draw: '<path d="M13 2 5 13h6l-1 9 9-12h-7z"/>',
   bomb: '<circle cx="10" cy="15" r="7" fill="currentColor"/><path d="M14 9q1-4 4-4"/><path d="M20.5 1.5v1M22.5 5h-1M22 2.500l-.5.5" stroke="#ffd400" stroke-width="1.6"/>',
   rps: '<path d="M8 12V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v10a6 6 0 0 1-11 3l-3-5a1.5 1.5 0 0 1 3-1z"/>',
+  freeze: '<rect x="7" y="2" width="10" height="20" rx="5"/><circle cx="12" cy="7" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="17" r="2" fill="currentColor"/>',
+  seven: '<circle cx="12" cy="13.500" r="8.500"/><path d="M10 1.500h4M12 1.500V5M9 10h6l-3.500 8"/>',
+  fizz: '<path d="M7 7h10l1.500 2.500v9L17 21H7l-1.500-2.500v-9zM5.500 12h13M5.500 17h13M9 3.500v.1M12 2v2M15 3.500v.1"/>',
+  hop: '<path d="M15 2v6h6V2M15 22v-5h6v5"/><circle cx="7.500" cy="11" r="4" fill="currentColor"/><path d="M3 20q4.500-4 9 0"/>',
+  says: '<path d="M3 9v6h4l6 4.500v-15L7 9zM16.500 9q2 3 0 6M19.500 6.500q4 5.500 0 11"/>',
   solo: '<circle cx="15" cy="4" r="2.200"/><path d="M4 7.500l5 2.500 5-1 5-5M14 9l-2 6 5 3-1 4.500M12 15l-3 3-5 1"/>',
   disco: '<path d="M12 1v4"/><circle cx="12" cy="13" r="8"/><path d="M4.500 10.500h15M4.500 15.500h15M12 5c-4.500 4.500-4.500 11.500 0 16M12 5c4.500 4.500 4.500 11.500 0 16"/>',
   rock: '<path d="M6 10a2 2 0 0 1 4-1 2 2 0 0 1 4 0 2 2 0 0 1 4 1v5a6 6 0 0 1-12 0zM6 13h7"/>',
@@ -54,7 +61,12 @@ const GAMES = {
   bomb: ['Hot Bomb', 'Got the bomb? Shake it over to your friend before it blows.'],
   rps: ['Rock Paper Shake', 'Pick your hand in secret, then shake to throw it.'],
   disco: ['Disco Moves', 'Arrows fall down the middle. Move your phone left or right to send each one to its side.'],
+  freeze: ['Freeze!', 'Shake to run on green. Don’t move on red, or you slide back.'],
+  seven: ['Lucky 7', 'Count in your head and shake at exactly 7 seconds. Closest wins.'],
+  fizz: ['Fizz Up', 'Shake your can more than your friend, but stop before it bursts.'],
   solo: ['7.4 Disco', 'Dance on your own! Move your phone left or right as each arrow lands.'],
+  hop: ['Sticker Hop', 'Every shake is a hop. Don’t hit the posts!'],
+  says: ['Shake Says', 'Do what it says, faster and faster. One mistake and it’s over.'],
 };
 const KINDS = { text: 'Text', media: 'Media', audio: 'Audio', status: 'Status', sticker: 'Stickers' };
 const NAMES = { text: 'Message', photo: 'Photo', video: 'Video', audio: 'Sound', status: 'Status', sticker: 'Sticker' };
@@ -81,7 +93,8 @@ const stuff = store('stuff'), outbox = store('outbox'), kept = store('posts'); /
 // ---------- feedback ----------
 let toastT; const toast = s => { soft('note'); $('toast').textContent = s; $('toast').classList.add('up'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('up'), 3200); };
 let sayT; const readying = () => items.find(i => i.up != null);
-const HINT = () => dualPick === 'solo' ? T('{0} is loaded. Shake to start!', T(GAMES.solo[0])) : dualPick ? T('{0} is loaded. Shake together to start!', T(GAMES[dualPick][0])) : !items.length ? T('Put something in the envelope, or just shake to receive.') : readying() ? T('Getting it ready… {0}%', Math.round(readying().up * 100)) : items.every(i => i.to) ? T('Loaded! Shake with {0} to reply.', items[0].toName) : me.addr === 'experience' ? T('Loaded! Now shake both phones.') : T('Loaded! Get close and shake both phones.');
+const BEST = { solo: 'discoBest', hop: 'hopBest', says: 'saysBest' }; // the games for one person, and where their best score is kept
+const HINT = () => BEST[dualPick] ? T('{0} is loaded. Shake to start!', T(GAMES[dualPick][0])) : dualPick ? T('{0} is loaded. Shake together to start!', T(GAMES[dualPick][0])) : !items.length ? T('Put something in the envelope, or just shake to receive.') : readying() ? T('Getting it ready… {0}%', Math.round(readying().up * 100)) : items.every(i => i.to) ? T('Loaded! Shake with {0} to reply.', items[0].toName) : me.addr === 'experience' ? T('Loaded! Now shake both phones.') : T('Loaded! Get close and shake both phones.');
 const say = (s, ms = 3500) => { $('say').textContent = s || HINT(); clearTimeout(sayT); if (s) sayT = setTimeout(() => say(), ms); };
 const face = (w, cls = '') => { const pic = cleanPic(w.pic), f = el('div', { className: 'face ' + cls }, pic ? el('img', { src: pic, alt: '' }) : (w.name || '?')[0].toUpperCase()); f.style.background = HUES[w.hue] || HUES[0]; return f; };
 
@@ -396,7 +409,7 @@ async function keepFile(p) {
   const name = `shake-${p.id.slice(0, 6)}`, who = address(person(p)); if (!p.clean) return saveBlob(p.blob, name);
   if (p.kind === 'photo') try { return await saveBlob(await markCopy(p.blob, 'photo', who), name); } catch { play('oops'); return toast(T('Couldn’t save it.')); }
   let stop = false; const src = el('video', { playsInline: true }), bar = el('i'), words = el('p', { role: 'status' }, T('Adding the watermark…'));
-  tl.rest(); sheet(el('h2', {}, T('Saving video')), el('div', { className: 'saving' }, src), el('div', { className: 'track' }, bar), words, el('button', { className: 'plain', style: 'width:100%', onclick: closeSheet }, T('Cancel')));
+  tl.rest(); sheet(el('h2', {}, T('Saving video')), el('div', { className: 'saving' }, src), el('div', { className: 'raceway' }, bar), words, el('button', { className: 'plain', style: 'width:100%', onclick: closeSheet }, T('Cancel')));
   $('sheet').onclose = () => { stop = true; };
   try {
     const b = await markCopy(p.blob, 'video', who, { src, stopped: () => stop || !src.isConnected, progress: t => { const all = Number.isFinite(src.duration) ? src.duration : p.secs, k = Math.min(1, t / (all || 30)); bar.style.transform = `scaleX(${k})`; words.textContent = `${T('Adding the watermark…')} ${Math.round(k * 100)}%`; } });
@@ -570,22 +583,27 @@ addEventListener('pointerdown', wakeSound, true); // phones pause sound after a 
 const drawMe = () => profileForm($('meForm'), 'meName', { ...me }, d => { Object.assign(me, { name: d.name, addr: d.addr, pic: d.pic }); save('me', me); profile(); drawSlot(); toast(T('Saved')); }, T('Save'));
 
 // ---------- Duals ----------
-let solo = null; // the referee of 7.4 Disco, while it's on
+let solo = null; // the referee of a game for one, while it's on
 let dual = null; // { game, foe, phase, ... }
 const D = $('dual');
 function dualScreen(cls, ...mid) {
-  D.className = `full g-${solo ? 'disco' : dual.game} ${cls}`; D.hidden = false;
+  D.className = `full g-${dual.game === 'solo' ? 'disco' : dual.game} ${cls}`; D.hidden = false;
   D.replaceChildren(
-    el('div', { className: 'top' }, face(me), el('span', { className: 'score' }, solo ? '★ ' + read('discoBest', 0) : `${dual.score[0]} – ${dual.score[1]}`), solo ? el('i', { className: 'noFoe' }) : face(dual.foe)),
+    el('div', { className: 'top' }, face(me), el('span', { className: 'score' }, solo ? '★ ' + read(BEST[dual.game], 0) : `${dual.score[0]} – ${dual.score[1]}`), solo ? el('i', { className: 'noFoe' }) : face(dual.foe)),
     el('div', { className: 'mid' }, ...mid),
     el('button', { className: 'plain', id: 'quit', onclick: () => { if (!solo) send({ t: 'leave' }); closeDual(); } }, T('Leave')));
-  for (const e of D.querySelectorAll('.huge')) { const w = e.style.width; e.style.width = 'min-content'; const k = (innerWidth - 32) / e.offsetWidth; e.style.width = w; if (k < 1) e.style.fontSize = Math.floor(parseFloat(getComputedStyle(e).fontSize) * k) + 'px'; } // long words in other languages
+  D.querySelectorAll('.huge').forEach(fit);
+}
+// Shrinks a big word until it fits: some are long in other languages.
+function fit(e) {
+  e.style.fontSize = ''; const box = getComputedStyle(e.parentElement), room = e.parentElement.clientWidth - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight);
+  e.style.width = 'min-content'; const k = room / e.offsetWidth; e.style.width = ''; if (k < 1) e.style.fontSize = Math.floor(parseFloat(getComputedStyle(e).fontSize) * k) + 'px';
 }
 const huge = s => el('div', { className: 'huge' }, s);
 if (read('glass', false)) glass(true);
 let gameButtons = read('gameButtons', false); // Settings can turn these on, for anyone who can't shake
 const tapJolt = s => gameButtons && el('button', { className: 'big', id: 'tapJolt', onclick: () => jolt() }, s);
-const restDual = () => { clearInterval(dual?.tick); dual?.stop?.(); if (dual) dual.stop = dual.feet = null; };
+const restDual = () => { clearInterval(dual?.tick); dual?.stop?.(); if (dual) dual.stop = dual.feet = dual.jolt = null; };
 function closeDual() { restDual(); solo?.end(); solo = null; dual = null; D.hidden = true; }
 function dualMsg(m) {
   if (m.ev === 'left') { if (dual) toast(T('{0} left the Dual.', dual.foe.name)); return closeDual(); }
@@ -605,8 +623,16 @@ function dualMsg(m) {
     if (g === 'draw') { dual.go = 0; dual.done = false; dualScreen('', huge(T('Wait…')), el('p', {}, T('Hold still.')), tapJolt(T('Or tap here'))); }
     if (g === 'bomb') { bomb(m.mine); dual.tick = setInterval(() => play('fuse', dual.mine ? 1 : 0), 500); }
     if (g === 'rps') { dual.pick = null; hands(); }
-    if (g === 'disco' || solo) disco(m);
+    if (g === 'disco' || g === 'solo') disco(m);
+    if (g === 'freeze') race();
+    if (g === 'seven') seven();
+    if (g === 'fizz') fizz(m.ms);
+    if (g === 'hop' || g === 'says') alone(g);
   }
+  if (m.ev === 'light') dual.light?.(m.red);
+  if (m.ev === 'race') dual.race?.(m);
+  if (m.ev === 'locked') { if (m.me) { dual.lock?.(); $('sevenSay').textContent = T('Locked in! Waiting for {0}…', dual.foe.name); } else play('note'), dual.done || ($('sevenSay').textContent = T('{0} is ready…', dual.foe.name)); }
+  if (m.ev === 'fizz') dual.fizz?.(m);
   if (m.ev === 'points') dual.score2?.(...m.points);
   if (m.ev === 'pos') { play('pull', m.pos); $('rope').style.transform = `scaleX(${(1 + m.pos) / 2})`; }
   if (m.ev === 'go') { dualScreen('go', huge(T('SHAKE!')), tapJolt(T('Or tap here'))); dual.go = performance.now(); play('now'); buzz(150); }
@@ -615,14 +641,14 @@ function dualMsg(m) {
   if (m.ev === 'again') play('note'), $('againSay').textContent = m.me ? T('Waiting for {0}…', dual.foe.name) : T('{0} wants another. Shake!', dual.foe.name);
   if (m.ev === 'over' && solo) {
     restDual(); dual.phase = 'over'; dual.overAt = performance.now();
-    const n = m.points[0], best = read('discoBest', 0), top = n > best; if (top) save('discoBest', n);
+    const n = m.points[0], best = read(BEST[g], 0), top = n > best; if (top) save(BEST[g], n);
     dualScreen(top ? 'win' : '', top && el('h2', {}, T('New best!')), huge(String(n)), !top && el('p', {}, T('Best: {0}', best)), el('p', { id: 'againSay' }, T('Shake to go again.')), tapJolt(T('Go again')));
     play(top ? 'win' : 'tie'); buzz(top ? [60, 40, 60, 40, 120] : 120); return;
   }
   if (m.ev === 'over') {
     restDual(); dual.phase = 'over'; dual.score = m.score; dual.overAt = performance.now();
     const f = dual.foe.name, t = x => x == null ? T('no shake') : (x / 1000).toFixed(2) + 's';
-    const why = m.early === 'me' ? T('Too early!') : m.early === 'foe' ? T('{0} went too early.', f) : m.times ? T('You: {0}. {1}: {2}', t(m.times[0]), f, t(m.times[1])) : m.points ? T('You: {0}. {1}: {2}', m.points[0], f, m.points[1]) : m.picks ? T('You: {0}. {1}: {2}', T(HAND[m.picks[0]] || 'nothing'), f, T(HAND[m.picks[1]] || 'nothing')) : g === 'bomb' ? (m.result === 'win' ? T('It blew up on {0}.', f) : T('It blew up on you.')) : '';
+    const why = m.early === 'me' ? T('Too early!') : m.early === 'foe' ? T('{0} went too early.', f) : m.times ? T('You: {0}. {1}: {2}', t(m.times[0]), f, t(m.times[1])) : m.points ? T('You: {0}. {1}: {2}', ...[m.points[0], f, m.points[1]].map(x => x === -1 ? T('burst') : x)) : m.picks ? T('You: {0}. {1}: {2}', T(HAND[m.picks[0]] || 'nothing'), f, T(HAND[m.picks[1]] || 'nothing')) : g === 'bomb' ? (m.result === 'win' ? T('It blew up on {0}.', f) : T('It blew up on you.')) : '';
     dualScreen(m.result, huge({ win: T('You win!'), lose: T('You lose'), tie: T('Tie!') }[m.result]), why && el('p', {}, why), el('p', { id: 'againSay' }, T('Both shake to go again.')), tapJolt(T('Go again')));
     if (g === 'bomb') { play('boom'); setTimeout(() => dual?.phase === 'over' && play(m.result), 700); } else play(m.result); buzz(m.result === 'win' ? [60, 40, 60, 40, 120] : 400);
   }
@@ -635,6 +661,36 @@ function disco(m) {
   dual.score2 = floor.score; dual.feet = new Stepper(floor.move, SWAY[read('force', 'normal')] ?? SWAY.normal);
   dual.stop = () => { floor.stop(); quiet(); native?.dance?.(false); };
 }
+function race() {
+  const run = [me, dual.foe].map(p => el('div', { className: 'racer' }, el('i', {}, face(p)))), word = huge(T('RUN!')), say = el('p', {}, T('Shake to run!')); let red = false, since = 0, hold = 0;
+  dualScreen('', word, el('div', { className: 'raceway' }, ...run), say, tapJolt(T('Or tap fast'))); awake();
+  const show = () => { D.classList.toggle('red', red); word.textContent = red ? T('FREEZE!') : T('RUN!'); fit(word); say.textContent = red ? T('Don’t move!') : T('Shake to run!'); };
+  dual.light = r => { red = r; since = performance.now(); show(); play(r ? 'hot' : 'now'); buzz(r ? [90, 50, 90] : 60); };
+  dual.race = m => { run.forEach((e, i) => { e.style.setProperty('--at', Math.min(1, m.pos[i])); }); if (!m.caught) return; const e = run[m.caught === 'me' ? 0 : 1]; e.classList.remove('caught'); void e.offsetWidth; e.classList.add('caught'); if (m.caught === 'me') { say.textContent = T('Caught! You slide back.'); play('bonk'); buzz(250); } };
+  dual.jolt = () => { const t = performance.now(); if (t < hold) return; if (!red) { send({ t: 'jolt' }); return play('pull', .2); } if (t - since > 650) { hold = t + 900; send({ t: 'jolt', red: true }); } }; // a moment to stop first
+}
+function seven() {
+  const clock = huge('0.00'), say = el('p', { id: 'sevenSay' }, T('Shake at 7 seconds!')), t0 = performance.now(); let frame = 0; clock.classList.add('clock'); dual.done = false; awake();
+  dualScreen('', clock, say, tapJolt(T('Or tap here')));
+  const tick = () => { const t = performance.now() - t0; if (t < 2500) { clock.textContent = (t / 1000).toFixed(2); clock.style.opacity = Math.min(1, (2600 - t) / 900); frame = requestAnimationFrame(tick); } else { clock.textContent = '?'; clock.style.opacity = 1; if (!dual.done) say.textContent = T('Keep counting in your head…'); } }; tick();
+  dual.stop = () => cancelAnimationFrame(frame); dual.lock = () => $('tapJolt')?.remove();
+  dual.jolt = () => { const ms = performance.now() - t0; if (dual.done || ms < 3000) return; dual.done = true; clock.textContent = '✓'; play('swing'); buzz(60); send({ t: 'jolt', ms }); };
+}
+function fizz(ms) {
+  const c = can(), n = huge('0'), say = el('p', {}, T('Fill it up!')), bar = el('i'); let hiss = false; dualScreen('', c.node, n, say, el('div', { className: 'timeLeft' }, bar), tapJolt(T('Or tap fast'))); awake();
+  bar.animate?.([{ transform: 'none' }, { transform: 'scaleX(0)' }], { duration: ms, fill: 'forwards' });
+  dual.fizz = m => {
+    if (m.burst) { dual.jolt = () => {}; c.burst(); n.textContent = T('POP!'); fit(n); say.textContent = T('It burst!'); D.classList.remove('hissing'); $('tapJolt')?.remove(); play('burst'); return buzz(400); }
+    n.textContent = m.n; c.fill(m.n, m.hiss); play('fizz', Math.min(1, m.n / 60)); if (m.hiss && !hiss) { hiss = true; D.classList.add('hissing'); say.textContent = T('It’s hissing! Stop in time!'); buzz([60, 40, 60]); }
+  };
+  dual.jolt = () => send({ t: 'jolt' });
+}
+function alone(g) {
+  const done = n => solo?.input({ end: n }), it = g === 'hop' ? hopGame({ sticker: stickerUrl('wow'), button: tapJolt(T('Or tap here')), sound: play, done }) : saysGame({ buttons: gameButtons, fit, sound: play, done });
+  dualScreen('', ...it.nodes); native?.dance?.(true); awake(); it.start();
+  if (it.move) dual.feet = new Stepper(it.move, SWAY[read('force', 'normal')] ?? SWAY.normal);
+  dual.jolt = it.jolt; dual.stop = () => { it.stop(); native?.dance?.(false); };
+}
 function bomb(mine) { dual.mine = mine; dualScreen(mine ? 'go mine' : '', icon('bomb', 'bomb'), huge(mine ? T('BOMB!') : T('Phew')), el('p', {}, mine ? T('Shake it away!') : T('{0} has it. Get ready…', dual.foe.name)), mine && tapJolt(T('Or tap 3 times'))); }
 const HAND = { rock: 'Rock', paper: 'Paper', scissors: 'Scissors' };
 function hands() {
@@ -644,7 +700,9 @@ function hands() {
 function jolt() {
   if (!dual) return;
   if (dual.phase === 'over') { if (performance.now() - dual.overAt > 1200) solo ? solo.input({}) : send({ t: 'jolt' }); return; }
-  if (dual.phase !== 'play' || dual.game === 'disco' || solo) return;
+  if (dual.phase !== 'play') return;
+  if (dual.jolt) return dual.jolt();
+  if (dual.game === 'disco' || solo) return;
   if (dual.game === 'draw') { if (dual.done) return; dual.done = true; send(dual.go ? { t: 'jolt', ms: performance.now() - dual.go } : { t: 'jolt', early: true }); }
   else if (dual.game === 'rps') { if (!dual.pick || dual.done) return; dual.done = true; send({ t: 'jolt', pick: dual.pick }); $('rpsSay').textContent = T('Thrown! Waiting for {0}…', dual.foe.name); $('tapJolt')?.remove(); }
   else send({ t: 'jolt' });
@@ -656,7 +714,7 @@ const calmStage = () => $('stage').classList.remove('on');
 function shake() {
   if (shown && !dual && !cameraBusy() && tl?.onShake()) return;
   if (dual || $('sheet').open || $('app').hidden || !shown || cameraBusy() || introOn()) return;
-  if (dualPick === 'solo') { closeDrop(); tab('shake'); buzz(50); play('shake'); empty(); solo = new Solo(dualMsg); solo.round(); return; }
+  if (BEST[dualPick]) { const game = dualPick; closeDrop(); tab('shake'); buzz(50); play('shake'); empty(); solo = new Solo(dualMsg, { game }); solo.round(); return; }
   if (readying()) return say(T('Nearly ready… {0}%', Math.round(readying().up * 100)));
   if (cantLook) return native.allow();
   closeDrop(); tab('shake');
@@ -768,7 +826,7 @@ function tab(k) {
   drawTabs();
 }
 const drawKinds = () => $('kinds').replaceChildren(...Object.entries(KINDS).map(([k, n]) => { const b = el('button', { onclick: () => k === 'audio' ? recordAudio() : k === 'media' ? room() && chooseMedia() : k === 'sticker' ? pickSticker() : compose(k) }, icon(k), T(n)); b.dataset.k = k; return b; }));
-const drawGames = () => $('games').replaceChildren(...Object.entries(GAMES).map(([k, [n, how]]) => el('button', { className: `game g-${k}`, id: 'g-' + k, onclick: () => { empty(); dualPick = k; load(); tab('shake'); drawSlot(); say(); } }, k === 'solo' && el('i', { className: 'behind', ariaHidden: 'true' }, 'SINGLEPLAYER'), icon(k), el('span', {}, el('b', {}, T(n)), T(how)))));
+const drawGames = () => $('games').replaceChildren(...Object.entries(GAMES).map(([k, [n, how]]) => el('button', { className: `game g-${k}`, id: 'g-' + k, onclick: () => { empty(); dualPick = k; load(); tab('shake'); drawSlot(); say(); } }, BEST[k] && el('i', { className: 'behind', ariaHidden: 'true' }, 'SINGLEPLAYER'), icon(k), el('span', {}, el('b', {}, T(n)), T(how)))));
 drawKinds(); drawGames();
 
 const hello = { name: '', addr: 'shake', pic: '', hue: Math.floor(Math.random() * 5) };
