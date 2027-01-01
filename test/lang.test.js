@@ -16,7 +16,7 @@ test('every language has the same sentences, with the same names and numbers in 
 });
 test('every sentence the screens use is translated', async () => {
   const used = new Set();
-  for (const f of ['app', 'camera', 'timeline', 'ui', 'terms', 'intro'])
+  for (const f of ['app', 'camera', 'timeline', 'ui', 'terms', 'intro', 'dance'])
     for (const [, inside] of (await at(f + '.js')).matchAll(/\bT\(((?:[^()']|'[^']*')*)/g)) for (const [, s] of inside.matchAll(/'([^']*)'/g)) if (/^[A-Z{].*[a-z}]/.test(s)) used.add(s);
   for (const [, s] of (await at('index.html')).matchAll(/data-t>([^<]+)</g)) used.add(s);
   for (const [, s] of (await at('names.js')).matchAll(/(?:label|about): '([^']+)'/g)) used.add(s);

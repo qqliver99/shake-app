@@ -62,6 +62,7 @@ export const SOUNDS = {
   phew: ({ hiss, tone }) => { hiss(3500, 700, .22, { vol: .3 }); tone(700, 1000, .1, { vol: .16, type: 'sine' }); },
   boom: ({ tone, hiss }) => { hiss(900, 60, .8, { vol: 1, q: .5, type: 'lowpass' }); tone(160, 35, .7, { vol: .7, type: 'sine' }); },
   pick: ({ tone }, n = 0) => tone(NOTE[n], NOTE[n] * 1.2, .07, { vol: .32, type: 'sine' }),
+  step: ({ tone, hiss }, n = 0) => { if (!n) return tone(170, 120, .09, { vol: .25 }); tone(NOTE[5], NOTE[5], .07, { vol: .16 }); if (n > 50) tone(NOTE[5] * 1.5, NOTE[5] * 1.5, .12, { at: .05, vol: .14 }); hiss(6000, 7000, .03, { vol: .12 }); },
   win: ({ tone }) => [0, 2, 3, 5].forEach((n, i) => { tone(NOTE[n], NOTE[n], i === 3 ? .45 : .13, { at: i * .11, vol: .3 }); tone(NOTE[n] / 2, NOTE[n] / 2, i === 3 ? .45 : .13, { at: i * .11, vol: .14, type: 'square' }); }),
   lose: ({ tone }) => [392, 370, 349].forEach((f, i) => tone(f, i === 2 ? 250 : f * .97, i === 2 ? .5 : .16, { at: i * .18, vol: .2, type: 'sawtooth' })),
   tie: ({ tone }) => { tone(523, 523, .12, { vol: .24 }); tone(523, 523, .2, { at: .15, vol: .24 }); },
@@ -89,6 +90,24 @@ export function play(name, n) {
   if (ac.state !== 'running') return void ac.resume?.().catch(() => {});
   last = performance.now();
   render(ac, name, n);
+}
+// The music for Disco Moves: kick, clap, hats, a bouncing bass and a little tune. Every beat is `beat` ms. Gives back a way to stop it.
+export function groove(beat, beats) {
+  if (!on || !ac || hushed || ac.state !== 'running') return () => {};
+  const out = ac.createDynamicsCompressor(), g = ac.createGain(), b = beat / 1000, t0 = ac.currentTime - Math.min(.3, ac.outputLatency || ac.baseLatency || 0); out.connect(g).connect(ac.destination);
+  const ROOT = [110, 87.3, 130.8, 98], TUNE = [[0, 7, 12], [0, 4, 9], [4, 7, 12], [2, 7, 11]]; let k = 0;
+  const next = () => {
+    const { tone, hiss } = kit(ac, out);
+    for (; k < beats && t0 + k * b < ac.currentTime + .7; k++) {
+      const at = Math.max(0, t0 + k * b - ac.currentTime - .005), r = ROOT[(k >> 2) % 4], n = TUNE[(k >> 2) % 4], o = { type: 'triangle' };
+      tone(150, 46, .16, { at, vol: .7, type: 'sine' }); hiss(8500, 8000, .05, { at: at + b / 2, vol: .3 });
+      if (k % 2) hiss(1900, 1500, .1, { at, vol: .5 });
+      tone(r * 2, r * 2, b * .4, { ...o, at, vol: .22 }); tone(r * 4, r * 4, b * .4, { ...o, at: at + b / 2, vol: .2 });
+      if (k >= 4) { const f = 440 * 2 ** (n[k % 3] / 12); tone(f, f, b * .35, { ...o, at: at + b / 2, vol: .09 }); if (k % 4 === 3) tone(f * 1.5, f * 1.5, b * .2, { ...o, at: at + b * .75, vol: .07 }); }
+    }
+  };
+  next(); const timer = setInterval(next, 200);
+  return () => { clearInterval(timer); g.gain.setTargetAtTime(0, ac.currentTime, .05); setTimeout(() => g.disconnect(), 400); };
 }
 // Plays only if nothing more telling does at the same moment. A plain tap gives way to everything.
 export function soft(name) {

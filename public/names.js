@@ -1,4 +1,4 @@
-export const VERSION = '7.2'; // keep the same as versionName in android/app/build.gradle
+export const VERSION = '7.3'; // keep the same as versionName in android/app/build.gradle
 // Usernames, addresses and profile pictures. Shared by the app, the phone-to-phone code and the server.
 export const ADDRESSES = {
   shake: { at: '@shake!!.apk', label: 'Normal distance', about: 'Same room', signal: -82 },

@@ -28,6 +28,7 @@ class Core {
 
     private final Context app; private final Handler main = new Handler(Looper.getMainLooper());
     private final Radio radio; private final File out, in;
+    boolean dancing;
     private MutableContextWrapper holder; WebView web; private MainActivity screen;
     private boolean wanted, keep, askedBluetooth, askedNotify, askedNearby; private int notes = 10; private String openAt;
 
@@ -119,6 +120,7 @@ class Core {
         @JavascriptInterface public boolean saveFile(String id, String type, String name) { return save(safe(out, id), type, name); }
         @JavascriptInterface public void fullscreen(boolean yes) { main.post(() -> { if (screen != null) screen.fullscreen(yes); }); }
         /** Height of the phone's own bottom bar, in page pixels. */
+        @JavascriptInterface public void dance(boolean yes) { main.post(() -> { dancing = yes; if (screen != null) screen.dance(yes); }); }
         @JavascriptInterface public void words(String json) {
             SharedPreferences.Editor e = app.getSharedPreferences("words", 0).edit().clear();
             try { JSONObject o = new JSONObject(json); for (Iterator<String> i = o.keys(); i.hasNext(); ) { String k = i.next(); e.putString(k, o.getString(k)); } } catch (JSONException x) { return; }

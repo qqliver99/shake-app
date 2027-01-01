@@ -2,6 +2,8 @@
 
 Shake two phones together to swap text, photos, videos, audio and statuses, or to start a Dual.
 
+Five Duals, refereed by `public/duals.js`. Disco Moves (`public/dance.js`) works out steps from how fast the phone goes sideways.
+
 Speaks 10 languages (Settings → 🌐 Language). The words are in `public/lang/`, one file per language; `npm test` says if one is missing.
 
 ## Android app (phone to phone, no internet)

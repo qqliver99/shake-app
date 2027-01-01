@@ -252,3 +252,16 @@ html:is(:lang(hi),:lang(ja),:lang(ko),:lang(zh)) :is(h1,h2,h3,.big,.huge,.inWord
 html:is(:lang(ja),:lang(zh)){line-break:strict}html:lang(ko){word-break:keep-all}html:lang(de){hyphens:auto}
 @media(max-width:340px){#kinds button{font-size:10px}#sheet h2,#terms h2{font-size:25px}}
 html:not(:lang(en)) .railBtn{font-size:11px;hyphens:manual;letter-spacing:-.2px}#dual .huge{hyphens:manual;text-wrap:balance}
+/* Disco Moves */
+.g-disco{background:#6a1b9a}#dual.g-disco{background:#2a0a4a;overflow:hidden}#dual.g-disco>*{z-index:1}
+#dual.g-disco::before{content:"";position:absolute;z-index:0;left:50%;top:-20%;width:240vmax;height:240vmax;margin:-120vmax;background:repeating-conic-gradient(#e5133f44 0 12deg,#0000 12deg 30deg,#0a7bff44 30deg 42deg,#0000 42deg 60deg,#ffd40033 60deg 72deg,#0000 72deg 90deg);animation:beams 40s linear infinite}@keyframes beams{to{transform:rotate(360deg)}}
+#dual.g-disco .mid:has(.lane){gap:8px;min-height:0;touch-action:none}
+.lane{position:relative;flex:1;min-height:150px;width:150px;border-radius:26px;overflow:hidden;background:linear-gradient(#0000,#0006 20% 80%,#0000)}
+.aim{position:absolute;left:50%;top:50%;width:112px;height:112px;margin:-56px;border-radius:28px;border:6px solid #fff;background:#fff2;transform:scale(calc(1 + .06*var(--beat,0)));transition:margin-left .08s}.lane[data-go=left] .aim{margin-left:-72px}.lane[data-go=right] .aim{margin-left:-40px}
+.arrow{display:block}.arrow.right{rotate:180deg}.arrow path{fill:#ff4d79;stroke:#fff;stroke-width:6;stroke-linejoin:round}.arrow.right path{fill:#3fa2ff}
+.lane .arrow{position:absolute;left:50%;top:50%;width:84px;height:84px;translate:none}.lane .arrow.right{rotate:none}.lane .arrow.right path{transform:scaleX(-1);transform-origin:50px 50px}
+.lane .hit{animation:popOut .22s forwards}@keyframes popOut{to{scale:1.7;opacity:0}}
+.word{font:clamp(20px,7.2vw,30px)/1.1 Bowlby,Impact,sans-serif;min-height:34px;color:#fff;transform:rotate(-4deg);white-space:nowrap}.word.p{color:var(--sun)}.word.g{color:#7dffb0}.word.m{color:#ffb3c4}
+#dual .points{display:flex;justify-content:center;gap:20px;margin:0;max-width:100%;font-size:17px}.points span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.points b{font:22px Bowlby,sans-serif;margin-left:4px}
+.pads{display:flex;gap:12px;width:100%}.pads button{flex:1;padding:8px 0;background:#0007;touch-action:none}.pads .arrow{width:54px;height:54px;margin:auto}
+@media(prefers-reduced-motion:reduce){.lane .hit{opacity:0!important}}

@@ -150,15 +150,18 @@ export class Mesh {
     if (this.pair === p) this.go(p);
   }
   forWho(l) { return this.items.filter(i => !i.to || i.to === l.who.id); } // a reply only ever goes to the person it answers
-  go(p) { p.at = Date.now(); p.ready = true; p.dualHere = this.dualPick; this.tell(p.l, { t: 'go', n: this.forWho(p.l).length, dual: p.dualHere }); this.swap(p); }
+  go(p) { p.at = Date.now(); p.ready = true; p.dualHere = this.dualPick; this.tell(p.l, { t: 'go', n: this.forWho(p.l).length, dual: p.dualHere, plays: GAMES }); this.swap(p); }
   swap(p) {
     if (!p.ready || !p.go || this.pair !== p) return;
     const { l } = p, host = this.id < l.who.id, theirs = GAMES.includes(p.go.dual) ? p.go.dual : null;
-    const game = host ? p.dualHere || theirs : theirs || p.dualHere;
+    let game = host ? p.dualHere || theirs : theirs || p.dualHere;
+    // Someone on an older SHAKE!! doesn't have the newer Duals, and their phone carries on without one.
+    const old = game === 'disco' && !(Array.isArray(p.go.plays) && p.go.plays.includes(game)); if (old) game = null;
     this.endPair();
     const mine = game ? [] : this.forWho(l);
     l.open = game ? 0 : Math.min(MAX_THINGS, Number(p.go.n) || 0);
     this.emit({ t: 'match', who: l.who, sending: mine.length, getting: l.open, held: !game && this.items.length > mine.length });
+    if (old) this.emit({ t: 'dual', ev: 'old', who: l.who });
     if (game) {
       if (p.dualHere) { this.dualPick = null; this.emit({ t: 'unloaded', left: this.items.map(i => i.n), xs: [] }); }
       this.dual = { l };

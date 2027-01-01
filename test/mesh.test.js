@@ -105,3 +105,10 @@ test('stickers: only real ones, also as a reply and as the thing replied to', as
   a.m.send({ t: 'load', items: [{ n: 1, kind: 'sticker', text: 'love', to: b.m.id, re: { kind: 'sticker', text: 'hi' } }] }); shake(a, b);
   const { item } = await b.until('receive'); assert.deepEqual([item.kind, item.text, item.re], ['sticker', 'love', { kind: 'sticker', text: 'hi' }]);
 });
+for (const older of [-1, 0, 1]) test(`Disco Moves ${older < 0 ? 'runs when both phones know it' : `is left out when phone ${older + 1} has an older SHAKE!!`}`, async () => {
+  const ps = await two('Pat' + older, 'Quin' + older), [a, b] = ps; await friends(a, b);
+  if (older >= 0) ps.forEach((p, i) => { const tell = p.m.tell.bind(p.m); p.m.tell = (l, x) => { if (x.t === 'go') delete x[i === older ? 'plays' : 'dual']; return tell(l, x); }; }); // an older phone doesn't say what it plays, and doesn't know the name
+  const fresh = ps[older === 0 ? 1 : 0]; fresh.m.send({ t: 'load', items: [], dual: 'disco' }); shake(a, b);
+  if (older < 0) { const [x, y] = await Promise.all(ps.map(p => p.until(m => m.ev === 'play'))); assert.deepEqual(x.steps, y.steps); return a.m.send({ t: 'leave' }); }
+  await fresh.until(m => m.ev === 'old'); await wait(60); for (const p of ps) { assert.equal(p.m.dual, null); assert.ok(!p.has(m => m.ev === 'count')); }
+});

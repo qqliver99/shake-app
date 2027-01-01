@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.*;
+import android.content.pm.ActivityInfo;
 import android.hardware.*;
 import android.net.Uri;
 import android.os.*;
@@ -110,8 +111,10 @@ public class MainActivity extends Activity implements SensorEventListener {
             for (int i = 0; i < 3; i++) gravity[i] = gravity[i] * .9f + e.values[i] * .1f;
             x -= gravity[0]; y -= gravity[1]; z -= gravity[2];
         }
-        if (x * x + y * y + z * z > 49) core.tell("motion", x, y, z);
+        if (core.dancing || x * x + y * y + z * z > 49) core.tell("motion", x, y, z);
     }
+    /** Disco Moves needs every reading, and the screen mustn't turn while the phone swings around. */
+    void dance(boolean yes) { setRequestedOrientation(yes ? ActivityInfo.SCREEN_ORIENTATION_LOCKED : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED); }
     @Override public void onAccuracyChanged(Sensor s, int a) {}
 
     @Override protected void onStart() { super.onStart(); core.shown(true); }
