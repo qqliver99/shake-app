@@ -1,0 +1,10 @@
+/* Only for the version for macOS 10.9 to 10.15: the few things the converter in build.mjs can't work out by itself. */
+#env{height:138px}#stamp{height:50px}.mail{height:152px}.inEnv u{height:calc(13.4*var(--u))}.sticker,.card .sticker{width:auto;max-width:60%;height:auto}.stickers .sticker,.pickSticker .sticker{max-width:100%;width:100%}.acts .sticker,.chips .sticker{max-width:none}
+.thing .sticker{width:46px;height:46px;max-width:none}.quote .sticker,.card .quote .sticker{width:52px;height:52px;max-width:none}.side .acts .sticker{width:44px;height:44px}.acts .sticker{width:38px;height:38px}.chips .sticker{width:30px;height:30px}
+.colors button{height:0;padding-bottom:calc(100% - 4px)}.order{width:220px;height:220px}.spot{height:92px;width:92px;margin:0 0 -46px -46px;transform:none}.lamps i{height:0;padding-bottom:calc(100% - 6px)}
+.status::after,.status.small::after{clip-path:polygon(35% 0,30% 50%,0 92%,30% 100%,70% 96%,100% 70%,100% 0)}
+.inRays{background:url(/rays.svg) center/cover}#dual.g-disco::before{background:url(/disco.svg) center/cover}.racer{background:linear-gradient(#fff 50%,#1a1208 50%) calc(100% - 34px) 0/14px 14px repeat-y #0005}
+.addr .face{margin-right:10px}.mail{animation:arrive .25s cubic-bezier(.2,1.4,.5,1),goneOld .2s .45s forwards}@keyframes goneOld{to{opacity:0;transform:translateY(12vh)}}
+.tube img{transform:translate(0,110%);transition:transform .3s cubic-bezier(.3,1.6,.5,1)}.won .tube img{transform:none}.lamps .want::before{margin-left:-8px;transform:none}
+#drop.solo>*,#dual.g-disco>.behind{margin-top:0;margin-left:0}#sheet .big,#hiForm .big{margin-top:16px}#top>*+*,#games .game>*+*{margin-left:0}#version{margin-left:auto}#inside>*{margin-bottom:4px}
+.kb :focus{outline:3px solid var(--sky);outline-offset:3px}.kb #bar :focus{outline-color:var(--sun)}:focus{outline:none}

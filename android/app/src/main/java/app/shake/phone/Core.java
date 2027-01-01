@@ -27,13 +27,13 @@ class Core {
     static Core running() { return one; }
 
     private final Context app; private final Handler main = new Handler(Looper.getMainLooper());
-    private final Radio radio; private final File out, in;
+    private final Radio radio; private final Lan lan; private final File out, in;
     boolean dancing;
     private MutableContextWrapper holder; WebView web; private MainActivity screen;
     private boolean wanted, keep, askedBluetooth, askedNotify, askedNearby; private int notes = 10; private String openAt;
 
     private Core(Context c) {
-        app = c; out = fresh("out"); in = fresh("in"); radio = new Radio(app, in, this::heard);
+        app = c; out = fresh("out"); in = fresh("in"); radio = new Radio(app, in, this::heard); lan = new Lan(app, in, this::heard);
         channels(); page();
     }
     private void channels() { // doing this again only changes the names
@@ -54,7 +54,7 @@ class Core {
         web.loadUrl(HOME);
     }
     private void crashed() { // Android stopped the page (usually low memory): start it again
-        WebView old = web; web = null; wanted = false; radio.stop();
+        WebView old = web; web = null; wanted = false; radio.stop(); lan.stop();
         if (old.getParent() != null) ((ViewGroup) old.getParent()).removeView(old);
         old.destroy();
         main.postDelayed(() -> { if (one != this) return; page(); if (screen != null) screen.show(web); }, 1000);
@@ -72,8 +72,8 @@ class Core {
         if (web != null) { if (web.getParent() != null) ((ViewGroup) web.getParent()).removeView(web); holder.setBaseContext(app); }
         if (!keep) end();
     }
-    private void end() { main.removeCallbacksAndMessages(null); radio.stop(); if (web != null) web.destroy(); web = null; if (one == this) one = null; }
-    private void sleep() { if (!keep) radio.stop(); }
+    private void end() { main.removeCallbacksAndMessages(null); radio.stop(); lan.stop(); if (web != null) web.destroy(); web = null; if (one == this) one = null; }
+    private void sleep() { if (!keep) { radio.stop(); lan.stop(); } }
     private final Runnable sleep = this::sleep;
     void shown(boolean yes) {
         main.removeCallbacks(sleep); tell("shown", yes); radio.quiet(!yes);
@@ -107,14 +107,14 @@ class Core {
     // ---------- the page may call these ----------
     private class Bridge {
         @JavascriptInterface public void start() { main.post(() -> { wanted = true; if (screen == null) tell("shown", false); permit(true); if (openAt != null) open(openAt); }); }
-        @JavascriptInterface public void sendBytes(String ep, String text) { main.post(() -> radio.send(ep, text)); }
+        @JavascriptInterface public void sendBytes(String ep, String text) { main.post(() -> { if (ep.startsWith(Lan.MARK)) lan.send(ep, text); else radio.send(ep, text); }); }
         @JavascriptInterface public boolean writeFile(String id, String base64) {
             try (OutputStream o = new FileOutputStream(safe(out, id), true)) { o.write(Base64.decode(base64, Base64.DEFAULT)); return true; } catch (Exception e) { return false; }
         }
         @JavascriptInterface public String sendFile(String ep, String id) {
-            try { Payload p = Payload.fromFile(safe(out, id)); main.post(() -> radio.sendFile(ep, p)); return String.valueOf(p.getId()); } catch (Exception e) { return "0"; }
+            try { if (ep.startsWith(Lan.MARK)) return lan.sendFile(ep, safe(out, id)); Payload p = Payload.fromFile(safe(out, id)); main.post(() -> radio.sendFile(ep, p)); return String.valueOf(p.getId()); } catch (Exception e) { return "0"; }
         }
-        @JavascriptInterface public void allowFiles(String ep, boolean yes) { main.post(() -> radio.allow(ep, yes)); }
+        @JavascriptInterface public void allowFiles(String ep, boolean yes) { main.post(() -> { if (ep.startsWith(Lan.MARK)) lan.allow(ep, yes); else radio.allow(ep, yes); }); }
         @JavascriptInterface public void dropFile(String id) { safe(out, id).delete(); }
         @JavascriptInterface public void dropIncoming(String id) { safe(in, id).delete(); }
         @JavascriptInterface public boolean saveFile(String id, String type, String name) { return save(safe(out, id), type, name); }
@@ -215,6 +215,6 @@ class Core {
         }
         BluetoothAdapter a = app.getSystemService(BluetoothManager.class).getAdapter();
         if (screen != null && a != null && !a.isEnabled() && !askedBluetooth) { askedBluetooth = true; try { screen.startActivity(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)); } catch (SecurityException | ActivityNotFoundException ignored) {} }
-        radio.start(); if (keep) stay(true, radio.seeking());
+        radio.start(); lan.start(); if (keep) stay(true, radio.seeking());
     }
 }

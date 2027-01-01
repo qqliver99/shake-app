@@ -1,0 +1,13 @@
+#!/bin/sh
+# The first thing to run in the version for older Macs. It only checks which macOS this is, in the plainest way, so even very old ones understand it.
+here=$(cd "$(dirname "$0")" && pwd)
+version=$(/usr/bin/sw_vers -productVersion 2>/dev/null)
+major=${version%%.*}; rest=${version#*.}; minor=${rest%%.*}
+case "$major" in ''|*[!0-9]*) major=10; minor=9;; esac
+case "$minor" in ''|*[!0-9]*) minor=0;; esac
+if [ "$major" -lt 10 ] || { [ "$major" -eq 10 ] && [ "$minor" -lt 9 ]; }; then
+  exec /usr/bin/open "$here/../Resources/unsupported.html"
+elif [ "$major" -gt 10 ]; then
+  exec /usr/bin/open "$here/../Resources/newer.html"
+fi
+exec "$here/Electron" "$@"

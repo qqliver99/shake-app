@@ -15,7 +15,8 @@ import { glass } from '/glass.js';
 import { T, lang, LANGS, useLang, phoneLang, labels } from '/lang.js';
 import { takeShot, editShot, markCopy, cameraBusy, closeCamera } from '/camera.js';
 
-const native = window.Native; // set only inside the Android app: phones talk directly, with no server
+const native = window.Native; // set only inside the Android and Mac apps: they talk directly, with no server
+const desk = window.Desk; // set only on a Mac (mac/page/desk.js): a big window, and a key to press instead of shaking
 
 const $ = id => document.getElementById(id);
 const ICONS = {
@@ -97,6 +98,7 @@ const BEST = { solo: 'discoBest', colour: 'colourBest', says: 'saysBest' }; // t
 const HINT = () => BEST[dualPick] ? T('{0} is loaded. Shake to start!', T(GAMES[dualPick][0])) : dualPick ? T('{0} is loaded. Shake together to start!', T(GAMES[dualPick][0])) : !items.length ? T('Put something in the envelope, or just shake to receive.') : readying() ? T('Getting it ready… {0}%', Math.round(readying().up * 100)) : items.every(i => i.to) ? T('Loaded! Shake with {0} to reply.', items[0].toName) : me.addr === 'experience' ? T('Loaded! Now shake both phones.') : T('Loaded! Get close and shake both phones.');
 const say = (s, ms = 3500) => { $('say').textContent = s || HINT(); clearTimeout(sayT); if (s) sayT = setTimeout(() => say(), ms); };
 const face = (w, cls = '') => { const pic = cleanPic(w.pic), f = el('div', { className: 'face ' + cls }, pic ? el('img', { src: pic, alt: '' }) : (w.name || '?')[0].toUpperCase()); f.style.background = HUES[w.hue] || HUES[0]; return f; };
+if (desk) desk.face = face;
 
 // ---------- connection ----------
 let ws, mesh, geo = null, maxFile = 50 * 1048576, retry = 0;
@@ -135,7 +137,7 @@ const awake = () => navigator.wakeLock?.request('screen').catch(() => {});
 let lastRadio = null, someone = false, cantLook = false, radioOff = false, shown = true; // shown: is the app on screen (Android only)
 const remember = w => { pals[w.id] = { ...pals[w.id], name: w.name, hue: w.hue, status: w.status, font: w.font, color: w.color, addr: w.addr, pic: w.pic, ts: Date.now() }; save('pals', pals); drawPeople(); };
 const on = {
-  near(m) { if (radioOff) return; if (m.n > 0 && !someone) soft('link'); someone = m.n > 0; $('net').hidden = m.n > 0; $('net').textContent = T('Looking for phones nearby…'); },
+  near(m) { desk?.near([...mesh.links.values()].filter(l => l.who).map(l => l.who)); if (radioOff) return; if (m.n > 0 && !someone) soft('link'); someone = m.n > 0; $('net').hidden = m.n > 0; $('net').textContent = T('Looking for phones nearby…'); },
   radio(m) { lastRadio = m; radioOff = !m.ok; cantLook = m.fix === 'allow'; $('net').hidden = m.ok; if (m.ok) mesh.near(); else if (m.fix === 'allow') $('net').hidden = true; // no message for this: the phone's own pop-up asks, and shaking asks again
     else if (m.fix !== 'location') $('net').textContent = T(m.text);
     else if (!$('locate')) $('net').replaceChildren(el('button', { id: 'locate', onclick: () => native.locate() }, T(m.text))); },
@@ -220,8 +222,9 @@ const arrived = new Set();
 function forget(i) { if (i.url) URL.revokeObjectURL(i.url); i.xhr?.abort(); }
 function empty() { items.forEach(forget); items = []; dualPick = null; load(); drawSlot(); say(); }
 function takeOut(i) { play('out'); items = items.filter(k => k !== i); forget(i); load(); drawSlot(); say(); }
+const home = () => desk || tab('shake'); // on a Mac the envelope is always in sight
 const room = () => items.length < MAX_THINGS || (toast(T('The envelope is full. It holds {0} things.', MAX_THINGS)), false);
-function putIn(i) { dualPick = null; i.n = ++counter; items.push(i); tab('shake'); drawSlot(); say(); play('drop', items.length); return i; }
+function putIn(i) { dualPick = null; i.n = ++counter; items.push(i); home(); drawSlot(); say(); play('drop', items.length); return i; }
 const load = () => send({ t: 'load', dual: dualPick, items: items.filter(i => i.up == null).map(({ n, kind, text, font, color, re, to, blob, type, thumb, cap }) => ({ n, kind, text, font, color, re, to, blob, cap, ...(mesh && { type, thumb }) })) });
 // A tiny picture that travels with the shake itself, so something shows up at once.
 async function preview(kind, url, max = 320, limit = 24000) {
@@ -244,7 +247,7 @@ function peek(i) {
 function drawSlot() {
   const env = $('env'), full = items.length > 0 || !!dualPick, last = items.at(-1);
   env.classList.toggle('shut', full && !readying()); env.classList.toggle('full-up', full);
-  $('envFrom').textContent = address(me); $('stamp').replaceChildren(face(me)); // your picture is the stamp
+  desk?.drawn({ me, dualPick }); $('envFrom').textContent = address(me); $('stamp').replaceChildren(face(me)); // your picture is the stamp
   $('slot').replaceChildren(...(dualPick ? [icon(dualPick), T(GAMES[dualPick][0])] : last ? [peek(last)] : []));
   $('inside').replaceChildren(...items.map(i => el('div', { className: 'thing' }, peek(i), i.up != null && el('i', { id: 'bar-' + i.n, style: `width:${i.up * 100}%` }), el('button', { ariaLabel: `${T('Take it out')}: ${T(NAMES[i.kind])}`, onclick: () => takeOut(i) }, '×'))),
     ...(items.length ? [el('span', {}, T('{0} of {1}', items.length, MAX_THINGS))] : dualPick ? [el('button', { className: 'plain', onclick: empty }, T('Take it out'))] : []));
@@ -542,7 +545,7 @@ function profileForm(form, nameId, d, done, button, steps) {
   name.oninput = () => { const c = cleanName(name.value); rule.classList.toggle('bad', c !== name.value); if (c !== name.value) name.value = c; d.name = c; draw(); };
   const draw = () => {
     pic.replaceChildren(face(d.name || d.pic ? d : { ...d, name: '+' }, 'xl'), el('span', {}, d.pic ? T('Change picture') : T('Add a picture')));
-    list.replaceChildren(...Object.entries(ADDRESSES).map(([k, a]) => el('button', { type: 'button', id: `${nameId}-${k}`, ariaPressed: String(d.addr === k), onclick: () => { d.addr = k; draw(); } }, el('b', {}, (d.name || 'you') + a.at), T(a.label), el('br'), T(a.about))));
+    list.replaceChildren(...Object.entries(ADDRESSES).filter(([k]) => !desk || k !== 'hotlive').map(([k, a]) => el('button', { type: 'button', id: `${nameId}-${k}`, ariaPressed: String(d.addr === k), onclick: () => { d.addr = k; draw(); } }, el('b', {}, (d.name || 'you') + a.at), T(a.label), el('br'), T(a.about))));
   };
   if (steps) {
     // First time: address, then username, then picture, one screen each.
@@ -603,7 +606,7 @@ const huge = s => el('div', { className: 'huge' }, s);
 if (read('glass', false)) glass(true);
 let gameButtons = read('gameButtons', false); // Settings can turn these on, for anyone who can't shake
 const tapJolt = s => gameButtons && el('button', { className: 'big', id: 'tapJolt', onclick: () => jolt() }, s);
-const restDual = () => { clearInterval(dual?.tick); dual?.stop?.(); if (dual) dual.stop = dual.feet = dual.jolt = null; };
+const restDual = () => { clearInterval(dual?.tick); dual?.stop?.(); if (dual) dual.stop = dual.feet = dual.step = dual.jolt = null; };
 function closeDual() { restDual(); solo?.end(); solo = null; dual = null; D.hidden = true; }
 function dualMsg(m) {
   if (m.ev === 'left') { if (dual) toast(T('{0} left the Dual.', dual.foe.name)); return closeDual(); }
@@ -658,7 +661,7 @@ function disco(m) {
   const floor = danceFloor({ buttons: gameButtons, steps: m.steps, beat: m.beat, names: solo ? [me.name] : [me.name, dual.foe.name], sound: n => play('step', n), onStep: (step, pts) => solo ? solo.input({ step, pts }) : send({ t: 'jolt', step, pts }) });
   dualScreen('', ...floor.nodes); native?.dance?.(true); awake();
   const quiet = groove(m.beat, Math.abs(m.steps.at(-1)) / m.beat + 2); floor.start();
-  dual.score2 = floor.score; dual.feet = new Stepper(floor.move, SWAY[read('force', 'normal')] ?? SWAY.normal);
+  dual.step = floor.move; dual.score2 = floor.score; dual.feet = new Stepper(floor.move, SWAY[read('force', 'normal')] ?? SWAY.normal);
   dual.stop = () => { floor.stop(); quiet(); native?.dance?.(false); };
 }
 function race() {
@@ -688,7 +691,7 @@ function fizz(ms) {
 function alone(g) {
   const done = n => solo?.input({ end: n }), it = g === 'colour' ? machineGame({ sticker: stickerUrl, button: tapJolt(T('Or tap here')), sound: play, done }) : saysGame({ buttons: gameButtons, fit, sound: play, done });
   dualScreen('', ...it.nodes); native?.dance?.(true); awake(); it.start();
-  if (it.move) dual.feet = new Stepper(it.move, SWAY[read('force', 'normal')] ?? SWAY.normal);
+  dual.step = it.move; if (it.move) dual.feet = new Stepper(it.move, SWAY[read('force', 'normal')] ?? SWAY.normal);
   dual.jolt = it.jolt; dual.stop = () => { it.stop(); native?.dance?.(false); };
 }
 function bomb(mine) { dual.mine = mine; dualScreen(mine ? 'go mine' : '', icon('bomb', 'bomb'), huge(mine ? T('BOMB!') : T('Phew')), el('p', {}, mine ? T('Shake it away!') : T('{0} has it. Get ready…', dual.foe.name)), mine && tapJolt(T('Or tap 3 times'))); }
@@ -714,10 +717,10 @@ const calmStage = () => $('stage').classList.remove('on');
 function shake() {
   if (shown && !dual && !cameraBusy() && tl?.onShake()) return;
   if (dual || $('sheet').open || $('app').hidden || !shown || cameraBusy() || introOn()) return;
-  if (BEST[dualPick]) { const game = dualPick; closeDrop(); tab('shake'); buzz(50); play('shake'); empty(); solo = new Solo(dualMsg, { game }); solo.round(); return; }
+  if (BEST[dualPick]) { const game = dualPick; closeDrop(); home(); buzz(50); play('shake'); empty(); solo = new Solo(dualMsg, { game }); solo.round(); return; }
   if (readying()) return say(T('Nearly ready… {0}%', Math.round(readying().up * 100)));
   if (cantLook) return native.allow();
-  closeDrop(); tab('shake');
+  closeDrop(); home();
   if (!send({ t: 'shake' })) return toast(T('No connection yet.'));
   $('stage').classList.add('on'); buzz(50); play('shake'); say(T('Shaking…'), 2500);
   setTimeout(calmStage, 2500);
@@ -761,15 +764,15 @@ function settings() {
     const b = el('button', { id, className: 'switch', type: 'button', role: 'switch', onclick: () => { now = !now; save(key, now); set(now); draw(); play('ready'); } }, el('span', {}, el('b', {}, name), note), el('i')), draw = () => b.setAttribute('aria-checked', now);
     draw(); return b;
   };
-  const how = el('div', { className: 'pick3', role: 'group', ariaLabel: T('How hard to shake') }), drawHow = () => how.replaceChildren(...[['light', T('Light')], ['normal', T('Normal')], ['hard', T('Hard')]].map(([k, n]) =>
+  const how = el('div', { className: 'pick3', role: 'group', ariaLabel: T('How hard to shake') }), drawHow = () => how.replaceChildren(...[['light', desk ? '3' : T('Light')], ['normal', desk ? '5' : T('Normal')], ['hard', desk ? '8' : T('Hard')]].map(([k, n]) =>
     el('button', { id: 'force-' + k, type: 'button', ariaPressed: String(read('force', 'normal') === k), onclick: () => { save('force', k); shaker.force = FORCE[k]; drawHow(); $('force-' + k).focus(); } }, n)));
   drawHow();
   sheet(el('h2', {}, T('Settings')),
     row('sounds', T('Sound effects'), T('Taps, whooshes and jingles'), 'sounds', sounds, v => { sounds = v; soundOn(v); }),
-    row('buzz', T('Vibration'), T('Buzz when things happen'), 'buzz', read('buzz', true), v => { buzzOn(v); buzz(60); }),
+    !desk && row('buzz', T('Vibration'), T('Buzz when things happen'), 'buzz', read('buzz', true), v => { buzzOn(v); buzz(60); }),
     row('gameButtons', T('Buttons in games'), T('Tap instead of shaking in Duals'), 'gameButtons', gameButtons, v => { gameButtons = v; }),
-    row('glass', T('Liquid glass'), T('See-through, shiny buttons and bars'), 'glass', read('glass', false), glass),
-    el('div', { className: 'setBox' }, el('b', {}, T('How hard to shake')), T('Light if it misses your shakes, Hard if it goes off by itself.'), how),
+    !desk?.old && row('glass', T('Liquid glass'), T('See-through, shiny buttons and bars'), 'glass', read('glass', false), glass),
+    el('div', { className: 'setBox' }, el('b', {}, T('How hard to shake')), T('Light if it misses your shakes, Hard if it goes off by itself.'), how), desk?.keys(),
     el('button', { id: 'pickLang', className: 'setBtn', onclick: () => languages(settings) }, '🌐 ', T('Language'), ': ', LANGS[lang()]),
     el('button', { id: 'watchIntro', className: 'setBtn', onclick: replay }, T('Watch the update video again')),
     el('button', { id: 'readTerms', className: 'setBtn', onclick: () => sheet(el('h2', {}, T('Terms and conditions')), termsText(), el('button', { className: 'big', onclick: settings }, T('Back'))) }, T('Terms and conditions')),
@@ -783,7 +786,7 @@ function languages(then) {
 }
 // Says everything again in the language that was just picked.
 function relabel() {
-  $('version').ariaLabel = T('Version {0}. Play the intro again', VERSION); $('drop').ariaLabel = T('Something landed'); drawNote(); drawTabs(); drawKinds(); drawGames(); nativeWords();
+  $('version').ariaLabel = T('Version {0}. Play the intro again', VERSION); $('drop').ariaLabel = T('Something landed'); drawNote(); drawTabs(); drawKinds(); drawGames(); nativeWords(); desk?.relabel();
   if (!$('terms').hidden) { $('termsText').replaceChildren(termsText()); $('langBtn').textContent = '🌐 ' + LANGS[lang()]; }
   if (!me) return drawHi(); if ($('app').hidden) return;
   drawMe(); drawPeople(); drawSlot(); drawStuff(); tl?.draw(); say(); if (native && !$('net').hidden) { if (radioOff) on.radio(lastRadio); else on.near({ n: 0 }); }
@@ -804,7 +807,7 @@ $('tabs').append(pill, ...tabBtns);
 function drawTabs() {
   Object.entries(TABS).forEach(([k, n], i) => {
     const b = tabBtns[i], note = k === 'stuff' && unseen > 0 ? String(unseen) : k === 'timeline' && newPosts > 0 ? String(newPosts) : k === 'people' && Object.values(pals).some(p => p.asks) ? '!' : '';
-    b.lastChild.textContent = note; b.lastChild.hidden = !note; b.ariaLabel = b.title = T(n) + (note ? note === '!' ? ', ' + T('someone is asking') : `, ${T('{0} new', note)}` : '');
+    b.dataset.name = T(n); b.lastChild.textContent = note; b.lastChild.hidden = !note; b.ariaLabel = b.title = T(n) + (note ? note === '!' ? ', ' + T('someone is asking') : `, ${T('{0} new', note)}` : '');
     if (k === at) { b.setAttribute('aria-current', 'page'); pill.style.transform = `translateX(${i * 100}%)`; } else b.removeAttribute('aria-current');
   });
 }
@@ -826,7 +829,7 @@ function tab(k) {
   drawTabs();
 }
 const drawKinds = () => $('kinds').replaceChildren(...Object.entries(KINDS).map(([k, n]) => { const b = el('button', { onclick: () => k === 'audio' ? recordAudio() : k === 'media' ? room() && chooseMedia() : k === 'sticker' ? pickSticker() : compose(k) }, icon(k), T(n)); b.dataset.k = k; return b; }));
-const drawGames = () => $('games').replaceChildren(...Object.entries(GAMES).map(([k, [n, how]]) => el('button', { className: `game g-${k}`, id: 'g-' + k, onclick: () => { empty(); dualPick = k; load(); tab('shake'); drawSlot(); say(); } }, BEST[k] && el('i', { className: 'behind', ariaHidden: 'true' }, 'SINGLEPLAYER'), icon(k), el('span', {}, el('b', {}, T(n)), T(how)))));
+const drawGames = () => $('games').replaceChildren(...Object.entries(GAMES).map(([k, [n, how]]) => el('button', { className: `game g-${k}`, id: 'g-' + k, onclick: () => { empty(); dualPick = k; load(); home(); drawSlot(); say(); } }, BEST[k] && el('i', { className: 'behind', ariaHidden: 'true' }, 'SINGLEPLAYER'), icon(k), el('span', {}, el('b', {}, T(n)), T(how)))));
 drawKinds(); drawGames();
 
 const hello = { name: '', addr: 'shake', pic: '', hue: Math.floor(Math.random() * 5) };
@@ -842,3 +845,6 @@ if (read('terms', 0) < TERMS) {
 } else if (native && me) begin(); else $(me ? 'wake' : 'hi').hidden = false; // a tap is needed each time: phones only allow motion and sound after one
 relabel();
 if (!native) navigator.serviceWorker?.register('/sw.js').catch(() => {});
+// What the Mac's menus, keys and dropped files may use.
+desk?.ready({ tab, settings, compose, recordAudio, pickSticker, chooseMedia, empty, edit, setFile, shake, jolt, back, toast, say, relabel, sounds: play, can: () => !$('app').hidden && !introOn(), playing: () => dual && dual.phase !== 'over' && dual, over: () => dual?.phase === 'over', busy: () => cameraBusy() || $('sheet').open,
+  files() { if (room()) pickFile('image/*,video/*,audio/*', f => desk.put([f])); }, camera: async () => { if (!room() || cameraBusy()) return; closeSheet(); play('camera'); const s = await takeShot(toast); if (s) edit(s); } });

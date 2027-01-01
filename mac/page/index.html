@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en" class="desk">
+<head>
+<meta charset="utf-8">
+<title>SHAKE!!</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data:">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/glass.css" id="glassCss" media="not all">
+<link rel="stylesheet" href="/desk.css">
+</head>
+<body>
+<div id="drag"></div>
+
+<section id="terms" class="full" hidden>
+  <button id="langBtn" type="button"></button>
+  <h2 data-t>Terms and conditions</h2>
+  <div id="termsText"></div>
+  <button class="big" id="agree" data-t>I agree</button>
+  <small data-t>If you don’t agree, please close SHAKE!! and don’t use it.</small>
+</section>
+
+<section id="hi" class="full" hidden>
+  <div id="hiSide"><h1 class="logo">SHAKE!!</h1><p data-t>Put it in the envelope. Shake both phones. It’s on theirs.</p><small id="hiNote"></small></div>
+  <form id="hiForm"></form>
+</section>
+
+<section id="wake" class="full" hidden><h1 class="logo">SHAKE!!</h1><button class="big" id="wakeBtn" data-t>Tap to wake it up</button></section>
+
+<main id="app" hidden>
+  <aside id="bar">
+    <h1 class="logo">SHAKE!!</h1>
+    <nav id="tabs"></nav>
+    <h3 id="nearT" data-t>Nearby</h3>
+    <p id="net" role="status" hidden></p>
+    <div id="nearby"></div>
+    <div id="top"><button id="meChip" type="button"></button><button id="openSet" type="button"><span data-t>Settings</span></button><button id="version" type="button"></button></div>
+  </aside>
+
+  <div id="pages">
+    <section id="v-shake" class="view">
+      <h2 data-t>Shake</h2>
+      <div id="kinds"></div>
+      <button id="zone" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M4 15v5h16v-5"/></svg><b data-t>Drop photos, videos or sounds here</b><span data-t>or click to choose</span></button>
+    </section>
+    <section id="v-stuff" class="view" hidden><h2 data-t>Stuff</h2><div id="stuff"></div></section>
+    <section id="v-duals" class="view" hidden>
+      <h2 data-t>Duals</h2><p data-t>Pick a game, then shake with a friend to start it on both phones.</p>
+      <div id="games"></div>
+    </section>
+    <section id="v-people" class="view" hidden>
+      <div id="pals"><h2 data-t>People</h2><div id="people"></div></div>
+      <div id="you"><h3 data-t>You</h3><form id="meForm"></form><button id="openSet2" type="button" hidden><span data-t>Settings</span></button></div>
+    </section>
+    <section id="v-timeline" class="view" hidden>
+      <div id="tlHead"><h2 data-t>Timeline</h2><p id="tlNear" role="status"></p><div class="row"><button id="tlUpdate" data-t>Update feed</button><button id="tlPost" data-t>Post</button></div></div>
+      <div id="posts"></div>
+    </section>
+  </div>
+
+  <aside id="dock">
+    <h3 data-t>Your envelope</h3>
+    <div id="stage"><i class="wave l"></i>
+      <div id="env"><div id="slot"></div><div id="front"><b id="envFrom"></b><div id="stamp"></div></div><div id="flap"></div></div>
+    <i class="wave r"></i></div>
+    <div id="inside"></div><div id="noshake"></div>
+    <p id="say" role="status" aria-live="polite"></p>
+    <button id="fnKey" type="button"><b>fn</b><i id="pips"></i></button>
+    <button id="tapShake" class="plain" data-t>Can’t shake? Press here together</button>
+  </aside>
+</main>
+
+<section id="dual" class="full" hidden></section>
+<section id="drop" class="full" hidden role="dialog" aria-label="Something landed"></section>
+<dialog id="sheet"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="dropHere" hidden><b data-t>Drop photos, videos or sounds here</b></div>
+<input id="file" type="file" hidden>
+<script type="module" src="/main.js"></script>
+</body>
+</html>

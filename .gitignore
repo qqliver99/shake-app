@@ -19,3 +19,6 @@ public/intro.mp3
 
 # a remake of a tune that belongs to someone else
 ad/remake.py
+
+# python leftovers
+__pycache__

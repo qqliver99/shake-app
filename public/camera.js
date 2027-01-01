@@ -39,10 +39,11 @@ const leave = box => { if (!box) return; box.classList.add('out'); box.inert = t
 // from: where the finger was, so the camera opens out of that spot.
 export function takeShot(say, from) {
   return new Promise(done => {
-    let stream, rec, back = true, hold, t0, tick, over = false, busy = false;
+    let stream, rec, back = !window.Desk, hold, t0, tick, over = false, busy = false;
     const view = el('video', { muted: true, playsInline: true, autoplay: true }), clock = el('b', { id: 'clock' }, T('Tap for a photo, hold for a video'));
     const shutter = el('button', { id: 'shutter', ariaLabel: T('Tap for a photo, hold for a video'), disabled: true });
     const flip = roundBtn('flip', T('Flip camera'), '<path d="M4 9a8 8 0 0 1 14-3l2 2M20 3v5h-5M20 15a8 8 0 0 1-14 3l-2-2M4 21v-5h5"/>', () => { if (!rec && !busy) { play('flip'); back = !back; open(); } });
+    if (window.Desk) flip.hidden = true; // a Mac has one camera, and it looks at you
     const box = el('section', { id: 'cam', role: 'dialog', ariaLabel: T('Camera') }, view,
       el('div', { className: 'camTop' }, roundBtn('camClose', T('Close'), X, () => finish(null)), flip),
       el('div', { className: 'camLow' }, clock, shutter));
