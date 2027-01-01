@@ -49,7 +49,7 @@ Then open the link on both phones. "Add to Home Screen" makes it a full-screen a
 - Limits: 50 MB a file, 250 MB in total. Change them in `createApp` in `server.js`.
 
 ## The ad
-`ad/ad.html` is the 33-second ad, made from real app screens. `ad/make.sh` turns it into a video with the voice, music and sounds. `ad/creepy.html` and `ad/creepy.sh` do the same for the creepy test pattern. `ad/seven.html`, `ad/scenes.js` and `ad/seven.cjs` make the sticker ad for 7.0; its music is not in this repository.
+`ad/ad.html` is the 33-second ad, made from real app screens. `ad/make.sh` turns it into a video with the voice, music and sounds. `ad/creepy.html` and `ad/creepy.sh` do the same for the creepy test pattern. `ad/seven.html`, `ad/scenes.js` and `ad/seven.cjs` make the sticker ad for 7.0, with music from `ad/tune.py`.
 
 ## The intro
 `public/intro.js` plays once after a big update, and again when the version on the home screen is tapped. Its music, `public/intro.mp3`, is not in this repository; without it the intro plays silently. Put your own 8-second file there to change it.

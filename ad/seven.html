@@ -1,5 +1,5 @@
 <!DOCTYPE html><meta charset="utf-8"><title>SHAKE!! update 7.0</title>
-<!-- The stickers do the 7: five fingers, then two, all over town. seven.cjs turns it into a video; the music is not in this repository. -->
+<!-- The stickers do the 7: five fingers, then two, all over town. seven.cjs turns it into a video; tune.py makes the music. -->
 <style>@font-face{font-family:Bowlby;src:url(/public/bowlby.woff2)}body{margin:0;background:#000}</style><canvas id="c" width="1280" height="960"></canvas>
 <script type="module">
 import { stickerUrl } from '/public/stickers.js';
@@ -9,27 +9,27 @@ const over = mk(1280, 960), o = over.getContext('2d'), FPS = 25, TWANG = 19.28, 
 const back = x => { x = clamp(x) - 1; return 1 + 2.7 * x ** 3 + 1.7 * x ** 2; }, smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
 const HAND = '#3d95ff', EDGE = '#0b47c9';
 window.LENGTH = 24.5;
-// [from, to, when five becomes two, who is there]. who: [sticker, x, y, size, side its hand is on, more]. The picture is 640 by 480.
+// Cuts and switches are on the beat of tune.py. [from, to, when five becomes two, who is there]. who: [sticker, x, y, size, side its hand is on, more]. The picture is 640 by 480.
 // sea: how high the water comes up. board: surfing. late: seconds after the cut. from: where it comes in from.
 const SHOTS = [
-  [0, 3.52, 2.15, [['hi', 215, 325, 235, -1, { sea: 395, late: .45 }], ['cool', 440, 372, 215, 1, { sea: 437, late: 1.05 }]]],
-  [3.52, 5.0, 4.35, [['cool', 262, 262, 260, 1, { board: 1 }]]],
-  [5.0, 5.98, 5.5, [['haha', 130, 345, 210, -1, { hop: 1 }], ['woohoo', 320, 285, 235, 1, { hop: 1, late: .05 }], ['party', 520, 352, 205, 1, { hop: 1, late: .1 }]]],
-  [5.98, 7.04, 6.5, [['wow', 372, 168, 190, 1, { ride: 1 }]]],
-  [7.04, 7.94, 7.46, [['smirk', 205, 330, 230, -1, {}], ['love', 435, 330, 230, 1, { late: .06 }]]],
-  [7.94, 8.48, 8.2, [['silly', 230, 300, 285, -1, {}]]],
-  [8.48, 9.18, 8.84, [['hi', 345, 275, 300, -1, {}]]],
-  [9.18, 10.16, 9.66, [['smirk', 190, 345, 235, -1, {}], ['haha', 445, 345, 235, 1, { late: .05 }]]],
-  [10.16, 11.02, 10.42, [['love', 330, 280, 270, -1, { sea: 366, dry: 1 }]]],
-  [11.02, 11.72, 11.38, [['freezing', 200, 320, 230, -1, { walk: 1 }], ['cool', 440, 330, 225, 1, { walk: 1 }]]],
-  [11.72, 12.32, 12.02, [['party', 200, 345, 235, -1, {}], ['angry', 445, 350, 225, 1, {}]]],
-  [12.32, 13.32, 12.84, [['haha', 200, 325, 245, -1, {}], ['love', 450, 325, 240, 1, { late: .05 }]]],
-  [13.32, 13.68, 13.5, [['sob', 300, 290, 310, 1, {}]]],
-  [13.68, 14.56, 14.0, [['smirk', 335, 290, 290, -1, {}]]],
-  [14.56, 15.3, 14.94, [['woohoo', 200, 335, 235, -1, {}], ['hi', 455, 345, 215, -1, { late: .04 }]]],
-  [15.3, 16.24, 15.68, [['wow', 310, 290, 260, 1, { sea: 350 }]]],
-  [16.24, 17.96, 17.05, [['silly', 200, 330, 240, -1, { walk: 1 }], ['cool', 420, 345, 205, 1, { walk: 1, late: .2 }]]],
-  [17.96, 19.28, 18.42, [['love', 130, 365, 190, -1, {}], ['hi', 335, 300, 235, -1, { late: .08 }], ['haha', 530, 365, 185, 1, { late: .16 }]]],
+  [0, 3.52, 2.0425, [['hi', 215, 325, 235, -1, { sea: 395, late: .45 }], ['cool', 440, 372, 215, 1, { sea: 437, late: 1.05 }]]],
+  [3.52, 4.9975, 4.2588, [['cool', 262, 262, 260, 1, { board: 1 }]]],
+  [4.9975, 5.9825, 5.49, [['haha', 130, 345, 210, -1, { hop: 1 }], ['woohoo', 320, 285, 235, 1, { hop: 1, late: .05 }], ['party', 520, 352, 205, 1, { hop: 1, late: .1 }]]],
+  [5.9825, 6.9675, 6.475, [['wow', 372, 168, 190, 1, { ride: 1 }]]],
+  [6.9675, 7.9525, 7.46, [['smirk', 205, 330, 230, -1, {}], ['love', 435, 330, 230, 1, { late: .06 }]]],
+  [7.9525, 8.445, 8.1988, [['silly', 230, 300, 285, -1, {}]]],
+  [8.445, 9.1837, 8.9375, [['hi', 345, 275, 300, -1, {}]]],
+  [9.1837, 10.1687, 9.6763, [['smirk', 190, 345, 235, -1, {}], ['haha', 445, 345, 235, 1, { late: .05 }]]],
+  [10.1687, 10.9075, 10.415, [['love', 330, 280, 270, -1, { sea: 366, dry: 1 }]]],
+  [10.9075, 11.6463, 11.4, [['freezing', 200, 320, 230, -1, { walk: 1 }], ['cool', 440, 330, 225, 1, { walk: 1 }]]],
+  [11.6463, 12.385, 12.1388, [['party', 200, 345, 235, -1, {}], ['angry', 445, 350, 225, 1, {}]]],
+  [12.385, 13.37, 12.8775, [['haha', 200, 325, 245, -1, {}], ['love', 450, 325, 240, 1, { late: .05 }]]],
+  [13.37, 13.8625, 13.6163, [['sob', 300, 290, 310, 1, {}]]],
+  [13.8625, 14.6013, 14.1088, [['smirk', 335, 290, 290, -1, {}]]],
+  [14.6013, 15.34, 14.8475, [['woohoo', 200, 335, 235, -1, {}], ['hi', 455, 345, 215, -1, { late: .04 }]]],
+  [15.34, 16.325, 15.5863, [['wow', 310, 290, 260, 1, { sea: 350 }]]],
+  [16.325, 17.8025, 17.0638, [['silly', 200, 330, 240, -1, { walk: 1 }], ['cool', 420, 345, 205, 1, { walk: 1, late: .2 }]]],
+  [17.8025, 19.28, 18.5413, [['love', 130, 365, 190, -1, {}], ['hi', 335, 300, 235, -1, { late: .08 }], ['haha', 530, 365, 185, 1, { late: .16 }]]],
 ];
 const load = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; }), art = {};
 window.ready = Promise.all([document.fonts.load('40px Bowlby'), load('/public/icon-512.png').then(i => { art.icon = i; }), ...new Set(SHOTS.flatMap(s => s[3].map(w => w[0])))].map(x => typeof x === 'string' ? load(stickerUrl(x)).then(i => { art[x] = i; }) : x)).then(emblem);

@@ -1,4 +1,4 @@
-// node seven.cjs music.mp4 out.mp4 [only these seconds, as pictures in the folder named by LOOK]. Needs playwright and ffmpeg.
+// python tune.py tune.wav, then node seven.cjs tune.wav out.mp4 [only these seconds, as pictures in the folder named by LOOK]. Needs playwright and ffmpeg.
 const http = require('http'), fs = require('fs'), os = require('os'), path = require('path'), { execFileSync: run } = require('child_process'), { chromium } = require('playwright');
 const [clip, to, ...only] = process.argv.slice(2), root = path.join(__dirname, '..'), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'seven-')), FPS = 25; fs.mkdirSync(tmp + '/out');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.jpg': 'image/jpeg', '.png': 'image/png', '.woff2': 'font/woff2' };
