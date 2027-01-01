@@ -28,17 +28,19 @@ small{display:block;font-size:14px;margin-top:14px}
 #v-shake{display:flex;flex-direction:column;align-items:center;overflow-x:hidden}
 #net{position:fixed;z-index:4;top:env(safe-area-inset-top);left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:4px 14px;border-radius:0 0 12px 12px;margin:0}
 #net{width:max-content;max-width:94vw}#net button{background:none;padding:4px 4px 8px;min-height:44px;font-size:15px;color:inherit;text-decoration:underline;white-space:nowrap}
-#stage{flex:1 1 220px;min-height:200px;display:flex;align-items:center;justify-content:center;gap:16px;margin:18px 0 8px;width:100%}
-#env{width:min(300px,66vw);aspect-ratio:1.45;position:relative;margin-top:90px;background:#c9102f;border-radius:14px;perspective:900px;will-change:transform}
+#stage{container-type:size;flex:1 1 200px;min-height:130px;display:flex;align-items:center;justify-content:center;gap:16px;margin:12px 0 8px;width:100%}
+/* The open envelope is 1.13 times as tall as it is wide, so 84% of the room's height always fits, rocking included. */
+#env{--w:min(264px,58vw,84cqh);width:var(--w);flex:none;aspect-ratio:1.45;position:relative;margin-top:calc(var(--w)*var(--up));--up:.43;background:#c9102f;border-radius:14px;perspective:900px;will-change:transform}
+#env.shut,.shut #env{--w:min(264px,58vw,112cqh);--up:.1}
 #slot{position:absolute;left:8%;right:8%;top:6%;height:88%;border-radius:10px;overflow:hidden;background:var(--paper);border:3px solid var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:10px;font-weight:600;overflow-wrap:anywhere;transform:translateY(8%);transition:transform .3s;opacity:0}
 .full-up #slot{opacity:1;transform:translateY(-58%)}.shut #slot{transform:none}
 #slot img,#slot video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #slot svg{width:44px;height:44px;flex:none}#slot .txt{max-height:60%;overflow:hidden}
 #slot .bar{position:absolute;left:0;top:0;height:10px;background:var(--hot);transition:width .15s;z-index:1}
 #front{position:absolute;inset:0;border-radius:14px;background:var(--hot);clip-path:polygon(0 0,50% 52%,100% 0,100% 100%,0 100%);color:#fff}
-#envFrom{position:absolute;left:14px;bottom:12px;max-width:62%;font-size:15px;line-height:1.2;overflow-wrap:anywhere}
+#envFrom{position:absolute;left:5%;bottom:7%;max-width:62%;font-size:min(15px,calc(var(--w)*.068));line-height:1.2;overflow-wrap:anywhere}
 #stamp{position:absolute;right:12px;bottom:12px;width:25%;aspect-ratio:1;background:#fff;color:var(--ink);outline:3px dashed #fff;outline-offset:-1px;display:block;overflow:hidden}
-#stamp .face{width:100%;height:100%;border-radius:0;font-size:32px}
+#stamp .face{width:100%;height:100%;border-radius:0;font-size:min(32px,calc(var(--w)*.14))}
 #stamp img,#stamp video{width:100%;height:100%;object-fit:cover}#stamp svg{width:70%}
 #flap{position:absolute;left:0;right:0;top:0;height:62%;background:#ff3d63;clip-path:polygon(0 0,100% 0,50% 100%);transform-origin:top;transform:rotateX(180deg);transition:transform .3s .15s;border-radius:14px 14px 0 0;z-index:-1}
 .shut #flap{transform:none;z-index:1}
@@ -50,7 +52,7 @@ small{display:block;font-size:14px;margin-top:14px}
 .on .wave{animation:buzz .16s infinite alternate;border-color:var(--hot);opacity:1}
 .on #env{animation:rock .12s infinite alternate}
 @keyframes buzz{to{translate:0 -10px}}@keyframes rock{from{rotate:-6deg}to{rotate:6deg}}
-#say{font-weight:700;font-size:18px;min-height:52px;text-align:center;max-width:22em;display:flex;align-items:center}
+#say,#inside{flex:none}#say{font-weight:700;font-size:18px;min-height:52px;text-align:center;max-width:22em;display:flex;align-items:center}
 #kinds{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;width:100%}
 #kinds button{padding:10px 0 8px;font-size:13px;background:var(--paper);color:var(--ink);border:3px solid var(--ink);display:flex;flex-direction:column;align-items:center;gap:3px}
 #kinds svg{width:28px;height:28px}
@@ -106,7 +108,6 @@ dialog::backdrop{background:#1a1208cc}dialog h2{font-size:30px;margin-bottom:12p
 #drop .card{animation:rise .3s .4s cubic-bezier(.2,1.4,.5,1) backwards}@keyframes rise{from{transform:scale(.2);opacity:0}}
 #drop.still .mail{display:none}#drop.still .card{animation:none}
 @media(prefers-reduced-motion:reduce){.mail{display:none}}
-@media(max-height:700px){#env{width:min(230px,56vw);margin-top:64px}}
 
 #inside{display:flex;align-items:center;gap:12px;min-height:0}.thing{width:58px;height:58px;border-radius:12px;background:#fff;border:3px solid var(--ink);position:relative;flex:none;display:grid;place-items:center}
 .thing img,.thing video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:8px}.thing svg{width:30px}.thing i{position:absolute;left:0;bottom:0;height:7px;background:var(--hot)}
@@ -270,3 +271,4 @@ html:not(:lang(en)) .railBtn{font-size:11px;hyphens:manual;letter-spacing:-.2px}
 .g-solo{background:linear-gradient(100deg,#c2185b,#6a1b9a 55%,#283593);position:relative;overflow:hidden;isolation:isolate}
 .behind{position:absolute;z-index:-1;inset:0;display:grid;place-items:center;font:min(10.7vw,58px)/1 Bowlby,Impact,sans-serif;letter-spacing:-.02em;color:#fff;opacity:.2;white-space:nowrap;transform:rotate(-4deg);pointer-events:none}
 .noFoe{width:44px}#dual h2{color:inherit}
+@media(max-height:600px){#stage{min-height:96px;margin:8px 0 4px}#say{font-size:15px;min-height:40px}#tapShake{font-size:14px;min-height:34px;padding-block:4px}}
