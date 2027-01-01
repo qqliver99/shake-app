@@ -4,55 +4,46 @@ import { T } from './lang.js';
 
 const draw = s => { const t = document.createElement('template'); t.innerHTML = s; return t.content.firstChild; };
 
-// Sticker Hop: the sticker falls, every shake makes it hop, and the posts come closer. Sizes are in pixels, times in seconds.
-export class Hop {
-  constructor(w, h, rand = Math.random) {
-    this.w = w; this.h = h; this.rand = rand; this.x = w * .28; this.y = h * .45; this.v = 0; this.r = 21; this.wide = 60;
-    this.points = 0; this.posts = []; this.on = false; this.over = false; this.since = 1;
+// Colour Machine: a light runs along seven lamps. A shake while it's on the marked one fills that stripe of the 7. Three misses and the machine breaks.
+export const COLOURS = ['#e5133f', '#ff7a00', '#ffd400', '#22b573', '#14b8d4', '#2f7bff', '#9b5cff'];
+export class Machine {
+  constructor(tell, rand = Math.random) { this.tell = tell; this.rand = rand; this.points = 0; this.lives = 3; this.round = 0; this.at = 0; this.was = -1; this.dir = 1; this.moved = 0; this.ready = 0; this.next = 0; this.full = new Set(); this.over = false; this.pick(); }
+  speed() { return Math.max(170, 440 - this.round * 45 - this.full.size * 8); } // ms on each lamp
+  pick() { const left = COLOURS.map((_, i) => i).filter(i => !this.full.has(i) && i !== this.at); this.target = left.length ? left[Math.floor(this.rand() * left.length)] : this.at; }
+  tick(t) {
+    if (this.over || t < this.next) return;
+    if (this.full.size === 7) { this.full.clear(); this.round++; this.pick(); this.tell('fresh'); }
+    if (this.at + this.dir < 0 || this.at + this.dir > 6) this.dir = -this.dir;
+    this.was = this.at; this.at += this.dir; this.moved = t; this.next = t + this.speed(); this.tell('light');
   }
-  hop() { if (this.over || this.since < .17) return false; this.on = true; this.since = 0; this.v = -.62 * this.h; return true; }
-  add(x) {
-    const gap = Math.max(160, this.h * Math.max(.3, .42 - this.points * .006)), low = gap / 2 + 24, high = this.h - gap / 2 - 24, was = this.posts.at(-1)?.y ?? this.h * .45, far = this.h * .3;
-    const y = Math.min(Math.max(low, high), Math.max(low, was + (this.rand() * 2 - 1) * far)); this.posts.push({ x, y, gap, past: false });
-  }
-  // Moves everything on. Says true when a post was passed.
-  step(dt) {
-    this.since += dt; if (!this.on || this.over) return false; // it waits for the first shake
-    const speed = Math.min(230, 140 + this.points * 4); let passed = false;
-    this.v = Math.min(this.h * .9, this.v + 1.9 * this.h * dt); this.y = Math.max(this.r, this.y + this.v * dt); if (this.y === this.r && this.v < 0) this.v = 0;
-    for (const p of this.posts) {
-      p.x -= speed * dt; if (!p.past && p.x + this.wide < this.x - this.r) { p.past = passed = true; this.points++; }
-      const nx = Math.max(p.x, Math.min(this.x, p.x + this.wide)) - this.x, top = p.y - p.gap / 2, low = p.y + p.gap / 2;
-      if (Math.abs(nx) < this.r) { const reach = Math.sqrt(this.r ** 2 - nx ** 2); if (this.y - reach < top || this.y + reach > low) this.over = true; }
-    }
-    if (this.posts[0]?.x < -this.wide) this.posts.shift();
-    if (!this.posts.length || this.posts.at(-1).x < this.w + 40 - 290) this.add(Math.max(this.w + 40, (this.posts.at(-1)?.x ?? 0) + 290));
-    if (this.y > this.h - this.r) this.over = true;
-    return passed;
+  // One shake is several jolts, so only the first counts. The light may have just moved on while the phone was getting going.
+  jolt(t) {
+    if (this.over || t < this.ready) return; const hit = this.at === this.target || this.was === this.target && t - this.moved < 120;
+    this.ready = t + 800; this.next = t + 800; this.was = -1;
+    if (!hit) { this.lives--; this.over = !this.lives; return this.tell('miss'); }
+    const i = this.at = this.target; this.full.add(i); this.points++;
+    if (this.full.size === 7) { this.ready = this.next = t + 2400; return this.tell('seven', i); }
+    this.pick(); this.tell('hit', i);
   }
 }
-export function hopGame({ sticker, button, sound, done }) {
-  const score = el('b', { className: 'gameCount' }, '0'), say = el('p', { className: 'tip' }, T('Shake to hop!')), bird = el('img', { className: 'hopper', src: sticker, alt: '' }), sky = el('div', { className: 'sky' }, bird, score, say);
-  let g = null, frame = 0, last = 0, bars = new Map();
-  const place = () => {
-    bird.style.transform = `translate(${(g.x - 32).toFixed(1)}px,${(g.y - 32).toFixed(1)}px) rotate(${Math.max(-22, Math.min(50, g.v / g.h * 60)).toFixed(0)}deg)`;
-    for (const p of g.posts) {
-      let b = bars.get(p); if (!b) { b = [el('i', { className: 'pole' }), el('i', { className: 'pole' })]; b[0].style.height = p.y - p.gap / 2 + 'px'; b[1].style.top = p.y + p.gap / 2 + 'px'; bars.set(p, b); sky.prepend(...b); }
-      for (const e of b) e.style.transform = `translateX(${p.x.toFixed(1)}px)`;
-    }
-    for (const [p, b] of bars) if (!g.posts.includes(p)) { b.forEach(e => e.remove()); bars.delete(p); }
-  };
-  const tick = now => {
-    const dt = Math.min(.05, (now - last) / 1000); last = now;
-    for (let i = 0; i < 2; i++) if (g.step(dt / 2)) { score.textContent = g.points; sound('step', 100); }
-    place(); if (g.over) { bird.classList.add('hit'); sound('bonk'); frame = setTimeout(() => done(g.points), 650); return; }
-    frame = requestAnimationFrame(tick);
-  };
-  return {
-    nodes: [sky, button], jolt() { if (g?.hop()) { say.hidden = true; sound('hop'); } },
-    start() { g = new Hop(sky.clientWidth, sky.clientHeight); last = performance.now(); place(); frame = requestAnimationFrame(tick); },
-    stop() { cancelAnimationFrame(frame); clearTimeout(frame); if (g) g.over = true; },
-  };
+// The 7 is seven stripes side by side, each going along the top and down the leg.
+const SEVEN = () => '<svg viewBox="0 0 200 220" aria-hidden="true" class="big7">' + COLOURS.map((c, i) => { const d = i * 12; return `<path style="--c:${c}" d="M8 ${14 + d}H${(190 - 1.625 * d).toFixed(1)}L${(90 - 1.12 * d).toFixed(1)} 214"/>`; }).join('') + '</svg>';
+export function machineGame({ sticker, button, sound, done }) {
+  const seven = draw(SEVEN()), stripes = [...seven.children], lamps = COLOURS.map(c => { const e = el('i'); e.style.setProperty('--c', c); return e; }), hearts = [0, 1, 2].map(() => el('i')), fans = ['party', 'cool'].map(id => el('img', { src: sticker(id), alt: '' }));
+  const score = el('b', { className: 'gameCount' }, '0'), say = el('p', {}, T('Shake when the light hits the arrow!')), box = el('div', { className: 'machine' }, el('div', { className: 'tube' }, seven, ...fans), el('div', { className: 'dials' }, score, el('span', { className: 'bulbs' }, ...hearts)), el('div', { className: 'lamps' }, ...lamps));
+  const now = () => performance.now(); let frame = 0, late = 0;
+  const show = () => { lamps.forEach((e, i) => { e.classList.toggle('on', i === g.at); e.classList.toggle('want', i === g.target && g.full.size < 7); }); stripes.forEach((e, i) => e.classList.toggle('full', g.full.has(i))); score.textContent = g.points; hearts.forEach((e, i) => e.classList.toggle('out', i >= g.lives)); box.style.setProperty('--want', COLOURS[g.target]); };
+  const flash = (c, words) => { box.classList.remove('good', 'bad', 'won'); void box.offsetWidth; box.classList.add(c); say.textContent = words; };
+  const g = new Machine((what, i) => {
+    show();
+    if (what === 'light') return sound('lamp', g.at);
+    if (what === 'fresh') { box.classList.remove('won'); say.textContent = T('Faster!'); return; }
+    if (what === 'hit') { flash('good', T('Perfect!')); sound('step', 100); }
+    if (what === 'seven') { flash('won', T('Full colour!')); sound('win'); }
+    if (what === 'miss') { flash('bad', T('Miss')); sound('bonk'); if (g.over) late = setTimeout(() => done(g.points), 900); }
+  });
+  const tick = () => { g.tick(now()); if (!g.over) frame = requestAnimationFrame(tick); };
+  return { nodes: [box, say, button], jolt: () => g.jolt(now()), start() { g.ready = now() + 500; g.next = now() + 700; show(); frame = requestAnimationFrame(tick); }, stop() { cancelAnimationFrame(frame); clearTimeout(late); g.over = true; } };
 }
 
 // Shake Says: one order after another, each with less time. left/right are moves, shake is four jolts, freeze is doing nothing.

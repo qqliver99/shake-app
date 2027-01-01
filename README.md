@@ -2,7 +2,7 @@
 
 Shake two phones together to swap text, photos, videos, audio and statuses, or to start a Dual.
 
-Eight Duals for two and three games for one, refereed by `public/duals.js`; the screens of Sticker Hop, Shake Says and Fizz Up are in `public/games.js`. Disco Moves (`public/dance.js`) works out steps from how fast the phone goes sideways. 7.4 Disco is the same dance for one person (`Solo`).
+Eight Duals for two and three games for one, refereed by `public/duals.js`; the screens of Colour Machine, Shake Says and Fizz Up are in `public/games.js`. Disco Moves (`public/dance.js`) works out steps from how fast the phone goes sideways. 7.4 Disco is the same dance for one person (`Solo`).
 
 Speaks 10 languages (Settings → 🌐 Language). The words are in `public/lang/`, one file per language; `npm test` says if one is missing.
 

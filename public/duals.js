@@ -1,6 +1,6 @@
 // The eight Duals. The server (or one of the two phones) is the referee; phones only report their jolts.
 export const GAMES = ['tug', 'draw', 'bomb', 'rps', 'disco', 'freeze', 'seven', 'fizz'];
-export const SOLOS = ['solo', 'hop', 'says']; // played alone, so friends never hear of them
+export const SOLOS = ['solo', 'colour', 'says']; // played alone, so friends never hear of them
 const TUG_WIN = 15, TUG_MS = 20000, BOMB_JOLTS = 3;
 const BEATS = { rock: 'scissors', paper: 'rock', scissors: 'paper' };
 // Freeze: shakes to the finish, and how far you slide back. Lucky 7: shakes before this many ms don't count yet.

@@ -63,7 +63,7 @@ export const SOUNDS = {
   boom: ({ tone, hiss }) => { hiss(900, 60, .8, { vol: 1, q: .5, type: 'lowpass' }); tone(160, 35, .7, { vol: .7, type: 'sine' }); },
   pick: ({ tone }, n = 0) => tone(NOTE[n], NOTE[n] * 1.2, .07, { vol: .32, type: 'sine' }),
   step: ({ tone, hiss }, n = 0) => { if (!n) return tone(170, 120, .09, { vol: .25 }); tone(NOTE[5], NOTE[5], .07, { vol: .16 }); if (n > 50) tone(NOTE[5] * 1.5, NOTE[5] * 1.5, .12, { at: .05, vol: .14 }); hiss(6000, 7000, .03, { vol: .12 }); },
-  hop: ({ tone }) => tone(420, 820, .09, { vol: .22, type: 'sine' }),
+  lamp: ({ tone }, n = 0) => tone(330 + 40 * n, 330 + 40 * n, .04, { vol: .1, type: 'sine' }), // n: which lamp
   bonk: ({ tone, hiss }) => { tone(260, 70, .28, { vol: .5 }); hiss(900, 200, .12, { vol: .4 }); },
   fizz: ({ hiss, tone }, n = 0) => { hiss(3000 + 4000 * n, 5000 + 4000 * n, .07, { vol: .3 }); tone(300 + 500 * n, 360 + 560 * n, .05, { vol: .14, type: 'sine' }); }, // n: 0 to 1, how full
   burst: ({ hiss, tone }) => { tone(900, 90, .12, { vol: .5 }); hiss(6000, 900, .9, { vol: .8, q: .6 }); },

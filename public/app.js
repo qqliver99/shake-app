@@ -3,7 +3,7 @@ import { Mesh } from '/mesh.js';
 import { Feed } from '/feed.js';
 import { createTimeline } from '/timeline.js';
 import { VERSION, ADDRESSES, FONTS, MAX_THINGS, MAX_BUDDIES, MAX_POSTS, CAPTION_MAX, cleanCaption, TEXT_MAX, STATUS_MAX, cleanName, cleanAddr, cleanPic, cleanFont, cleanColor, cleanStatus } from '/names.js';
-import { hopGame, saysGame, can } from '/games.js';
+import { machineGame, saysGame, can } from '/games.js';
 import { stickerUrl } from '/stickers.js';
 import { el, fontRow, colorRow, sticker, stickerBtns } from '/ui.js';
 import { groove, buzz, buzzOn, play, soft, hush, soundOn, soundEverywhere, wakeSound } from '/sounds.js';
@@ -45,7 +45,7 @@ const ICONS = {
   freeze: '<rect x="7" y="2" width="10" height="20" rx="5"/><circle cx="12" cy="7" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="17" r="2" fill="currentColor"/>',
   seven: '<circle cx="12" cy="13.500" r="8.500"/><path d="M10 1.500h4M12 1.500V5M9 10h6l-3.500 8"/>',
   fizz: '<path d="M7 7h10l1.500 2.500v9L17 21H7l-1.500-2.500v-9zM5.500 12h13M5.500 17h13M9 3.500v.1M12 2v2M15 3.500v.1"/>',
-  hop: '<path d="M15 2v6h6V2M15 22v-5h6v5"/><circle cx="7.500" cy="11" r="4" fill="currentColor"/><path d="M3 20q4.500-4 9 0"/>',
+  colour: '<path d="M5 5h14L11 20" stroke-width="5"/><path d="M5 10h7" stroke-width="2"/>',
   says: '<path d="M3 9v6h4l6 4.500v-15L7 9zM16.500 9q2 3 0 6M19.500 6.500q4 5.500 0 11"/>',
   solo: '<circle cx="15" cy="4" r="2.200"/><path d="M4 7.500l5 2.500 5-1 5-5M14 9l-2 6 5 3-1 4.500M12 15l-3 3-5 1"/>',
   disco: '<path d="M12 1v4"/><circle cx="12" cy="13" r="8"/><path d="M4.500 10.500h15M4.500 15.500h15M12 5c-4.500 4.500-4.500 11.500 0 16M12 5c4.500 4.500 4.500 11.500 0 16"/>',
@@ -65,7 +65,7 @@ const GAMES = {
   seven: ['Lucky 7', 'Count in your head and shake at exactly 7 seconds. Closest wins.'],
   fizz: ['Fizz Up', 'Shake your can more than your friend, but stop before it bursts.'],
   solo: ['7.4 Disco', 'Dance on your own! Move your phone left or right as each arrow lands.'],
-  hop: ['Sticker Hop', 'Every shake is a hop. Don’t hit the posts!'],
+  colour: ['Colour Machine', 'Shake when the light hits the right colour. Fill all 7 to light up the 7!'],
   says: ['Shake Says', 'Do what it says, faster and faster. One mistake and it’s over.'],
 };
 const KINDS = { text: 'Text', media: 'Media', audio: 'Audio', status: 'Status', sticker: 'Stickers' };
@@ -93,7 +93,7 @@ const stuff = store('stuff'), outbox = store('outbox'), kept = store('posts'); /
 // ---------- feedback ----------
 let toastT; const toast = s => { soft('note'); $('toast').textContent = s; $('toast').classList.add('up'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('up'), 3200); };
 let sayT; const readying = () => items.find(i => i.up != null);
-const BEST = { solo: 'discoBest', hop: 'hopBest', says: 'saysBest' }; // the games for one person, and where their best score is kept
+const BEST = { solo: 'discoBest', colour: 'colourBest', says: 'saysBest' }; // the games for one person, and where their best score is kept
 const HINT = () => BEST[dualPick] ? T('{0} is loaded. Shake to start!', T(GAMES[dualPick][0])) : dualPick ? T('{0} is loaded. Shake together to start!', T(GAMES[dualPick][0])) : !items.length ? T('Put something in the envelope, or just shake to receive.') : readying() ? T('Getting it ready… {0}%', Math.round(readying().up * 100)) : items.every(i => i.to) ? T('Loaded! Shake with {0} to reply.', items[0].toName) : me.addr === 'experience' ? T('Loaded! Now shake both phones.') : T('Loaded! Get close and shake both phones.');
 const say = (s, ms = 3500) => { $('say').textContent = s || HINT(); clearTimeout(sayT); if (s) sayT = setTimeout(() => say(), ms); };
 const face = (w, cls = '') => { const pic = cleanPic(w.pic), f = el('div', { className: 'face ' + cls }, pic ? el('img', { src: pic, alt: '' }) : (w.name || '?')[0].toUpperCase()); f.style.background = HUES[w.hue] || HUES[0]; return f; };
@@ -627,7 +627,7 @@ function dualMsg(m) {
     if (g === 'freeze') race();
     if (g === 'seven') seven();
     if (g === 'fizz') fizz(m.ms);
-    if (g === 'hop' || g === 'says') alone(g);
+    if (g === 'colour' || g === 'says') alone(g);
   }
   if (m.ev === 'light') dual.light?.(m.red);
   if (m.ev === 'race') dual.race?.(m);
@@ -686,7 +686,7 @@ function fizz(ms) {
   dual.jolt = () => send({ t: 'jolt' });
 }
 function alone(g) {
-  const done = n => solo?.input({ end: n }), it = g === 'hop' ? hopGame({ sticker: stickerUrl('wow'), button: tapJolt(T('Or tap here')), sound: play, done }) : saysGame({ buttons: gameButtons, fit, sound: play, done });
+  const done = n => solo?.input({ end: n }), it = g === 'colour' ? machineGame({ sticker: stickerUrl, button: tapJolt(T('Or tap here')), sound: play, done }) : saysGame({ buttons: gameButtons, fit, sound: play, done });
   dualScreen('', ...it.nodes); native?.dance?.(true); awake(); it.start();
   if (it.move) dual.feet = new Stepper(it.move, SWAY[read('force', 'normal')] ?? SWAY.normal);
   dual.jolt = it.jolt; dual.stop = () => { it.stop(); native?.dance?.(false); };

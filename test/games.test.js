@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Hop, Says } from '../public/games.js';
+import { Machine, Says } from '../public/games.js';
 import { Dual, Solo, GAMES, SOLOS, FINISH, SLIDE } from '../public/duals.js';
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const duel = async game => { const log = [[], []], p = log.map(l => ({ send: m => l.push(m), card: () => ({}) })), d = new Dual(game, ...p, { countdown: 1 }); await wait(15); return { log, p, d, last: i => log[i].at(-1) }; };
@@ -26,18 +26,21 @@ test('Fizz Up: the fuller can wins, a burst one loses, two burst ones tie', asyn
   }
 });
 test('the games for one: counted here, never offered to a friend, again on a shake', async () => {
-  for (const game of ['hop', 'says']) {
+  for (const game of ['colour', 'says']) {
     assert.ok(SOLOS.includes(game) && !GAMES.includes(game)); const log = [], s = new Solo(m => log.push(m), { countdown: 1, game }); s.round(); assert.equal(log[0].game, game); await wait(10);
     s.input({}); assert.equal(s.phase, 'play'); s.input({ end: 7 }); assert.deepEqual(log.at(-1), { ev: 'over', points: [7] }); s.input({}); assert.equal(s.phase, 'count'); s.end();
   }
 });
-test('Sticker Hop: waits for the first shake, falls without one, and every post can be passed on any phone', () => {
-  const idle = new Hop(380, 560); for (let i = 0; i < 500; i++) idle.step(.016); assert.ok(!idle.over); idle.hop(); for (let i = 0; i < 200; i++) idle.step(.016); assert.ok(idle.over);
-  for (const [w, h] of [[380, 600], [290, 300], [800, 260]]) for (let n = 0; n < 25; n++) {
-    const g = new Hop(w, h); g.hop();
-    for (let i = 0; i < 7500 && !g.over; i++) { const p = g.posts.find(p => p.x + p.wide > g.x - g.r || p.x + 60 > g.x - g.r), goal = (p ? p.y : h * .5) + 22; if (g.y > goal && g.v > -.1 * h) g.hop(); g.step(.016); }
-    assert.ok(g.points > 30, `${w}x${h}: ${g.points}`);
-  }
+const machine = (rand = () => 0) => { const log = [], g = new Machine((...a) => log.push(a[0]), rand); return { g, log }; };
+test('Colour Machine: a shake on the marked lamp fills it, one shake counts once, and three misses end it', () => {
+  const { g, log } = machine(); g.at = 3; g.target = 3; g.jolt(1000); g.jolt(1100); g.jolt(1700); assert.deepEqual([g.points, g.lives, [...g.full]], [1, 3, [3]]); assert.notEqual(g.target, 3);
+  g.at = g.target + 1; g.was = g.target; g.moved = 2000; g.jolt(2100); assert.equal(g.points, 2, 'just after it moved on still counts');
+  for (const t of [3000, 4000, 5000]) { g.at = (g.target + 2) % 7; g.was = -1; g.jolt(t); } assert.ok(g.over); assert.equal(g.points, 2); g.at = g.target; g.jolt(9000); assert.equal(g.points, 2); assert.equal(log.filter(x => x === 'miss').length, 3);
+});
+test('Colour Machine: the light visits every lamp one step at a time, and a full 7 starts a faster round', () => {
+  const { g, log } = machine(Math.random); const seen = new Set(); let at = g.at;
+  for (let t = 0; t < 200000 && g.round < 12; t += 16) { g.tick(t); if (g.at !== at) assert.equal(Math.abs(g.at - at), 1); at = g.at; seen.add(at); const was = g.speed(); if (g.at === g.target && t - g.moved > 60) g.jolt(t); assert.ok(g.speed() <= was || g.full.size === 0); at = g.at; }
+  assert.equal(seen.size, 7); assert.ok(g.round >= 12, String(g.round)); assert.equal(g.lives, 3); assert.equal(log.filter(x => x === 'seven').length, 12); assert.equal(g.speed(), 170);
 });
 const says = order => { const log = [], g = new Says((...a) => log.push(a), () => 0); g.points = 1; g.tick(0); g.now.order = order; g.now.at = 0; return { g, log }; };
 test('Shake Says: the right thing counts, the wrong thing or nothing ends it, and the start is forgiven', () => {
