@@ -5,7 +5,7 @@
 import { stickerUrl } from '/public/stickers.js';
 import { SCENES } from './scenes.js';
 const cv = document.getElementById('c'), c = cv.getContext('2d', { alpha: false }), mk = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
-const over = mk(1280, 960), o = over.getContext('2d'), FPS = 25, TWANG = 19.28, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), out = x => 1 - (1 - clamp(x)) ** 3;
+const over = mk(1280, 960), o = over.getContext('2d'), FPS = 25, q = new URLSearchParams(location.search), GO = +(q.get('go') || 3.52), BEAT = +(q.get('beat') || .4925), TWANG = GO + 32 * BEAT, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), out = x => 1 - (1 - clamp(x)) ** 3;
 const back = x => { x = clamp(x) - 1; return 1 + 2.7 * x ** 3 + 1.7 * x ** 2; }, smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
 const HAND = '#3d95ff', EDGE = '#0b47c9';
 window.LENGTH = 24.5;
@@ -31,6 +31,7 @@ const SHOTS = [
   [16.325, 17.8025, 17.0638, [['silly', 200, 330, 240, -1, { walk: 1 }], ['cool', 420, 345, 205, 1, { walk: 1, late: .2 }]]],
   [17.8025, 19.28, 18.5413, [['love', 130, 365, 190, -1, {}], ['hi', 335, 300, 235, -1, { late: .08 }], ['haha', 530, 365, 185, 1, { late: .16 }]]],
 ];
+for (const s of SHOTS) for (const i of [0, 1, 2]) if (s[i]) s[i] = GO + (s[i] - 3.52) / .4925 * BEAT; // another tune, another beat: seven.html?go=..&beat=..
 const load = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; }), art = {};
 window.ready = Promise.all([document.fonts.load('40px Bowlby'), load('/public/icon-512.png').then(i => { art.icon = i; }), ...new Set(SHOTS.flatMap(s => s[3].map(w => w[0])))].map(x => typeof x === 'string' ? load(stickerUrl(x)).then(i => { art[x] = i; }) : x)).then(emblem);
 
