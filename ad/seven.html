@@ -1,0 +1,90 @@
+<!DOCTYPE html><meta charset="utf-8"><title>SHAKE!! update 7.0</title>
+<!-- The stickers join an old TV clip and do the 7: five fingers, then two. seven.cjs draws it; the clip itself is not in this repository. -->
+<style>@font-face{font-family:Bowlby;src:url(/public/bowlby.woff2)}body{margin:0;background:#000}</style><canvas id="c" width="1280" height="960"></canvas>
+<script type="module">
+import { stickerUrl } from '/public/stickers.js';
+const cv = document.getElementById('c'), c = cv.getContext('2d', { alpha: false }), mk = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
+const over = mk(1280, 960), o = over.getContext('2d'), FPS = 25, TWANG = 19.28, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), out = x => 1 - (1 - clamp(x)) ** 3;
+const back = x => { x = clamp(x) - 1; return 1 + 2.7 * x ** 3 + 1.7 * x ** 2; }, smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+window.LENGTH = 23;
+// [from, to, when five becomes two, who is there]. who: [sticker, x, y, size, side its hand is on, more]. The picture is 640 by 480.
+// sea: how high the water comes up. board: surfing. late: seconds after the cut. from: where it comes in from.
+const SHOTS = [
+  [0, 3.52, 2.15, [['hi', 190, 318, 190, -1, { sea: 375, late: .45 }], ['cool', 455, 372, 175, 1, { sea: 425, late: 1.05 }]]],
+  [3.52, 5.0, 4.35, [['cool', 128, 262, 190, -1, { board: 1 }]]],
+  [5.0, 5.98, 5.5, [['haha', 120, 350, 200, -1, { hop: 1 }], ['woohoo', 330, 275, 235, 1, { hop: 1, late: .05 }], ['party', 545, 365, 190, 1, { hop: 1, late: .1 }]]],
+  [5.98, 7.04, 6.5, [['wow', 150, 112, 175, 1, { ride: 1 }]]],
+  [7.04, 7.94, 7.46, [['love', 352, 345, 205, 1, {}], ['smirk', 62, 372, 165, 1, { late: .06 }]]],
+  [7.94, 8.48, 8.2, [['silly', 150, 275, 235, -1, {}], ['haha', 520, 375, 190, 1, { late: .04 }]]],
+  [8.48, 9.18, 8.84, [['hi', 205, 300, 240, -1, {}]]],
+  [9.18, 10.16, 9.66, [['smirk', 140, 318, 235, 1, {}]]],
+  [10.16, 11.02, 10.42, [['love', 118, 330, 220, -1, {}]]],
+  [11.02, 11.72, 11.38, [['freezing', 185, 325, 210, -1, { walk: 1 }], ['cool', 545, 340, 190, 1, { walk: 1 }]]],
+  [11.72, 12.32, 12.02, [['party', 128, 335, 225, -1, {}], ['angry', 540, 352, 205, 1, {}]]],
+  [12.32, 13.32, 12.84, [['haha', 185, 322, 245, -1, {}], ['hi', 515, 335, 235, -1, { late: .05 }]]],
+  [13.32, 13.68, 13.5, [['sob', 320, 300, 300, 1, {}]]],
+  [13.68, 14.56, 14.0, [['smirk', 112, 325, 215, -1, {}]]],
+  [14.56, 15.3, 14.94, [['woohoo', 118, 325, 215, -1, {}], ['love', 556, 352, 180, 1, { late: .04 }]]],
+  [15.3, 16.24, 15.68, [['wow', 512, 318, 195, 1, { sea: 362 }]]],
+  [16.24, 17.96, 17.05, [['silly', 122, 330, 225, -1, { walk: 1 }], ['cool', 352, 405, 160, 1, { late: .25 }]]],
+  [17.96, 19.28, 18.42, [['love', 105, 345, 215, -1, {}], ['hi', 548, 335, 190, -1, { late: .08 }]]],
+];
+const load = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; }), art = {};
+window.ready = Promise.all([document.fonts.load('40px Bowlby'), load('/public/icon-512.png').then(i => { art.icon = i; }), ...new Set(SHOTS.flatMap(s => s[3].map(w => w[0])))].map(x => typeof x === 'string' ? load(stickerUrl(x)).then(i => { art[x] = i; }) : x)).then(emblem);
+
+// A hand, palm to us, pointing up. two: 0 for five fingers, 1 for two.
+function hand(two, squash) {
+  const F = [[-24, 6, -66, 34, 0], [-17, -20, -17, 44, 1], [-5, -25, -4, 49, 1], [8, -23, 9, 44, 0], [19, -15, 24, 34, 0]], up = F.filter(f => f[4]), down = F.filter(f => !f[4]);
+  const line = (f, w, col) => { const keep = f[4], a = (f[2] + (keep ? (f[0] < -10 ? -3 : 14) * two : 0)) * Math.PI / 180, n = f[3] * (keep ? 1 : 1 - .86 * two); o.strokeStyle = col; o.lineWidth = w; o.beginPath(); o.moveTo(f[0], f[1]); o.lineTo(f[0] + Math.sin(a) * n, f[1] - Math.cos(a) * n); o.stroke(); };
+  o.save(); o.scale(1 + squash * .25, 1 - squash * .2); o.lineCap = 'round';
+  for (const f of F) line(f, 29, '#fff'); o.fillStyle = '#fff'; o.beginPath(); o.ellipse(0, 4, 36, 36, 0, 0, 7); o.fill();
+  for (const f of F) line(f, 23, '#d98f00'); for (const f of F) line(f, 18, '#ffc928');
+  o.fillStyle = '#d98f00'; o.beginPath(); o.ellipse(0, 4, 30, 30, 0, 0, 7); o.fill(); o.fillStyle = '#ffc928'; o.beginPath(); o.ellipse(0, 3, 27.5, 28, 0, 0, 7); o.fill();
+  for (const f of up) line(f, 18, '#ffc928');
+  if (two > .3) { o.globalAlpha = clamp((two - .3) / .4); o.strokeStyle = '#d98f00'; o.lineWidth = 23; o.beginPath(); o.moveTo(-15, 11); o.lineTo(11, 1); o.stroke(); o.strokeStyle = '#ffc928'; o.lineWidth = 18; o.stroke(); o.strokeStyle = '#d98f00'; o.lineWidth = 3; o.beginPath(); o.moveTo(13, -16); o.lineTo(14, -6); o.stroke(); } // the thumb holds the others down
+  o.restore();
+}
+function buddy([id, x, y, size, side, m], t, from, flip, n) {
+  const a = t - from - (m.late || 0); if (a < 0) return; const inn = from === 0 || m.late > .2 ? back(a / .45) : back((a + .06) / .2), k = size / 200;
+  const five = clamp((t - flip - (m.late || 0) * .4 + .05) / .1), pop = Math.max(0, 1 - Math.abs(t - flip - .04) / .12), beat = Math.sin(t * 11.5 + n * 1.7);
+  let dx = m.ride ? Math.sin(t * 9) * 2 : 0, dy = beat * 4 * k, rot = beat * .05 * side;
+  if (m.hop) dy -= Math.abs(Math.sin(a * 7)) * 34; if (m.board) { dx += a * 30; dy += Math.sin(t * 6) * 7; rot = -.16 + Math.sin(t * 6) * .07; } if (m.walk) { dx += a * 16 * side; dy -= Math.abs(Math.sin(a * 9)) * 9; rot = Math.sin(a * 9) * .09; } if (m.sea) { dy += Math.sin(t * 3 + n) * 5; }
+  const X = side < 0 ? Math.max(x + dx, 162 * k) : Math.min(x + dx, 640 - 162 * k), Y = Math.max(y + dy, 172 * k) + (1 - inn) * (m.sea ? size * 1.15 : 190);
+  o.save();
+  if (m.sea) { o.beginPath(); o.rect(0, 0, 640, m.sea + Math.sin(t * 3 + n) * 2); o.clip(); }
+  o.translate(X, Y); o.rotate(rot); o.scale(k, k);
+  if (m.board) { o.save(); o.translate(4, 96); o.rotate(-.05); o.fillStyle = '#fff'; o.beginPath(); o.ellipse(0, 0, 128, 17, 0, 0, 7); o.fill(); o.fillStyle = '#e5133f'; o.beginPath(); o.ellipse(0, -1, 119, 11, 0, 0, 7); o.fill(); o.fillStyle = '#ffd400'; o.fillRect(-60, -4, 120, 5); o.restore(); }
+  const sway = (1 - five) * Math.sin(t * 15 + n) * .24, hx = side * 104, hy = -52 - pop * 16; // it waves with five, then holds the two still
+  o.lineCap = 'round'; for (const [w, col] of [[27, '#fff'], [20, '#d98f00'], [15, '#ffc928']]) { o.strokeStyle = col; o.lineWidth = w; o.beginPath(); o.moveTo(side * 62, 22); o.quadraticCurveTo(side * 108, 24, hx, hy + 26); o.stroke(); }
+  o.drawImage(art[id], -100, -96, 200, 200);
+  o.translate(hx, hy); o.rotate(side * .12 + sway); o.scale((side > 0 ? -1 : 1) * 1.12 * (1 + pop * .22), 1.12 * (1 + pop * .22)); hand(five, pop); o.restore();
+  if (m.sea) { const s = m.sea + Math.sin(t * 3 + n) * 2, w = size * .5 * clamp(inn); o.fillStyle = '#eaf6ff'; for (let i = -7; i <= 7; i++) { const r = (5 + 4 * Math.abs(Math.sin(i * 2.3 + t * 8))) * k; o.globalAlpha = .8; o.beginPath(); o.ellipse(X + i / 7 * w, s + Math.sin(i * 1.9 + t * 6) * 3, r * 1.7, r, 0, 0, 7); o.fill(); } const sp = clamp(1 - a / .5); for (let i = 0; i < 14 && sp > 0; i++) { const q = (i - 6.5) / 6.5, e = a / .5; o.globalAlpha = sp; o.beginPath(); o.arc(X + q * w * (1 + e), s - Math.sin(e * 3) * 70 * (1 - q * q * .6), 5 * k, 0, 7); o.fill(); } o.globalAlpha = 1; }
+}
+
+// The app icon with a ribbon of our colours around it, flat. Each row is then turned on its own, like a twisted string that lets go.
+const em = mk(640, 640);
+function emblem() {
+  const g = em.getContext('2d'), box = (i, r) => { g.beginPath(); g.roundRect(i, i, 640 - 2 * i, 640 - 2 * i, r); }, grad = g.createConicGradient(-Math.PI / 2, 320, 320);
+  [[0, '#e5133f'], [.14, '#ff6a1f'], [.27, '#ffd400'], [.45, '#19b35a'], [.6, '#0a7fd6'], [.78, '#5b2fd0'], [.92, '#c01c7a'], [1, '#e5133f']].forEach(s => grad.addColorStop(...s));
+  box(6, 166); g.fillStyle = '#fff'; g.fill(); box(13, 159); g.fillStyle = grad; g.fill(); box(77, 112); g.fillStyle = '#fff'; g.fill(); box(84, 105); g.fillStyle = '#000'; g.fill();
+  g.save(); box(112, 84); g.clip(); g.drawImage(art.icon, 112, 112, 416, 416); g.restore();
+}
+function ending(t) {
+  const a = t - TWANG, H = 430, cy = 205, left = 1 - out(a / .78), hum = a > .1 ? Math.exp(-(a - .1) * 3.1) : 0; c.fillStyle = '#000'; c.fillRect(0, 0, 1280, 960); c.save(); c.scale(2, 2);
+  const glow = c.createRadialGradient(320, cy, 40, 320, cy, 330); glow.addColorStop(0, `rgba(255,212,0,${.16 * out(a / 1.2)})`); glow.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = glow; c.fillRect(0, 0, 640, 480);
+  const size = 330 * (.9 + .1 * out(a / .9) + .012 * a), step = .5;
+  for (let y = 0; y < size; y += step) { const v = y / size * 2 - 1, turn = left * (Math.PI * 1.55 + Math.sin(v * 2.6) * 2.3), w = Math.cos(turn), bend = Math.sin((v + 1) * Math.PI / 2) * Math.sin(t * 74) * 9 * hum + Math.sin(turn) * left * 44 * Math.cos(v * 2.2); // the hum: a plucked string
+    c.globalAlpha = .45 + .55 * Math.abs(w); const W = Math.max(3, Math.abs(w) * size); c.save(); c.translate(320 + bend, cy - size / 2 + y); if (w < 0) c.scale(-1, 1); c.drawImage(em, 0, y / size * 640, 640, Math.max(1, step / size * 640), -W / 2, 0, W, step + .35); c.restore(); }
+  c.globalAlpha = clamp((a - .78) / .1); const p = back((a - .78) / .32); c.translate(320, 426); c.scale(.5 + .5 * p, .5 + .5 * p); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '52px Bowlby'; c.fillStyle = '#e5133f'; c.fillText('Update 7.0!', 3.5, 3.5); c.fillStyle = '#fff'; c.fillText('Update 7.0!', 0, 0); c.restore();
+  if (a < .08) { c.globalAlpha = .55 * (1 - a / .08); c.fillStyle = '#fff'; c.fillRect(0, 0, 1280, 960); c.globalAlpha = 1; }
+  const f = clamp((t - LENGTH + .35) / .33); c.globalAlpha = f; c.fillStyle = '#000'; c.fillRect(0, 0, 1280, 960); c.globalAlpha = 1;
+}
+window.draw = async i => {
+  const t = i / FPS; if (t >= TWANG - .001) ending(t); else {
+    const v = await load(`/frames/${String(i + 1).padStart(4, '0')}.jpg`); c.imageSmoothingQuality = 'high'; c.drawImage(v, 27, 6, 604, 453, 0, 0, 1280, 960); // trims the black edge of the tape
+    const s = SHOTS.find(s => t >= s[0] - .001 && t < s[1] - .001); o.setTransform(1, 0, 0, 1, 0, 0); o.clearRect(0, 0, 1280, 960); o.setTransform(2, 0, 0, 2, 0, 0); s?.[3].forEach((w, n) => buddy(w, t, s[0], s[2], n));
+    c.save(); c.shadowColor = '#0007'; c.shadowBlur = 16; c.shadowOffsetY = 8; c.filter = 'blur(.8px) saturate(.92)'; c.drawImage(over, 0, 0); c.restore(); // a little soft, like the tape
+  }
+  return cv.toDataURL('image/jpeg', .95).split(',')[1];
+};
+</script>
