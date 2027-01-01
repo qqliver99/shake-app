@@ -33,7 +33,7 @@ The web version below also covers iPhones, but needs a computer or host. The app
 - `mac/app/fn.c` is the small helper that asks macOS whether fn is down, because web pages never hear about it. It never looks at what's typed.
 - Two downloads: macOS 11 and newer (Electron 37, Intel and Apple chips), and OS X 10.9 to macOS 10.15 (Electron 3, the last one that runs there). `mac/build.mjs` rewrites the page for that older engine. Under 10.9, `mac/launcher/SHAKE` opens a page saying it's unsupported.
 - To rebuild, on Linux: `python3 mac/build.py <work folder> <out folder>` (what goes in the work folder is written at the top of that file).
-- It isn't signed with an Apple developer account, so the first time: right-click the app and choose Open, or System Settings, Privacy & Security, Open Anyway.
+- It isn't signed with an Apple developer account, so the first time: right-click the app and choose Open (up to macOS 14), or System Settings, Privacy & Security, Open Anyway. `mac/seal.py` finishes the unnamed signature and checks it, because macOS calls an app with a gap in it "damaged".
 
 ## Play on your own Wi-Fi
 1. Install Node.js from https://nodejs.org on a computer.

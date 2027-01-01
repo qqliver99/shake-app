@@ -5,6 +5,7 @@ The work folder holds what was downloaded and unpacked: v3/ (Electron 3.1.13, da
   SHAKE-mac-new: macOS 11 and newer, Intel and Apple chips, signed without a name (ad hoc).
   SHAKE-mac-old: OS X 10.9 to macOS 10.15, Intel. Starts with launcher/SHAKE, which checks the version."""
 import os, plistlib, shutil, subprocess, sys
+import seal
 from pathlib import Path
 from PIL import Image, ImageDraw
 HERE = Path(__file__).resolve().parent; WORK, OUT = (Path(a).resolve() for a in sys.argv[1:3]); VERSION = '7.5'
@@ -59,7 +60,9 @@ def new(at):
         if f.is_file() and not f.is_symlink() and not t.exists(): shutil.copy2(f, t)
     dress(app, 'SHAKE', '11.0', at, 'page'); m = app / 'Contents/MacOS'; (m / 'Electron').rename(m / 'SHAKE')
     run('llvm-lipo-18', '-create', helper('arm64', '11.0'), helper('x86_64', '11.0'), '-output', m / 'fnwatch'); (m / 'fnwatch').chmod(0o755)
-    run(WORK / 'rc/rcodesign', 'sign', app, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); return d
+    for h in (app / 'Contents/Frameworks').glob('*.app'): # Electron leaves these blank, and then they don't get signed as part of the app
+        f = h / 'Contents/Info.plist'; p = plistlib.loads(f.read_bytes()); p.update(CFBundleExecutable=h.stem, CFBundleName=h.stem, CFBundleDisplayName=h.stem, CFBundleIdentifier='app.shake.mac.helper' + h.stem[15:].lower().replace(' (', '.').replace(')', ''), CFBundleShortVersionString=VERSION, CFBundleVersion='7.5.0'); f.write_bytes(plistlib.dumps(p))
+    run(WORK / 'rc/rcodesign', 'sign', app, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); seal.seal(app); seal.check(app); return d
 
 def old(at):
     d = WORK / 'out-old'; shutil.rmtree(d, ignore_errors=True); d.mkdir(); app = d / 'SHAKE!!.app'; shutil.copytree(WORK / 'v3/Electron.app', app, symlinks=True)
