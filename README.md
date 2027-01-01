@@ -25,6 +25,10 @@ Keep `android/shake.keystore` and `android/signing.properties` private and backe
 
 The web version below also covers iPhones, but needs a computer or host. The app and web versions can't shake with each other.
 
+## Replies
+
+A reply carries the thing it answers and needs no shake (`answer()` in `public/app.js`). It is only let in when it answers something that really landed with that friend (`gave` in `public/mesh.js`, `answerable` in `server.js`). If the friend isn't close by it waits; if their SHAKE!! is older, it goes in the envelope instead.
+
 ## Notifications
 
 When SHAKE!! isn't on the screen, `notice()` in `public/app.js` makes them: who it's from with their picture, a preview, and what a tap opens. Android (`Core.java`) adds Reply and React buttons and groups them as Stuff, Timeline and People, which can each be changed in the phone's settings. The Mac shows them while another app is in front, and counts new things on its Dock icon. They still only come from friends close by: there is no server to send any.

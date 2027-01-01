@@ -367,6 +367,11 @@ export default {
   "So you hear about posts and likes from friends nearby too. Uses a bit more battery.": "So erfährst du auch von Posts und Likes von Freunden in der Nähe. Braucht etwas mehr Akku.",
   "{0} posted something new": "{0} hat etwas Neues gepostet",
   "{0} new posts on the Timeline": "{0} neue Posts in der Timeline",
+  "No-shake buddy": "Ohne-Schütteln-Buddy",
+  "Waiting for a yes": "Wartet auf ein Ja",
+  "Send": "Senden",
+  "You replied": "Deine Antwort",
+  "This reply to {0} needs a shake. It’s in your envelope.": "Diese Antwort an {0} braucht ein Schütteln. Sie ist in deinem Umschlag.",
   "TERMS": [
     ["Kurz gesagt", "Sei nett, halte dein Handy gut fest und teile nur, was du teilen darfst. Du bist für das verantwortlich, was du sendest und postest. SHAKE!! ist kostenlos und kommt so, wie es ist, ohne Versprechen."],
     ["1. Zustimmen", "Wenn du auf „Ich stimme zu“ tippst oder SHAKE!! nutzt, stimmst du diesen Bedingungen zu. Wenn du nicht zustimmst, nutze es bitte nicht. Wenn du unter 13 bist, bitte zuerst einen Elternteil oder Erziehungsberechtigten, das hier zu lesen und für dich zuzustimmen. „Wir“ und „uns“ meint die, die SHAKE!! gemacht haben."],

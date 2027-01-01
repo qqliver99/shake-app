@@ -367,6 +367,11 @@ export default {
   "So you hear about posts and likes from friends nearby too. Uses a bit more battery.": "近くの友だちの投稿やいいねも届くよ。バッテリーを少し多く使うよ。",
   "{0} posted something new": "{0}が新しく投稿したよ",
   "{0} new posts on the Timeline": "Timelineに新しい投稿が{0}件",
+  "No-shake buddy": "振らずに送れる友だち",
+  "Waiting for a yes": "返事を待っています",
+  "Send": "送信",
+  "You replied": "あなたの返信",
+  "This reply to {0} needs a shake. It’s in your envelope.": "{0}へのこの返信は、振って送ってね。封筒に入っているよ。",
   "TERMS": [
     ["ひとことで言うと", "やさしく使い、スマホをしっかり持ち、共有してよい物だけを共有してください。送った物や投稿した物の責任はあなたにあります。SHAKE!!は無料で、現状のまま、何の約束もなく提供されます。"],
     ["1. 同意", "「同意する」をタップするかSHAKE!!を使うと、この規約に同意したことになります。同意しない場合は使わないでください。13歳未満の場合は、先に保護者に読んでもらい、代わりに同意してもらってください。「私たち」とは、SHAKE!!を作った人のことです。"],

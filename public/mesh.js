@@ -13,8 +13,9 @@ const MEDIA = { photo: /^image\/(jpeg|png|webp|gif)$/, video: /^video\/[\w.+-]+$
 export class Mesh {
   // secrets: { get(id), set(id, secret) } remembers one shared secret per friend.
   // lets(id): may this friend send without shaking?
-  constructor({ native, me, secrets, emit, lets = () => false, countdown = 3000 }) {
-    Object.assign(this, { native, me, secrets, emit, lets, countdown });
+  // gave(id, x): did thing x go from here to this friend? Then they may answer it without a shake.
+  constructor({ native, me, secrets, emit, lets = () => false, gave = () => false, countdown = 3000 }) {
+    Object.assign(this, { native, me, secrets, emit, lets, gave, countdown });
     this.links = new Map(); this.sent = new Map(); this.files = new Map(); this.wants = new Map(); this.early = new Map();
     this.items = []; this.dualPick = null; this.shaking = false; this.pair = null; this.dual = null;
   }
@@ -33,7 +34,7 @@ export class Mesh {
   fromNative(ev, a, b, c) {
     if (ev === 'up') {
       const l = { ep: a, nonce: random(16), who: null, trusted: false, shookAt: 0, reads: [], queue: Promise.resolve() };
-      this.links.set(a, l); this.tell(l, { t: 'hello', nonce: l.nonce, ...this.card() });
+      this.links.set(a, l); this.tell(l, { t: 'hello', nonce: l.nonce, replies: 1, ...this.card() });
       const held = this.early.get(a) || []; this.early.delete(a); for (const h of held) this.fromNative('msg', a, h);
     } else if (ev === 'down') { this.early.delete(a); this.drop(a); }
     else if (ev === 'msg') {
@@ -64,6 +65,7 @@ export class Mesh {
       if (!/^[0-9a-f]{16}$/.test(id) || id === this.id) return;
       l.who = { id, name: cleanName(m.name) || 'Someone', addr: cleanAddr(m.addr), pic: cleanPic(m.pic), hue: Math.abs(Math.trunc(Number(m.hue) || 0)) % 6, status: cleanStatus(m.status), font: cleanFont(m.font), color: cleanColor(m.color) };
       if (m.t === 'profile') return;
+      l.replies = m.replies === 1; // an older SHAKE!! only takes replies with a shake
       this.near();
       const s = this.secrets.get(id);
       if (s) this.tell(l, { t: 'proof', mac: await mac(s, String(m.nonce) + this.id) });
@@ -81,6 +83,7 @@ export class Mesh {
       this.tell(l, { t: 'pairok' }); return this.paired(l);
     }
     if (m.t === 'got') { const s = this.sent.get(m.x); if (s?.l === l) { this.sent.delete(m.x); if (s.file) this.native.dropFile(s.file); this.emit({ t: 'landed', x: m.x, direct: s.direct, who: l.who, ms: Date.now() - s.at }); } return; }
+    if (m.t === 'noreply') { const s = this.sent.get(m.x); if (s?.l === l) { this.sent.delete(m.x); this.emit({ t: 'noreply', x: m.x }); } return; }
     if (m.t === 'item') return this.receive(l, m);
     if (m.t === 'buddy') { if (l.trusted && ['ask', 'yes', 'no'].includes(m.say)) this.emit({ t: 'buddy', who: l.who, say: m.say }); return; }
     if (m.t === 'tl') { if (l.trusted && m.m && typeof m.m === 'object') this.emit({ t: 'tl', who: l.who, m: m.m }); return; }
@@ -183,17 +186,19 @@ export class Mesh {
       const x = it.x || random(8), { kind, text, font, color, re, type, thumb, cap } = it, item = { kind, text, font, color, re, type, thumb, cap };
       if (it.blob) item.file = this.native.sendFile(l.ep, it.blob);
       this.sent.set(x, { l, file: it.blob, at, direct });
-      this.tell(l, { t: 'item', x, g, n: things.length, direct, item });
+      this.tell(l, { t: 'item', x, g, n: things.length, direct, of: it.of, item });
       return x;
     });
   }
   // To a no-shake buddy. False when they aren't close enough to reach.
   direct(id, things) { const l = this.linkTo(id); if (!l) return false; this.deliver(l, things, Date.now(), true); return true; }
+  takesReplies(id) { return !!this.linkTo(id)?.replies; }
   refuse(file) { const f = String(file); if (this.files.delete(f)) this.native.dropIncoming(f); else this.wants.set(f, () => this.native.dropIncoming(f)); }
-  async receive(l, { x, g, n, direct, item: i }) {
+  async receive(l, { x, g, n, direct, of, item: i }) {
     if (!i || !/^[0-9a-f]{16}$/.test(x)) return;
-    // Things only come in right after a shake, or from someone you made a no-shake buddy.
-    const ok = l.trusted && (direct ? this.lets(l.who.id) : l.open > 0);
+    // Things only come in right after a shake, from someone you made a no-shake buddy, or as an answer to something you sent them.
+    const answer = direct && of !== undefined, ok = l.trusted && (direct ? this.lets(l.who.id) || answer && ['status', 'sticker'].includes(i.kind) && this.gave(l.who.id, String(of)) : l.open > 0);
+    if (!ok && answer) { if (i.file) this.refuse(i.file); if (l.trusted) this.tell(l, { t: 'noreply', x }); return; }
     if (!ok) { if (i.file) this.refuse(i.file); if (direct && l.trusted) this.tell(l, { t: 'buddy', say: 'no' }); return; }
     if (!direct) l.open--;
     let item = cleanWords(i);

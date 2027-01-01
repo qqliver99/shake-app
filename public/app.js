@@ -21,6 +21,10 @@ const desk = window.Desk; // set only on a Mac (mac/page/desk.js): a big window,
 const $ = id => document.getElementById(id);
 const ICONS = {
   next: '<path d="M9 5l7 7-7 7"/>',
+  more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.500"/>',
+  // solid ones, for the videos on a Mac
+  stickerFull: '<path fill="currentColor" d="M20 13V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h6z"/><path class="cut" d="M20 13h-4a3 3 0 0 0-3 3v4M8.500 9v.5M15 9v.5M8.500 12.800a4 4 0 0 0 3 1.400"/>',
+  shakeFull: '<path fill="currentColor" d="M8 4h8v16H8z"/><path class="cut" d="M11 17h2"/><path d="M4 8v8M1.500 10v4M20 8v8M22.500 10v4"/>',
   gear: '<circle cx="12" cy="12" r="3.200"/><path d="M12 2.800v3M12 18.200v3M2.800 12h3M18.200 12h3M5.500 5.500l2.100 2.100M16.400 16.400l2.100 2.100M5.500 18.500l2.100-2.100M16.400 7.600l2.100-2.100"/><circle cx="12" cy="12" r="6.400"/>',
   sticker: '<path d="M20 13V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h6zM20 13h-4a3 3 0 0 0-3 3v4M8.500 9v.5M15 9v.5M8.500 13a4 4 0 0 0 3.500 1.500"/>',
   shake: '<path d="M8 4h8v16H8zM11 17h2M4 8v8M1.500 10v4M20 8v8M22.500 10v4"/>',
@@ -107,7 +111,7 @@ const send = o => { if (mesh) return mesh.send(o); if (ws?.readyState === 1) { w
 function connect() {
   if (native) {
     mesh = new Mesh({ native, me: () => me, emit: m => on[m.t]?.(m),
-      lets: id => !!pals[id]?.letIn,
+      lets: id => !!pals[id]?.letIn, gave: (id, x) => gave[x] === id,
       secrets: { get: id => pals[id]?.k, set: (id, k) => { pals[id] = { ...pals[id], k }; save('pals', pals); } } });
     window.fromNative = (...a) => {
       if (a[0] === 'motion') { const t = performance.now(); dual?.feet?.reading(sideways(a[1], a[2]), t); shaker.reading({ x: a[1], y: a[2], z: a[3] }, null, t); }
@@ -153,11 +157,13 @@ const on = {
     if (m.xs.length) { flight = { xs: new Set(m.xs), ms: 0 }; say(T('Whoosh! Your envelope is on its way…'), 60000); }
   },
   landed(m) {
+    if (mesh) { gave[m.x] = m.who.id; const all = Object.keys(gave); if (all.length > 500) delete gave[all[0]]; save('gave', gave); }
     if (m.direct) return posted(m);
     if (!flight?.xs.delete(m.x)) return;
     flight.ms = Math.max(flight.ms, m.ms); if (flight.xs.size) return;
     buzz(40); play('arrived'); say(T('Landed on {0}’s phone in {1}s', m.who.name, (flight.ms / 1000).toFixed(2)), 5000); flight = null;
   },
+  noreply(m) { const o = posting.get(m.x); posting.delete(m.x); if (o) shakeInstead(o); },
   trusted(m) { if (pals[m.id]?.buddy === 'asked') send({ t: 'buddy', id: m.id, say: 'ask' }); post(m.id); feed.sync(m.id); },
   tl(m) { feed.hear(m.who, m.m); },
   gone(m) { if (mesh) feed.gone(m.id); for (const [x, o] of posting) if (o.to === m.id) posting.delete(x); if (m.lost && flight) { flight = null; say(T('It dropped on the way. Pick it and shake again.')); } },
@@ -168,7 +174,7 @@ const on = {
       if (!p.asks) { const t = T('{0} wants to be your no-shake buddy', p.name); if (!away()) toast(T('{0}. See People.', t)); else notice(t, T('Tap to answer'), 'people', { who: m.who }); }
       p.asks = true;
     } else if (m.say === 'yes') { if (p.buddy === 'asked') { const t = T('{0} is now your no-shake buddy!', p.name); if (!away()) play('meet'), toast(t); else notice(t, T('Tap to see it'), 'people', { who: m.who }); } if (p.buddy) p.buddy = 'yes'; }
-    else if (p.buddy) { delete p.buddy; dropPost(m.who.id); toast(T('{0} isn’t taking no-shake stuff.', p.name)); }
+    else if (p.buddy) { delete p.buddy; dropPost(m.who.id, true); toast(T('{0} isn’t taking no-shake stuff.', p.name)); }
     changedPals();
   },
   miss(m) {
@@ -210,7 +216,7 @@ const on = {
     }
     try { await stuff('readwrite', s => s.put(rec)); } catch { if (m.direct) { arrived.delete(m.x); return; } toast(T('Phone storage is full, so this one won’t be kept.')); }
     got(); unseen++; save('unseen', unseen); drawTabs(); drawStuff();
-    if (native && away()) notice(T(rec.re ? '{0} sent you a reply' : SENT[rec.kind], rec.from.name), rec.kind !== 'sticker' && rec.text || rec.cap || T('Tap to open it'), 'stuff', { who: rec.from, item: rec.id, image: await pictureOf(rec.kind, rec.blob, rec.text) || i.thumb });
+    if (native && away()) notice(T(rec.re ? '{0} sent you a reply' : SENT[rec.kind], rec.from.name), (rec.kind !== 'sticker' && rec.text || rec.cap || T('Tap to open it')) + (rec.re ? `\n↩ ${rec.re.kind !== 'sticker' && rec.re.text || T(NAMES[rec.re.kind])}` : ''), 'stuff', { who: rec.from, item: rec.id, image: await pictureOf(rec.kind, rec.blob, rec.text) || i.thumb });
     else if (shown && !show) toast(T('{0}. It’s in Stuff.', T(SENT[rec.kind], rec.from.name)));
   },
   dual: m => dualMsg(m),
@@ -256,7 +262,7 @@ async function follow(what) {
 // ---------- what you're sending ----------
 // Each thing: { n, kind, text|file, font, color, re, to, url, blob, up }. A Dual travels alone.
 let items = [], dualPick = null, counter = 0, flight = null;
-const arrived = new Set();
+const arrived = new Set(), gave = read('gave', {}); // gave: what landed with which friend, so they can answer it without a shake
 function forget(i) { if (i.url) URL.revokeObjectURL(i.url); i.xhr?.abort(); }
 function empty() { items.forEach(forget); items = []; dualPick = null; load(); drawSlot(); say(); }
 function takeOut(i) { play('out'); items = items.filter(k => k !== i); forget(i); load(); drawSlot(); say(); }
@@ -351,27 +357,27 @@ const reOf = async reply => reply && { kind: reply.kind, text: (reply.text || ''
 // A reply is a status or a sticker; these two buttons switch between them.
 const replyTabs = (reply, now) => el('div', { className: 'seg' }, ...[['status', 'Status', () => compose('status', reply)], ['sticker', 'Sticker', () => pickSticker(reply)]].map(([k, n, go]) => el('button', { id: 'reply-' + k, ariaPressed: String(k === now), onclick: () => { if (k !== now) go(); } }, T(n))));
 async function pickSticker(reply, post, react) { // react: just the stickers, from a photo or video that fills the screen
-  if (!post && !room()) return;
+  if (!post && !reply && !room()) return;
   const re = await reOf(reply);
-  sheet(el('h2', {}, react ? T('React') : reply ? T('Reply to {0}', reply.from.name) : T('Stickers')), re && quote(re), reply && !react && replyTabs(reply, 'sticker'),
-    el('div', { className: 'stickers' }, ...stickerBtns(id => { closeSheet(); if (post) return post({ kind: 'sticker', text: id }); closeDrop(); putIn({ kind: 'sticker', text: id, ...(reply && { re, to: reply.from.id, toName: reply.from.name }) }); load(); })));
+  sheet(el('h2', {}, react ? T('React') : reply ? T('Reply to {0}', reply.from.name) : T('Stickers')), re && quote(re, reply.from.name), reply && !react && replyTabs(reply, 'sticker'),
+    el('div', { className: 'stickers' }, ...stickerBtns(id => { closeSheet(); if (post) return post({ kind: 'sticker', text: id }); closeDrop(); if (reply) return answer(reply, { kind: 'sticker', text: id, re }); putIn({ kind: 'sticker', text: id }); load(); })));
 }
 // Words. A status has a font and a colour; as a reply it carries the message it answers.
 async function compose(kind, reply, post) {
-  if (!post && !room()) return;
+  if (!post && !reply && !room()) return;
   const status = kind === 'status', max = status ? STATUS_MAX : TEXT_MAX;
   const style = { font: cleanFont(me.font), color: cleanColor(me.color) };
   const box = el(status ? 'input' : 'textarea', { id: 'words', maxLength: max, value: status && !reply ? me.status || '' : '', placeholder: reply ? T('Your reply') : status ? T('What are you up to?') : T('Say something'), ariaLabel: T(reply ? 'Reply' : KINDS[kind]), autocomplete: 'off' });
   const left = el('small', { id: 'left' }), show = () => { left.textContent = T('{0} of {1}', box.value.length, max); if (status) paintStatus(bubble, box.value ? style : {}); }, bubble = status && el('div', { className: 'status write' }, box);
   box.oninput = show;
   const re = await reOf(reply);
-  sheet(el('h2', {}, reply ? T('Reply to {0}', reply.from.name) : status ? T('Your status') : T('Text')), re && quote(re), reply && replyTabs(reply, 'status'), bubble || box, left,
+  sheet(el('h2', {}, reply ? T('Reply to {0}', reply.from.name) : status ? T('Your status') : T('Text')), re && quote(re, reply.from.name), reply && replyTabs(reply, 'status'), bubble || box, left,
     status && fontRow(style.font, f => { style.font = f; show(); }), status && colorRow(style.color, c => { style.color = c; show(); }),
     el('button', { className: 'big', id: 'loadIt', onclick: () => {
       const text = box.value.trim(); if (!text) return;
       if (status && !reply) { Object.assign(me, { status: text, ...style }); save('me', me); profile(); }
-      box.blur(); closeSheet(); if (post) return post({ kind, text, ...(status && style) }); closeDrop(); putIn({ kind, text, ...(status && style), ...(reply && { re, to: reply.from.id, toName: reply.from.name }) }); load();
-    } }, post ? T('Post it') : T('Put in envelope')));
+      box.blur(); closeSheet(); if (post) return post({ kind, text, ...(status && style) }); closeDrop(); if (reply) return answer(reply, { kind, text, ...style, re }); putIn({ kind, text, ...(status && style) }); load();
+    } }, post ? T('Post it') : reply ? T('Send') : T('Put in envelope')));
   show(); box.focus();
 }
 async function thumbOf(rec) { const url = URL.createObjectURL(rec.blob); try { return await preview(rec.kind, url, 140, 9000); } finally { URL.revokeObjectURL(url); } }
@@ -380,7 +386,7 @@ function paintStatus(e, { font, color }) {
   const c = color && cleanColor(color), n = c && [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
   e.style.fontFamily = FONTS[cleanFont(font)].css; e.style.color = c || ''; e.style.setProperty('--bub', c && n[0] * .3 + n[1] * .59 + n[2] * .11 > 125 ? 'var(--ink)' : '#e6ebf7'); return e;
 }
-const quote = re => el('div', { className: 'quote' }, re.kind === 'sticker' ? sticker(re.text) : re.thumb ? el('img', { src: re.thumb, alt: '' }) : icon(re.kind), el('span', {}, re.kind !== 'sticker' && re.text || T(NAMES[re.kind])));
+const quote = (re, who) => el('div', { className: 'quote' }, re.kind === 'sticker' ? sticker(re.text) : re.thumb ? el('img', { src: re.thumb, alt: '' }) : icon(re.kind), el('span', {}, el('b', {}, who), re.kind !== 'sticker' && re.text || T(NAMES[re.kind])));
 
 // ---------- no-shake buddies ----------
 const posting = new Map(); // thing id -> the outbox entry it belongs to, while it's on its way
@@ -398,11 +404,28 @@ async function sendDirect(id) {
   $('env').classList.add('go'); play('whoosh'); setTimeout(() => { $('env').classList.remove('go'); list.forEach(forget); drawSlot(); say(mesh.linkTo(id) ? T('On its way to {0}…', pals[id]?.name) : T('Saved. It goes to {0} when your phones are near each other.', pals[id]?.name), 6000); }, 340);
   post(id); keep();
 }
+// A reply goes straight back to whoever sent the thing, without a shake. If they aren't close by, it waits for them.
+async function answer(rec, item) {
+  const id = rec.from.id, x = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
+  const o = { id: crypto.randomUUID(), to: id, toName: rec.from.name, reply: true, ts: Date.now(), items: [{ x, of: rec.id, ...item }] };
+  play('whoosh'); stuff('readonly', s => s.get(rec.id)).then(r => r && stuff('readwrite', s => s.put({ ...r, said: item }))).then(drawStuff).catch(() => {});
+  if (!mesh) { posting.set(x, o); if (!send({ t: 'reply', to: id, of: rec.id, x, item })) { posting.delete(x); shakeInstead(o); } return; }
+  try { await outbox('readwrite', s => s.put(o)); } catch { return toast(T('Your phone is full.')); }
+  toast(mesh.linkTo(id) ? T('On its way to {0}…', rec.from.name) : T('Saved. It goes to {0} when your phones are near each other.', rec.from.name)); post(id); keep();
+}
+// Their SHAKE!! is older, or doesn't remember sending it: then the reply goes the old way, in the envelope.
+async function shakeInstead(o) {
+  if (dual || cameraBusy() || items.length >= MAX_THINGS) return mesh ? null : toast(T('The envelope is full. It holds {0} things.', MAX_THINGS)); // it stays waiting, and is tried again later
+  await outbox('readwrite', s => s.delete(o.id)).catch(() => {});
+  for (const { x, of, ...i } of o.items) putIn({ ...i, to: o.to, toName: o.toName });
+  load(); keep(); toast(T('This reply to {0} needs a shake. It’s in your envelope.', o.toName));
+}
 // Sends whatever is waiting for this buddy. Things keep their ids, so a retry never shows up twice.
 async function post(id) {
   const all = await outbox('readonly', s => s.getAll()).catch(() => []);
   for (const o of all.filter(o => o.to === id)) {
     const todo = o.items.filter(i => !posting.has(i.x)); if (!todo.length || !mesh.linkTo(id)) continue;
+    if (o.reply && !mesh.takesReplies(id) && pals[id]?.buddy !== 'yes') { await shakeInstead(o); continue; }
     todo.forEach(i => posting.set(i.x, o));
     try { for (const i of todo) if (i.file) i.blob = await mesh.stage(i.file, () => {}); if (!mesh.direct(id, todo)) throw 0; } catch { todo.forEach(i => { posting.delete(i.x); if (i.blob) native.dropFile(i.blob); }); }
   }
@@ -411,18 +434,21 @@ async function posted(m) {
   const o = posting.get(m.x); if (!o) return; posting.delete(m.x);
   o.items = o.items.filter(i => i.x !== m.x);
   await outbox('readwrite', s => o.items.length ? s.put({ ...o, items: o.items.map(({ blob, ...i }) => i) }) : s.delete(o.id)).catch(() => {});
-  if (!o.items.length) { if (shown) say(T('{0} got it!', m.who.name), 5000); keep(); }
+  if (!o.items.length) { if (shown) (o.reply ? toast : say)(T('{0} got it!', m.who.name), 5000); keep(); }
 }
-async function dropPost(id) { for (const o of await outbox('readonly', s => s.getAll()).catch(() => [])) if (o.to === id) await outbox('readwrite', s => s.delete(o.id)); keep(); }
-function buddyRow(id, p) {
-  if (!mesh) return null;
-  const set = f => () => { f(); changedPals(); }, btn = (t, f, plain) => el('button', { className: plain ? 'plain' : '', onclick: set(f) }, t);
-  const yes = say => () => { p.letIn = say === 'yes'; delete p.asks; send({ t: 'buddy', id, say }); };
-  return el('div', { className: 'buddy' },
-    p.asks && el('div', {}, T('{0} wants to send you stuff without shaking.', p.name), el('div', { className: 'row' }, btn(T('No'), yes('no'), true), btn(T('Allow'), yes('yes')))),
-    p.letIn && el('div', {}, T('{0} can send you stuff without shaking.', p.name), btn(T('Stop'), yes('no'), true)),
-    p.buddy ? el('div', {}, p.buddy === 'yes' ? T('Your no-shake buddy.') : T('No-shake buddy: waiting for {0} to say yes.', p.name), btn(T('Remove buddy'), () => { delete p.buddy; dropPost(id); }, true))
-      : btn(T('Make no-shake buddy'), () => { if (Object.values(pals).filter(k => k.buddy).length >= MAX_BUDDIES) return toast(T('You can have {0} no-shake buddies. Remove one first.', MAX_BUDDIES)); p.buddy = 'asked'; send({ t: 'buddy', id, say: 'ask' }); }));
+async function dropPost(id, butReplies) { for (const o of await outbox('readonly', s => s.getAll()).catch(() => [])) if (o.to === id && !(butReplies && o.reply)) await outbox('readwrite', s => s.delete(o.id)); keep(); }
+const buddySay = (id, p, say) => { p.letIn = say === 'yes'; delete p.asks; send({ t: 'buddy', id, say }); changedPals(); };
+// Everything you can do with one friend, so the list itself stays short.
+function palSheet(id, p) {
+  const then = f => () => { closeSheet(); f(); }, part = (t, say, f) => el('div', { className: 'palPart' }, el('span', {}, t), el('button', { className: 'plain', onclick: then(f) }, say));
+  sheet(el('div', { className: 'who' }, face(p), el('span', {}, address(p))),
+    mesh && !p.buddy && el('button', { className: 'big', id: 'addBuddy', onclick: () => {
+      if (Object.values(pals).filter(k => k.buddy).length >= MAX_BUDDIES) return toast(T('You can have {0} no-shake buddies. Remove one first.', MAX_BUDDIES));
+      closeSheet(); p.buddy = 'asked'; send({ t: 'buddy', id, say: 'ask' }); changedPals();
+    } }, T('Make no-shake buddy')),
+    mesh && p.buddy && part(p.buddy === 'yes' ? T('Your no-shake buddy.') : T('No-shake buddy: waiting for {0} to say yes.', p.name), T('Remove buddy'), () => { delete p.buddy; dropPost(id, true); changedPals(); }),
+    mesh && p.letIn && part(T('{0} can send you stuff without shaking.', p.name), T('Stop'), () => buddySay(id, p, 'no')),
+    el('div', { className: 'row' }, el('button', { className: 'soft', id: 'removePal', onclick: then(() => { delete pals[id]; send({ t: 'unfriend', id }); dropPost(id); if (mesh) feed.forget(id); changedPals(); }) }, T('Remove')), el('button', { id: 'palDone', onclick: closeSheet }, T('Done'))));
 }
 // ---------- the Timeline ----------
 // Phone to phone only, so it lives in the Android app.
@@ -507,8 +533,8 @@ function media(rec, src, live) {
   if (rec.kind === 'photo') return el('img', { src, alt: T('Photo from {0}', rec.from.name) });
   if (rec.kind === 'video') { const v = el('video', { src, controls: true, playsInline: true, loop: true }); if (live) v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); return v; }
   if (rec.kind === 'audio') { const a = el('audio', { src, controls: true }); if (live) a.play().catch(() => {}); return a; }
-  if (rec.kind === 'sticker') return el('div', {}, rec.re && quote(rec.re), sticker(rec.text));
-  if (rec.kind === 'status') return el('div', {}, rec.re && quote(rec.re), paintStatus(el('p', { className: 'txt status' }, rec.text), rec));
+  if (rec.kind === 'sticker') return el('div', {}, rec.re && quote(rec.re, T('You')), sticker(rec.text));
+  if (rec.kind === 'status') return el('div', {}, rec.re && quote(rec.re, T('You')), paintStatus(el('p', { className: 'txt status' }, rec.text), rec));
   return el('p', { className: 'txt' }, rec.text);
 }
 async function saveBlob(blob, name) {
@@ -564,20 +590,21 @@ async function drawStuff() {
     let src; if (r.blob) urls.push(src = URL.createObjectURL(r.blob));
     return el('div', { className: 'card' },
       el('div', { className: 'who' }, face(r.from), el('span', {}, address(r.from)), el('time', {}, new Date(r.ts).toLocaleString(lang(), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))),
-      media(r, src), r.cap && el('p', { className: 'cap' }, r.cap), el('div', { className: 'row' }, r.blob && saveBtn(r), pals[r.from.id] && replyBtn(r), el('button', { className: 'plain', onclick: async () => { await stuff('readwrite', s => s.delete(r.id)); drawStuff(); } }, T('Delete'))));
+      media(r, src), r.cap && el('p', { className: 'cap' }, r.cap), r.said && el('div', { className: 'youSaid' }, el('small', {}, T('You replied')), r.said.kind === 'sticker' ? sticker(r.said.text) : paintStatus(el('div', { className: 'status small' }, r.said.text), r.said)), el('div', { className: 'row' }, r.blob && saveBtn(r), pals[r.from.id] && replyBtn(r), el('button', { className: 'plain', onclick: async () => { await stuff('readwrite', s => s.delete(r.id)); drawStuff(); } }, T('Delete'))));
   }) : [el('p', {}, T('Nothing yet. Everything friends shake to you is kept here, on this phone.'))]));
 }
 
 // ---------- people ----------
 const profile = () => send({ t: 'profile', name: me.name, addr: me.addr, pic: me.pic, hue: me.hue, status: me.status, font: me.font, color: me.color });
+const named = (w, more) => el('span', { className: 'named' }, el('b', {}, w.name || '?'), el('small', {}, ADDRESSES[cleanAddr(w.addr)].at, more && el('em', {}, more)));
 function drawPeople() {
-  const list = Object.entries(pals).sort((a, b) => b[1].ts - a[1].ts);
-  $('people').replaceChildren(...(list.length ? list.map(([id, p]) => el('div', { className: 'card' },
-    el('div', { className: 'who', style: 'margin:0' }, face(p), el('span', {}, address(p))),
+  const list = Object.entries(pals).sort(([, a], [, b]) => !!b.asks - !!a.asks || b.ts - a.ts); // someone waiting for an answer comes first
+  $('people').replaceChildren(list.length ? el('div', { className: 'card pals' }, ...list.map(([id, p]) => el('div', { className: 'pal' },
+    el('button', { className: 'palRow', onclick: () => palSheet(id, p) }, face(p), named(p, p.buddy === 'yes' ? T('No-shake buddy') : p.buddy && T('Waiting for a yes')), icon('more')),
     p.status && paintStatus(el('div', { className: 'status small' }, p.status), p),
-    el('div', { className: 'palActs' }, buddyRow(id, p), el('button', { className: 'plain', onclick: () => { delete pals[id]; send({ t: 'unfriend', id }); dropPost(id); if (mesh) feed.forget(id); changedPals(); } }, T('Remove'))))) : [el('p', {}, T('Nobody yet. Go shake someone’s phone!'))]));
+    mesh && p.asks && el('div', { className: 'palAsk' }, T('{0} wants to send you stuff without shaking.', p.name), el('div', { className: 'row' }, el('button', { className: 'soft', onclick: () => buddySay(id, p, 'no') }, T('No')), el('button', { onclick: () => buddySay(id, p, 'yes') }, T('Allow'))))))) : el('p', {}, T('Nobody yet. Go shake someone’s phone!')));
 }
-// One form, used on the first screen and under People.
+// One form, used on the first screen and for changing it later.
 function profileForm(form, nameId, d, done, button, steps) {
   const pic = el('button', { type: 'button', className: 'picBtn', ariaLabel: T('Choose a profile picture'), onclick: () => pickPic(p => { d.pic = p; draw(); }) });
   const name = el('input', { id: nameId, maxLength: 20, autocomplete: 'off', autocapitalize: 'none', spellcheck: false, required: true, value: d.name });
@@ -623,7 +650,12 @@ function pickPic(done) {
 let sounds = read('sounds', true); soundOn(sounds); buzzOn(read('buzz', true));
 soundEverywhere(); $('version').textContent = 'v' + VERSION; 
 addEventListener('pointerdown', wakeSound, true); // phones pause sound after a call or a while in the background
-const drawMe = () => profileForm($('meForm'), 'meName', { ...me }, d => { Object.assign(me, { name: d.name, addr: d.addr, pic: d.pic }); save('me', me); profile(); drawSlot(); toast(T('Saved')); }, T('Save'));
+const drawMe = () => $('meCard').replaceChildren(el('div', { className: 'card' }, face(me), named(me), el('button', { id: 'editMe', onclick: editMe }, T('Edit'))));
+function editMe() {
+  const form = el('form', { id: 'meForm' });
+  profileForm(form, 'meName', { ...me }, d => { Object.assign(me, { name: d.name, addr: d.addr, pic: d.pic }); save('me', me); profile(); drawMe(); drawSlot(); closeSheet(); toast(T('Saved')); }, T('Save'));
+  sheet(el('h2', {}, T('You')), form, el('button', { className: 'plain', id: 'meCancel', style: 'width:100%', onclick: closeSheet }, T('Cancel')));
+}
 
 // ---------- Duals ----------
 let solo = null; // the referee of a game for one, while it's on

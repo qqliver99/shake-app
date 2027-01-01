@@ -31,7 +31,8 @@ input,textarea,audio,video,dialog{-webkit-app-region:no-drag}h2{font-size:32px}h
 #games{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:12px;margin-top:12px}#games .game{margin:0;min-height:146px;align-items:flex-start;flex-direction:column;justify-content:flex-end;padding:16px;font-size:14px;border-radius:18px}#games .game svg{width:44px;height:44px;margin-bottom:8px}#games .game b{font-size:18px}#games .game>*{margin-left:0}
 #games .game[aria-pressed=true]{box-shadow:0 0 0 4px var(--sun),0 0 0 8px var(--ink)}#games .behind{font-size:30px}
 #games::before,#games::after{grid-column:1/-1;font-weight:700;font-size:15px}#games::before{content:var(--two);order:0}#games::after{content:var(--one);order:2;margin-top:8px}#games .game{order:1}#games .g-solo,#games .g-colour,#games .g-says{order:3}
-#v-people:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 330px;grid-column-gap:28px;align-items:start}#you{background:#fff7;border-radius:20px;padding:18px}#you h3{margin:0 0 12px;font-size:20px}#you .big{min-height:44px;font-size:17px}.addrs button{font-size:13px;border-width:2px}.addrs b{font-size:14px}
+#meCard,#people{max-width:640px}#meCard .card{margin-top:16px}.palRow:hover{filter:none;background:#1a12080d}.palRow{cursor:pointer}#editMe{min-height:34px;padding:4px 16px}
+.addrs button{font-size:13px;border-width:2px}.addrs b{font-size:14px}
 #v-timeline{padding-top:0}#tlHead{position:sticky;top:0;z-index:3;background:var(--sun);padding:42px 0 12px;display:flex;align-items:center;max-width:600px;margin:0 auto}#tlHead h2{margin-right:14px}#tlHead p{flex:1;margin:0 12px 0 0;font-size:13px}#tlHead .row{margin:0;flex:none}#tlHead button{white-space:nowrap;flex:none}#posts{max-width:600px;margin:0 auto}
 .card{border-radius:16px;margin-top:12px}.row button{min-height:38px}
 /* right */
@@ -50,7 +51,16 @@ html:not(.kb) :focus-visible{outline:none}
 #terms .big{max-width:300px;min-height:48px}#termsText{max-width:720px}
 #dual .top,#dual .mid{max-width:860px}#dual .huge{font-size:96px}#dual p{max-width:34em}#dual .big{max-width:340px}.raceway{max-width:720px}.raceway .racer{height:74px}.rope{max-width:720px;height:64px}.hands{max-width:620px}.hands svg{width:92px;height:92px}.lane{max-width:620px}#dual .bomb{width:200px;height:200px}
 #drop .card,#dropped{max-width:560px}#dropOk{max-width:560px}
-.camTop,#drop.solo .addr{padding-top:44px}.wholeScreen .camTop,.wholeScreen #drop.solo .addr{padding-top:16px}#drop.solo #dropOk{top:30px}#reelClose{top:44px}.rail{top:44px}#drop.solo .card .row{max-width:640px;width:100%;align-self:flex-start}
+.camTop,#drop.solo .addr{padding-top:44px}.wholeScreen .camTop,.wholeScreen #drop.solo .addr{padding-top:16px}#drop.solo #dropOk{top:30px}#reelClose{top:44px}.rail{top:44px}
+/* a video on the whole window: solid icons in a row, bottom right */
+#reel .side{right:22px;bottom:22px;max-width:none}#reel .side .acts{display:flex;flex-direction:row;align-items:center;gap:10px;margin:0}
+#reel .side .acts button{flex:none;width:auto;min-width:48px;height:48px;min-height:48px;margin-top:0;padding:0 8px;display:flex;flex-direction:row;align-items:center;gap:6px;border:0;border-radius:24px;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;color:#fff;font-size:15px;font-weight:700}
+#reel .side .acts svg{width:32px;height:32px}#reel .side .acts svg path{fill:currentColor}#reel .side .acts svg .cut{fill:none;stroke:#1a1208}#reel .side .acts span:empty{display:none}#reel .side .acts .sticker{width:42px;height:42px}
+#reel .side .acts .a-up[aria-pressed=true]{color:#3ddc84}#reel .side .acts .a-down[aria-pressed=true]{color:#ff5c78}#reel .side .acts [aria-pressed=true] svg{fill:currentColor}
+#reel .side .acts .a-like{margin-left:4px;background:var(--hot);padding:0 18px}#reel .side .acts .a-like svg{width:25px;height:25px}#reel .side .acts .a-like b{font-size:15px;width:auto;white-space:nowrap}#reel .side .acts .a-like .cut{stroke:var(--hot)}#reel .side .acts .a-like[aria-pressed=true]{background:var(--sky)}#reel .side .acts .a-like[aria-pressed=true] .cut{stroke:var(--sky)}
+#reel .side .acts .locked{color:#fffb}#reel .side .acts .a-like.locked{background:#6b6257;color:#fff}#reel .side .acts .a-like.locked .cut{stroke:#6b6257}#reel .side .acts .lock{right:-3px;top:-4px;width:22px;height:22px;color:#1a1208}#reel .side .acts .lock path{fill:none}
+#reel .reelWho{padding:110px 590px 26px 22px}
+#drop.solo .card .row{display:flex;position:absolute;right:22px;bottom:24px;width:auto;padding:0;margin:0;gap:10px}#drop.solo .card .row button{flex:none;padding:0 24px;min-height:48px}#drop.solo .card>.cap{margin:0;padding:0 440px 32px 22px}
 #edit .camLow,#cam .camLow{pointer-events:none}#panel button{min-height:38px}
 .reelItem{max-width:none}.round{min-height:50px}
 .stickers{grid-template-columns:repeat(5,minmax(0,1fr))}

@@ -367,6 +367,11 @@ export default {
   "So you hear about posts and likes from friends nearby too. Uses a bit more battery.": "가까운 친구의 게시물과 좋아요도 알려 줘요. 배터리를 조금 더 써요.",
   "{0} posted something new": "{0}님이 새 게시물을 올렸어요",
   "{0} new posts on the Timeline": "Timeline에 새 게시물 {0}개",
+  "No-shake buddy": "안 흔들어도 되는 친구",
+  "Waiting for a yes": "수락을 기다리는 중",
+  "Send": "보내기",
+  "You replied": "내 답장",
+  "This reply to {0} needs a shake. It’s in your envelope.": "{0}님에게 보내는 이 답장은 흔들어야 해요. 봉투에 있어요.",
   "TERMS": [
     ["짧게 말하면", "친절하게 쓰고, 폰을 꼭 잡고, 공유해도 되는 것만 공유하세요. 보내고 올린 것에 대한 책임은 본인에게 있어요. SHAKE!!는 무료이며, 아무 약속 없이 있는 그대로 제공돼요."],
     ["1. 동의", "“동의합니다”를 탭하거나 SHAKE!!를 사용하면 이 약관에 동의하는 거예요. 동의하지 않으면 사용하지 마세요. 13세 미만이면 먼저 부모님이나 보호자에게 읽고 대신 동의해 달라고 하세요. “우리”는 SHAKE!!를 만든 사람을 뜻해요."],

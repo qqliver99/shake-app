@@ -163,10 +163,19 @@ export function createApp({ windowMs = 2000, maxFile = 50 * MB, maxTotal = 250 *
       from.send({ t: 'unloaded', left: from.items.map(i => i.n), xs });
     }
   }
+  const answerable = new Map(); // thing -> who sent it to whom, so it can be answered without a shake
   function landed(c, x) {
     const l = landings.get(x); if (!l || l.to !== c.id) return;
     landings.delete(x); if (l.blob) dropBlob(l.blob);
-    clients.get(l.sender)?.send({ t: 'landed', x, who: c.card(), ms: Date.now() - l.at });
+    answerable.set(x, { sender: l.sender, to: l.to }); if (answerable.size > 20000) answerable.delete(answerable.keys().next().value);
+    clients.get(l.sender)?.send({ t: 'landed', x, direct: l.direct, who: c.card(), ms: Date.now() - l.at });
+  }
+  function reply(c, m) {
+    const x = String(m.x), to = clients.get(String(m.to)), a = answerable.get(String(m.of)), item = ['status', 'sticker'].includes(m.item?.kind) && cleanWords(m.item);
+    if (!/^[0-9a-f]{16}$/.test(x) || landings.has(x)) return;
+    if (!item || !to || !friends(c, to) || a?.sender !== to.id || a.to !== c.id) return c.send({ t: 'noreply', x });
+    landings.set(x, { sender: c.id, to: to.id, at: Date.now(), direct: true }); setTimeout(() => landings.delete(x), keepMs).unref();
+    to.send({ t: 'receive', x, g: x.slice(0, 8), n: 1, direct: true, from: c.card(), item });
   }
   function load(c, m) {
     const want = (Array.isArray(m.items) ? m.items : []).slice(0, MAX_THINGS), old = c.items;
@@ -215,6 +224,7 @@ export function createApp({ windowMs = 2000, maxFile = 50 * MB, maxTotal = 250 *
       else if (m.t === 'load') load(c, m);
       else if (m.t === 'answer') answer(c, m.yes === true);
       else if (m.t === 'got') landed(c, String(m.x));
+      else if (m.t === 'reply') reply(c, m);
       else if (m.t === 'jolt') c.dual?.input(c, m);
       else if (m.t === 'leave') c.dual?.end(c);
       else if (m.t === 'profile') profile(c, m);

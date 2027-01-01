@@ -16,12 +16,12 @@ export function createTimeline({ feed, icon, face, address, person, sheet, close
   const saver = p => (p.kind === 'photo' || p.kind === 'video') && p.blob && el('button', { className: 'keep', ariaLabel: T('Save'), onclick: async e => { const b = e.currentTarget; b.disabled = true; await keepFile(p); b.disabled = false; } }, icon('save'));
   // The buttons under a post, or down the side of a video.
   function acts(p, video) {
-    const v = feed.view(p), can = feed.can(p), n = x => el('span', {}, x ? String(x) : '');
+    const v = feed.view(p), can = feed.can(p), n = x => el('span', {}, x ? String(x) : ''), solid = video && window.Desk;
     const vote = (way, label, k) => el('button', { className: 'a-' + k, ariaPressed: String(v.my.vote === way), ariaLabel: `${label}, ${v[k]}`, onclick: () => { play('pick', way > 0 ? 4 : 1); feed.react(p, { vote: v.my.vote === way ? 0 : way }); } }, icon(k), n(v[k]));
     return el('div', { className: 'acts' }, video && saver(p), vote(1, T('Upvote'), 'up'), vote(-1, T('Downvote'), 'down'),
-      el('button', { className: 'a-sticker', ariaPressed: String(!!v.my.sticker), ariaLabel: T('React with a sticker'), onclick: () => pickReaction(p) }, v.my.sticker ? sticker(v.my.sticker) : icon('sticker')),
+      el('button', { className: 'a-sticker', ariaPressed: String(!!v.my.sticker), ariaLabel: T('React with a sticker'), onclick: () => pickReaction(p) }, v.my.sticker ? sticker(v.my.sticker) : icon(solid ? 'stickerFull' : 'sticker')),
       el('button', { className: 'a-comment' + (can ? '' : ' locked'), ariaLabel: `${T('Comments')}, ${v.said}${can ? '' : ', ' + T('locked')}`, onclick: () => can || v.said ? comments(p) : locked(p, 'comment') }, icon('comment'), n(v.said), !can && lock()),
-      el('button', { className: 'a-like' + (can ? '' : ' locked'), ariaPressed: String(!!v.my.like), ariaLabel: `SHAKE LIKE!!, ${v.likes}${can ? '' : ', ' + T('locked')}`, onclick: () => askShake(p) }, icon('shake'), el('b', {}, 'SHAKE LIKE!!'), n(v.likes), !can && !v.my.like && lock()));
+      el('button', { className: 'a-like' + (can ? '' : ' locked'), ariaPressed: String(!!v.my.like), ariaLabel: `SHAKE LIKE!!, ${v.likes}${can ? '' : ', ' + T('locked')}`, onclick: () => askShake(p) }, icon(solid ? 'shakeFull' : 'shake'), el('b', {}, 'SHAKE LIKE!!'), n(v.likes), !can && !v.my.like && lock()));
   }
   function chips(p) { const s = Object.entries(feed.view(p).stickers); return s.length > 0 && el('div', { className: 'chips' }, ...s.map(([id, n]) => el('span', {}, sticker(id), String(n)))); }
   function body(p) {

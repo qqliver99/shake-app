@@ -35,6 +35,13 @@ test('strangers approve first, then a shake delivers both ways', async () => {
   a.send({ t: 'shake' }); b.send({ t: 'shake' });
   assert.equal((await b.next('receive')).item.kind, 'status'); assert.equal((await a.next('receive')).item.text, 'back');
 });
+test('a reply needs no shake, but only answers something you really sent', async () => {
+  const [a, b] = await pair('re', '7.7.7.7'); a.send({ t: 'load', items: [{ kind: 'text', text: 'hi' }] }); await a.next('loaded'); a.send({ t: 'shake' }); b.send({ t: 'shake' });
+  const r = await b.next('receive'); b.send({ t: 'got', x: r.x }); await a.next('landed');
+  const say = (x, of) => b.send({ t: 'reply', to: a.id, of, x: x.repeat(16), item: { kind: 'sticker', text: 'hi', re: { kind: 'text', text: 'hi' } } });
+  say('a', r.x); const g = await a.next('receive'); assert.deepEqual([g.item.kind, g.item.re.text, g.direct], ['sticker', 'hi', true]); a.send({ t: 'got', x: g.x }); assert.equal((await b.next('landed')).direct, true);
+  say('b', 'f'.repeat(16)); assert.equal((await b.next('noreply')).x, 'b'.repeat(16));
+});
 test('files upload, stream with ranges, and vanish once landed', async () => {
   const [a, b] = await pair('f', '2.2.2.2'), body = Buffer.from('0123456789');
   const up = (type, d, key = a.key) => fetch(`http://${base}/blob`, { method: 'POST', headers: { 'x-key': key, 'content-type': type }, body: d });

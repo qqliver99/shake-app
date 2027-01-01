@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { Mesh } from '../public/mesh.js';
 const wait = ms => new Promise(r => setTimeout(r, ms));
 function phone(name, { addr = 'shake', key = name.padEnd(24, '#'), secrets = new Map() } = {}) {
-  const p = { lets: new Set(), addr, name, log: [], peers: new Map(), secrets, allowed: new Set() };
+  const p = { lets: new Set(), sentTo: new Map(), addr, name, log: [], peers: new Map(), secrets, allowed: new Set() };
   const native = { start() {}, dropFile() {}, dropIncoming() {}, writeFile: () => true, sendFile: () => '7',
     allowFiles: (ep, y) => y ? p.allowed.add(ep) : p.allowed.delete(ep),
     sendBytes: (ep, s) => { assert.ok(s.length < 32000); setTimeout(() => p.peers.get(ep)?.m.fromNative('msg', name, s), 5); } };
-  p.m = new Mesh({ native, me: () => ({ key, name, hue: 1, status: '', addr: p.addr }), secrets, lets: id => p.lets.has(id), emit: m => p.log.push(m), countdown: 20 });
+  p.m = new Mesh({ native, me: () => ({ key, name, hue: 1, status: '', addr: p.addr }), secrets, lets: id => p.lets.has(id), gave: (id, x) => p.sentTo.get(x) === id, emit: m => { if (m.t === 'landed') p.sentTo.set(m.x, m.who.id); p.log.push(m); }, countdown: 20 });
   p.has = f => p.log.find(typeof f === 'string' ? m => m.t === f : f); p.clear = () => { p.log.length = 0; };
   p.until = async f => { for (let i = 0; i < 1000; i++) { const m = p.has(f); if (m) return m; await wait(10); } throw new Error(`${name} never got ${f}`); };
   return p;
@@ -91,6 +91,13 @@ test('no-shake: only with permission, only from friends', async () => {
   assert.equal(go(), true); assert.equal((await a.until('buddy')).say, 'no'); assert.ok(!b.has('receive'));
   b.lets.add(a.m.id); go(); const r = await b.until('receive'); assert.equal(r.direct, true); assert.equal(r.x, 'a'.repeat(16));
   a.m.links.get('Xan'); a.m.deliver(a.m.links.get('Xan'), [{ kind: 'text', text: 'no shake' }], 0); await wait(40); assert.equal(all(b, 'receive').length, 1, 'nothing gets in without a shake unless it says so');
+});
+test('a reply needs no shake, but only answers something you really sent', async () => {
+  const [a, b] = await two('Ivy', 'Jon'); a.m.send({ t: 'load', items: [{ n: 1, kind: 'text', text: 'hi' }] }); await friends(a, b);
+  const r = await b.until('receive'); b.m.send({ t: 'got', x: r.x, to: a.m.id }); await a.until('landed'); a.clear(); b.clear();
+  const say = (x, of, kind = 'status') => b.m.direct(a.m.id, [{ x: x.repeat(16), of, kind, text: 'yo', re: { kind: 'text', text: 'hi' } }]);
+  assert.equal(b.m.takesReplies(a.m.id), true); say('a', r.x); const g = await a.until('receive'); assert.deepEqual([g.item.text, g.item.re.text, g.direct], ['yo', 'hi', true]);
+  say('b', 'f'.repeat(16)); assert.equal((await b.until('noreply')).x, 'b'.repeat(16)); say('c', r.x, 'text'); await b.until(m => m.t === 'noreply' && m.x === 'c'.repeat(16)); assert.equal(all(a, 'receive').length, 1);
 });
 test('limits: status 30, text 600', async () => {
   const { cleanWords } = await import('../public/names.js');
