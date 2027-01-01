@@ -26,6 +26,7 @@ const plain = t => (t || 'video/webm').split(';')[0];
 const toJpeg = c => new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('photo')), 'image/jpeg', .88));
 const roundBtn = (id, label, path, onclick) => { const b = el('button', { id, className: 'round', ariaLabel: label, onclick }); b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`; return b; };
 const X = '<path d="M5 5l14 14M19 5 5 19"/>';
+const TICK = '<path d="M5 12.5l4.5 4.5L19 7.5"/>';
 
 let closeNow = null;
 export const cameraBusy = () => !!closeNow;
@@ -258,22 +259,28 @@ export function editShot({ kind, blob, secs }, who, say, keep, post = false) {
       }
       panel.replaceChildren(...p); panel.hidden = !p.length; const now = panel.querySelector('.strip'); if (strip && now) now.scrollLeft = strip;
     }
-    // Typing happens on its own layer at the top, clear of the keyboard. Afterwards the words can be dragged; tap them to change them.
+    // Typing happens on its own layer, and everything else gets out of the way. The tools sit right above the keyboard.
+    const room = () => { const v = visualViewport; if (v && v.scale === 1) { writer.style.height = v.height + 'px'; writer.style.top = v.offsetTop + 'px'; } }; // for browsers where the keyboard covers the page
+    const openWriter = (kind, ...kids) => { writer.className = kind; writer.replaceChildren(...kids); writer.hidden = false; box.classList.add('writing'); room(); visualViewport?.addEventListener('resize', room); };
+    const closeWriter = () => { writer.hidden = true; writer.replaceChildren(); box.classList.remove('writing'); visualViewport?.removeEventListener('resize', room); };
+    // Afterwards the words can be dragged; tap them to change them.
     function write(t) {
       const fresh = !t; cur = t || { text: '', font: 'classic', color: '#ffffff', x: W / 2, y: H * .42, size: 11 }; tool = 'text'; panels(); redraw();
       const input = el('input', { id: 'editText', type: 'text', maxLength: 80, value: cur.text, placeholder: T('Type something'), ariaLabel: T('Text'), autocomplete: 'off', enterKeyHint: 'done', oninput: () => { cur.text = input.value; }, onkeydown: e => { if (e.key === 'Enter') end(); } });
       const style = () => { input.style.fontFamily = FONTS[cur.font].css; input.style.color = cur.color; input.style.fontSize = Math.max(18, Math.min(54, cur.size * unit * scale)) + 'px'; };
-      const end = () => { cur.text = cur.text.trim(); if (!cur.text) { if (!fresh) texts.splice(texts.indexOf(cur), 1); } else if (fresh) texts.push(cur); play(cur.text ? 'place' : 'out'); cur = null; tool = null; input.blur(); writer.hidden = true; writer.replaceChildren(); panels(); redraw(); };
-      writer.replaceChildren(el('div', { className: 'row' }, el('button', { id: 'textDelete', onclick: () => { cur.text = ''; end(); } }, fresh ? T('Cancel') : T('Delete')), el('button', { id: 'textDone', onclick: end }, T('Done'))), input, fontRow(cur.font, f => { cur.font = f; style(); }), colorRow(cur.color, c => { cur.color = c; style(); }),
-        el('input', { type: 'range', min: 5, max: 30, step: .5, value: cur.size, ariaLabel: T('Text size'), oninput: e => { cur.size = +e.target.value; style(); } }));
-      writer.hidden = false; style(); input.focus();
+      const end = () => { cur.text = cur.text.trim(); if (!cur.text) { if (!fresh) texts.splice(texts.indexOf(cur), 1); } else if (fresh) texts.push(cur); play(cur.text ? 'place' : 'out'); cur = null; tool = null; input.blur(); closeWriter(); panels(); redraw(); };
+      openWriter('words', el('div', { className: 'row' }, el('button', { id: 'textDelete', onclick: () => { cur.text = ''; end(); } }, fresh ? T('Cancel') : T('Delete')), el('button', { id: 'textDone', onclick: end }, T('Done'))), el('div', { className: 'page', onclick: () => input.focus() }, input),
+        el('div', { className: 'writeBar' }, el('label', { className: 'size' }, el('i', {}, 'A'), el('input', { type: 'range', min: 5, max: 30, step: .5, value: cur.size, ariaLabel: T('Text size'), oninput: e => { cur.size = +e.target.value; style(); } }), el('b', {}, 'A')),
+          colorRow(cur.color, c => { cur.color = c; style(); }), fontRow(cur.font, f => { cur.font = f; style(); })));
+      style(); input.focus();
     }
-    // The caption is typed up there too.
+    // The caption is typed where it's shown, at the bottom, with the picture still in view. A tap on the picture is as good as Done.
     function caption() {
       tool = null; cur = null; panels();
-      const input = el('textarea', { id: 'capText', maxLength: CAPTION_MAX, value: cap, placeholder: T('Write a caption'), ariaLabel: T('Caption'), enterKeyHint: 'done', oninput: () => { left.textContent = T('{0} of {1}', input.value.length, CAPTION_MAX); }, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); end(); } } }), left = el('small', {}, T('{0} of {1}', cap.length, CAPTION_MAX));
-      const end = () => { cap = input.value.trim(); play(cap ? 'place' : 'out'); input.blur(); writer.hidden = true; writer.replaceChildren(); capShow(); };
-      writer.replaceChildren(el('div', { className: 'row' }, el('b', {}, T('Caption')), el('button', { id: 'textDone', onclick: end }, T('Done'))), input, left); writer.hidden = false; input.focus();
+      const input = el('textarea', { id: 'capText', maxLength: CAPTION_MAX, value: cap, placeholder: T('Write a caption'), ariaLabel: T('Caption'), enterKeyHint: 'done', oninput: () => { left.textContent = T('{0} of {1}', input.value.length, CAPTION_MAX); grow(); }, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); end(); } } }), left = el('small', {}, T('{0} of {1}', cap.length, CAPTION_MAX));
+      const grow = () => { input.style.height = 'auto'; input.style.height = input.scrollHeight + 'px'; };
+      const end = () => { cap = input.value.trim(); play(cap ? 'place' : 'out'); input.blur(); closeWriter(); capShow(); };
+      openWriter('cap', el('div', { className: 'page', onclick: end }), el('div', { className: 'capBar' }, el('div', { className: 'capBox' }, input, left), roundBtn('textDone', T('Done'), TICK, end))); grow(); input.focus(); input.setSelectionRange(cap.length, cap.length);
     }
     const capBtn = el('button', { id: 'caption', onclick: caption }), capShow = () => { capBtn.textContent = cap || T('Add a caption…'); capBtn.classList.toggle('some', !!cap); }; capShow();
     const at = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]; };

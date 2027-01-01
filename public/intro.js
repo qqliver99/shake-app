@@ -14,7 +14,8 @@ const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), out = x => 1 - (
 const back = x => { x = clamp(x) - 1; return 1 + 2.7 * x ** 3 + 1.7 * x ** 2; }; // goes a little too far, then settles
 
 export function scene(calm = false) {
-  const pic = n => el('img', { src: `/intro/${n}.webp`, alt: '' }), card = (...k) => el('div', { className: 'inCard' }, ...k);
+  const look = document.documentElement.classList.contains('glass') ? 'glass-' : ''; // with Liquid glass on, its pictures are of the app in glass
+  const pic = n => el('img', { src: `/intro/${look}${n}.webp`, alt: '' }), card = (...k) => el('div', { className: 'inCard' }, ...k);
   const rays = el('div', { className: 'inRays' }), dark = el('div', { className: 'inDark' }), glow = el('div', { className: 'inGlow' });
   const tunnel = Array.from({ length: 12 }, (_, i) => card(pic(SCREENS[i % SCREENS.length]))), stars = HITS.map(h => card(pic(h[1])));
   const words = HITS.map(h => el('b', { className: 'inWord' }, T(h[2]))), env = el('div', { className: 'inEnv' }, el('i'), el('u'));

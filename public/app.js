@@ -308,10 +308,10 @@ async function compose(kind, reply, post) {
   const status = kind === 'status', max = status ? STATUS_MAX : TEXT_MAX;
   const style = { font: cleanFont(me.font), color: cleanColor(me.color) };
   const box = el(status ? 'input' : 'textarea', { id: 'words', maxLength: max, value: status && !reply ? me.status || '' : '', placeholder: reply ? T('Your reply') : status ? T('What are you up to?') : T('Say something'), ariaLabel: T(reply ? 'Reply' : KINDS[kind]), autocomplete: 'off' });
-  const left = el('small', { id: 'left' }), show = () => { left.textContent = T('{0} of {1}', box.value.length, max); if (status) paintStatus(box, box.value ? style : {}); };
+  const left = el('small', { id: 'left' }), show = () => { left.textContent = T('{0} of {1}', box.value.length, max); if (status) paintStatus(bubble, box.value ? style : {}); }, bubble = status && el('div', { className: 'status write' }, box);
   box.oninput = show;
   const re = await reOf(reply);
-  sheet(el('h2', {}, reply ? T('Reply to {0}', reply.from.name) : status ? T('Your status') : T('Text')), re && quote(re), reply && replyTabs(reply, 'status'), box, left,
+  sheet(el('h2', {}, reply ? T('Reply to {0}', reply.from.name) : status ? T('Your status') : T('Text')), re && quote(re), reply && replyTabs(reply, 'status'), bubble || box, left,
     status && fontRow(style.font, f => { style.font = f; show(); }), status && colorRow(style.color, c => { style.color = c; show(); }),
     el('button', { className: 'big', id: 'loadIt', onclick: () => {
       const text = box.value.trim(); if (!text) return;
@@ -324,7 +324,7 @@ async function thumbOf(rec) { const url = URL.createObjectURL(rec.blob); try { r
 // Pale colours get a dark background, so every status can be read.
 function paintStatus(e, { font, color }) {
   const c = color && cleanColor(color), n = c && [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
-  e.style.fontFamily = FONTS[cleanFont(font)].css; e.style.color = c || ''; e.style.background = c && n[0] * .3 + n[1] * .59 + n[2] * .11 > 125 ? 'var(--ink)' : '#fff'; return e;
+  e.style.fontFamily = FONTS[cleanFont(font)].css; e.style.color = c || ''; e.style.setProperty('--bub', c && n[0] * .3 + n[1] * .59 + n[2] * .11 > 125 ? 'var(--ink)' : '#e6ebf7'); return e;
 }
 const quote = re => el('div', { className: 'quote' }, re.kind === 'sticker' ? sticker(re.text) : re.thumb ? el('img', { src: re.thumb, alt: '' }) : icon(re.kind), el('span', {}, re.kind !== 'sticker' && re.text || T(NAMES[re.kind])));
 
