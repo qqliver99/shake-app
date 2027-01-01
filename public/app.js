@@ -6,6 +6,7 @@ import { VERSION, ADDRESSES, FONTS, MAX_THINGS, MAX_BUDDIES, MAX_POSTS, CAPTION_
 import { el, fontRow, colorRow, sticker, stickerBtns } from '/ui.js';
 import { play, soft, hush, soundOn, soundEverywhere, wakeSound } from '/sounds.js';
 import { TERMS, termsText } from '/terms.js';
+import { INTRO, playIntro, introOn, skipIntro } from '/intro.js';
 import { takeShot, editShot, markCopy, cameraBusy, closeCamera } from '/camera.js';
 
 const native = window.Native; // set only inside the Android app: phones talk directly, with no server
@@ -556,7 +557,7 @@ function pickPic(done) {
 // Sound effects can be switched off under People.
 let sounds = JSON.parse(localStorage.getItem('sounds') ?? 'true'); soundOn(sounds);
 const drawSounds = () => { $('sounds').textContent = `Sound effects: ${sounds ? 'on' : 'off'}`; $('sounds').setAttribute('aria-pressed', sounds); };
-soundEverywhere(); $('version').textContent = 'v' + VERSION;
+soundEverywhere(); $('version').textContent = 'v' + VERSION; $('version').ariaLabel = `Version ${VERSION}. Play the intro again`;
 $('sounds').onclick = () => { sounds = !sounds; save('sounds', sounds); soundOn(sounds); drawSounds(); play('ready'); };
 addEventListener('pointerdown', wakeSound, true); // phones pause sound after a call or a while in the background
 const drawMe = () => profileForm($('meForm'), 'meName', { ...me }, d => { Object.assign(me, { name: d.name, addr: d.addr, pic: d.pic }); save('me', me); profile(); drawSlot(); toast('Saved'); }, 'Save');
@@ -624,7 +625,7 @@ function jolt() {
 const calmStage = () => $('stage').classList.remove('on');
 function shake() {
   if (shown && !dual && !cameraBusy() && tl?.onShake()) return;
-  if (dual || $('sheet').open || $('app').hidden || !shown || cameraBusy()) return;
+  if (dual || $('sheet').open || $('app').hidden || !shown || cameraBusy() || introOn()) return;
   if (readying()) return say(`Nearly ready… ${Math.round(readying().up * 100)}%`);
   if (cantLook) return native.allow();
   closeDrop(); tab('shake');
@@ -636,8 +637,8 @@ function shake() {
 const shaker = new Shaker({ jolt: () => { if (dual && dual.phase !== 'over') jolt(); }, shake: () => dual?.phase === 'over' ? jolt() : shake() });
 $('tapShake').onclick = shake;
 
-async function start() {
-  const t0 = performance.now(); wakeSound().then(() => { if (performance.now() - t0 < 1500) play('hello'); }); drawSounds();
+async function start(quiet = false) {
+  const t0 = performance.now(); wakeSound().then(() => { if (!quiet && performance.now() - t0 < 1500) play('hello'); }); drawSounds();
   if (!native && typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission) {
     const ok = await DeviceMotionEvent.requestPermission().catch(() => 'denied');
     if (ok !== 'granted') toast('Without motion, use the “Press here” button.');
@@ -648,6 +649,15 @@ async function start() {
   $('hi').hidden = $('wake').hidden = true; $('app').hidden = false;
   drawMe(); drawPeople(); drawSlot(); tab('shake'); say(); connect();
 }
+
+// The first time after a big update, the intro comes first. Someone brand new has nothing to be welcomed back to, so they don't get it.
+async function begin() {
+  if (read('intro', '') === INTRO) return start();
+  save('intro', INTRO); let going = false; const go = () => { if (!going) { going = true; start(true); } };
+  if (!native) go(); // browsers only allow motion right after a tap
+  await playIntro({ loud: sounds, under: go }).catch(() => {}); go();
+}
+$('version').onclick = () => { if (!dual) playIntro({ loud: sounds }).catch(() => {}); };
 
 // ---------- screens ----------
 let at = 'shake';
@@ -669,7 +679,7 @@ const low = n => document.documentElement.style.setProperty('--low', n + 'px');
 if (native?.inset) low(native.inset());
 // The phone's back button closes whatever is on top first.
 function back() {
-  if (cameraBusy()) closeCamera(); else if ($('sheet').open) { if (!$('sheet').dataset.meet) closeSheet(); }
+  if (introOn()) skipIntro(); else if (cameraBusy()) closeCamera(); else if ($('sheet').open) { if (!$('sheet').dataset.meet) closeSheet(); }
   else if (tl?.watching()) tl.closeReel(); else if (!$('drop').hidden) closeDrop(); else if (dual || at === 'shake' || $('app').hidden) native.leave(); else { play('tab'); tab('shake'); }
 }
 function tab(k) {
@@ -685,14 +695,14 @@ $('games').append(...Object.entries(GAMES).map(([k, [n, how]]) => el('button', {
 
 profileForm($('hiForm'), 'name', { name: '', addr: 'shake', pic: '', hue: Math.floor(Math.random() * 5) }, d => {
   const key = [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('');
-  me = { ...d, key, status: '' }; save('me', me); start();
+  me = { ...d, key, status: '' }; save('me', me); save('intro', INTRO); start();
 }, 'Start shaking', true);
-$('wakeBtn').onclick = start;
+$('wakeBtn').onclick = begin;
 if (native) $('hiNote').textContent = 'Your phone will ask to find nearby devices. SHAKE!! needs no internet: your stuff goes straight to your friend’s phone.';
 $('readTerms').onclick = () => sheet(el('h2', {}, 'Terms and conditions'), termsText(), el('button', { className: 'big', onclick: closeSheet }, 'Close'));
 // Nothing starts, not even looking for phones, until the terms are agreed to.
 if (read('terms', 0) < TERMS) {
   $('termsText').replaceChildren(termsText()); $('terms').hidden = false;
-  $('agree').onclick = () => { save('terms', TERMS); $('terms').hidden = true; $('termsText').replaceChildren(); if (me) start(); else $('hi').hidden = false; };
-} else if (native && me) start(); else $(me ? 'wake' : 'hi').hidden = false; // a tap is needed each time: phones only allow motion and sound after one
+  $('agree').onclick = () => { save('terms', TERMS); $('terms').hidden = true; $('termsText').replaceChildren(); if (me) begin(); else $('hi').hidden = false; };
+} else if (native && me) begin(); else $(me ? 'wake' : 'hi').hidden = false; // a tap is needed each time: phones only allow motion and sound after one
 if (!native) navigator.serviceWorker?.register('/sw.js').catch(() => {});

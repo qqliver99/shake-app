@@ -217,3 +217,21 @@ body:has(#reel) #toast,body:has(#edit) #toast{bottom:auto;top:calc(84px + env(sa
 .solo .row button,.solo #dropOk{background:#0003;color:#fff;border:2.5px solid #fff;border-radius:30px;min-height:52px;padding:6px 10px}.solo .row button:active,.solo #dropOk:active{background:#fff;color:#000}
 .solo #dropOk{position:absolute;z-index:3;left:16px;width:calc(33.3% - 21px);bottom:calc(24px + var(--low))}.solo .reelBar{z-index:3}
 #caption,.railBtn i{background:#333333b8}/* still shows on the black around a photo */
+/* the intro after a big update */
+#intro{position:fixed;inset:0;z-index:20;overflow:hidden;overflow:clip;background:var(--sun);--u:min(1vw,.6vh);user-select:none;-webkit-user-select:none}
+.inCam{position:absolute;inset:0;perspective:1000px}.inCam>*{position:absolute;visibility:hidden;will-change:transform,opacity}
+.inRays{left:50%;top:50%;width:240vmax;height:240vmax;margin:-120vmax;background:repeating-conic-gradient(#ffd400 0 12deg,#ffbf00 12deg 24deg)}
+.inDark{inset:-8%;background:radial-gradient(circle,#3a2a10,#1a1208 65%)}
+.inCard{left:50%;top:50%;width:calc(68*var(--u));height:calc(120.8*var(--u));margin:calc(-60.4*var(--u)) 0 0 calc(-34*var(--u));border-radius:calc(6*var(--u));border:calc(1.6*var(--u)) solid var(--ink);background:var(--ink);overflow:hidden;box-shadow:0 calc(3*var(--u)) calc(7*var(--u)) #0006}
+.inCard img{display:block;width:100%;height:100%;object-fit:cover}
+.inGlow{left:50%;top:50%;width:calc(150*var(--u));height:calc(150*var(--u));margin:calc(-75*var(--u));background:radial-gradient(circle,#ffd400,#ffd40066 35%,#ffd40000 68%)}
+.inEnv{left:50%;top:50%;width:calc(64*var(--u));height:calc(44*var(--u));margin:calc(-22*var(--u)) 0 0 calc(-32*var(--u));border-radius:calc(3*var(--u));background:#e5133f;overflow:hidden}
+.inEnv i{position:absolute;inset:0;background:#ff3d61;clip-path:polygon(0 0,50% 60%,100% 0)}.inEnv u{position:absolute;right:7%;bottom:9%;width:21%;aspect-ratio:1;background:#ffd400 url(/icon-192.png) center/cover;outline:calc(.7*var(--u)) dashed #fff}
+.inWord,.inNumber,.inHello{left:50%;margin:0;font-family:Bowlby,Impact,sans-serif;font-weight:400;line-height:1;white-space:nowrap}
+.inWord{top:calc(50% - 60*var(--u));font-size:calc(14.5*var(--u));color:#fff;text-shadow:calc(.9*var(--u)) calc(.9*var(--u)) 0 var(--ink),0 0 calc(4*var(--u)) #0008}
+.inHello{top:calc(50% - 31*var(--u));font-size:calc(6.5*var(--u))}
+.inNumber{top:calc(50% + 2*var(--u));font-size:calc(44*var(--u));color:var(--hot);text-shadow:calc(2.6*var(--u)) calc(2.6*var(--u)) 0 var(--ink)}
+.inRing{left:50%;top:50%;width:calc(100*var(--u));height:calc(100*var(--u));margin:calc(-50*var(--u));border-radius:50%;border:calc(4*var(--u)) solid #fff}
+.inBit{left:50%;top:50%;width:calc(17*var(--u));height:calc(17*var(--u));margin:calc(-8.5*var(--u))}
+#skipIntro{position:absolute;right:16px;bottom:calc(16px + var(--low));background:#1a1208b3;border:2px solid #fff8;border-radius:24px;padding:8px 20px}
+button#version{min-height:0;border:0;position:relative}button#version::after{content:"";position:absolute;inset:-12px -14px}

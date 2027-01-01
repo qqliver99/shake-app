@@ -158,7 +158,7 @@ class Core {
 
     // ---------- the page itself, from inside the app; the web is never loaded ----------
     private class Files extends WebViewClient {
-        private final Map<String, String> types = Map.of("html", "text/html", "js", "text/javascript", "css", "text/css", "png", "image/png", "woff2", "font/woff2", "webmanifest", "application/manifest+json");
+        private final Map<String, String> types = Map.of("html", "text/html", "js", "text/javascript", "css", "text/css", "png", "image/png", "webp", "image/webp", "mp3", "audio/mpeg", "woff2", "font/woff2", "webmanifest", "application/manifest+json");
         @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r) { return !HOST.equals(r.getUrl().getHost()); }
         @Override public WebResourceResponse shouldInterceptRequest(WebView w, WebResourceRequest r) {
             Uri u = r.getUrl(); String path = u.getPath() == null || u.getPath().equals("/") ? "index.html" : u.getPath().substring(1);

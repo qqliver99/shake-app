@@ -13,3 +13,6 @@ android/shake.keystore
 *.pem
 *.key
 signing.properties
+
+# the music in the intro belongs to someone else, so it stays out of this public place; the app works without it
+public/intro.mp3

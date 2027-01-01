@@ -75,6 +75,11 @@ export function render(ac, name, n, to = ac.destination) {
 let ac = null, on = true, hushed = false, last = -1e9, next = null;
 export const soundOn = yes => { on = yes; };
 export async function wakeSound() { ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') await ac.resume?.().catch(() => {}); }
+// A piece of music from a file. start() plays it and says how many seconds until it's heard.
+export async function song(url) {
+  const r = await fetch(url); if (!r.ok) throw new Error('no music'); await wakeSound(); const b = await ac.decodeAudioData(await r.arrayBuffer()), s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; s.connect(g).connect(ac.destination);
+  return { start() { s.start(); return Math.min(.3, ac.outputLatency || ac.baseLatency || 0); }, stop() { g.gain.setTargetAtTime(0, ac.currentTime, .06); try { s.stop(ac.currentTime + .4); } catch {} } };
+}
 export const hush = yes => { hushed = yes; }; // while recording, so our own sounds don't end up in it
 export function play(name, n) {
   if (!on || !ac || hushed || document.hidden) return;

@@ -9,7 +9,7 @@ import { Dual, GAMES } from './public/duals.js';
 import { cleanName, cleanAddr, cleanPic, MAX_THINGS, cleanFont, cleanColor, cleanStatus, cleanWords, cleanCaption } from './public/names.js';
 
 const PUBLIC = fileURLToPath(new URL('./public/', import.meta.url));
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 const MB = 1024 * 1024;
 const MEDIA = /^(image\/(jpeg|png|webp|gif)|video\/(mp4|webm|quicktime|3gpp)|audio\/[\w.+-]+)$/;
 const idOf = key => createHash('sha256').update(key).digest('hex').slice(0, 16);
