@@ -325,6 +325,12 @@ export default {
   "Perfect!": "完美！",
   "Good!": "不错！",
   "Miss": "没踩中",
+  "{0} is loaded. Shake to start!": "{0} 已准备好。摇一摇开始！",
+  "7.4 Disco": "7.4 Disco",
+  "Dance on your own! Move your phone left or right as each arrow lands.": "一个人跳！每个箭头到达时，把手机向左或向右移动。",
+  "New best!": "新纪录！",
+  "Best: {0}": "最高分：{0}",
+  "Shake to go again.": "摇一摇再来一局。",
   "TERMS": [
     ["简单来说", "友善待人，握紧手机，只分享你可以分享的东西。你要对自己发送和发布的内容负责。SHAKE!! 免费，按现状提供，不作任何承诺。"],
     ["1. 同意", "点“我同意”或使用 SHAKE!!，即表示你同意这些条款。如果不同意，请不要使用。如果你未满 13 岁，请先让父母或监护人阅读并代你同意。“我们”指 SHAKE!! 的制作者。"],

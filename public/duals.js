@@ -16,6 +16,25 @@ export function danceSteps() {
   return out;
 }
 
+// 7.4 Disco: the same dance for one person, so this phone is the referee and nobody else is needed.
+export class Solo {
+  constructor(tell, { countdown = 3000 } = {}) { this.tell = tell; this.countdown = countdown; }
+  after(ms, fn) { clearTimeout(this.timer); this.timer = setTimeout(fn, ms); }
+  round() { this.phase = 'count'; this.tell({ ev: 'count', game: 'solo', ms: this.countdown, score: [0, 0] }); this.after(this.countdown, () => this.play()); }
+  play() {
+    this.phase = 'play'; this.steps = danceSteps(); this.points = 0; this.did = new Set(); this.tell({ ev: 'play', steps: this.steps, beat: BEAT });
+    this.after(Math.abs(this.steps.at(-1)) + 3000, () => this.over());
+  }
+  input(m) {
+    if (this.phase === 'over') return this.round();
+    if (this.phase !== 'play' || !(m.step in this.steps) || this.did.has(m.step)) return;
+    this.did.add(m.step); this.points += m.pts; this.tell({ ev: 'points', points: [this.points] });
+    if (this.did.size === this.steps.length) this.after(900, () => this.over());
+  }
+  over() { this.phase = 'over'; this.tell({ ev: 'over', points: [this.points] }); }
+  end() { clearTimeout(this.timer); this.phase = 'gone'; }
+}
+
 export class Dual {
   constructor(game, a, b, { countdown = 3000, onEnd = () => {} } = {}) {
     this.game = game; this.p = [a, b]; this.score = [0, 0];

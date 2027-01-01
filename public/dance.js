@@ -59,6 +59,6 @@ export function danceFloor({ steps, beat, names, onStep, sound }) {
     });
     frame = requestAnimationFrame(draw);
   };
-  const score = (mine, theirs) => points.replaceChildren(el('span', {}, names[0], ' ', el('b', {}, String(mine))), el('span', {}, names[1], ' ', el('b', {}, String(theirs)))); score(0, 0);
+  const score = (...now) => points.replaceChildren(...names.map((n, i) => el('span', {}, n, ' ', el('b', {}, String(now[i]))))); score(0, 0);
   return { nodes: [points, lane, word, pads], move, score, start() { t0 = performance.now(); draw(); }, stop() { cancelAnimationFrame(frame); t0 = null; } };
 }

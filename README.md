@@ -2,7 +2,7 @@
 
 Shake two phones together to swap text, photos, videos, audio and statuses, or to start a Dual.
 
-Five Duals, refereed by `public/duals.js`. Disco Moves (`public/dance.js`) works out steps from how fast the phone goes sideways.
+Five Duals, refereed by `public/duals.js`. Disco Moves (`public/dance.js`) works out steps from how fast the phone goes sideways. 7.4 Disco is the same dance for one person (`Solo`).
 
 Speaks 10 languages (Settings → 🌐 Language). The words are in `public/lang/`, one file per language; `npm test` says if one is missing.
 

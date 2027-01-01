@@ -265,3 +265,7 @@ html:not(:lang(en)) .railBtn{font-size:11px;hyphens:manual;letter-spacing:-.2px}
 #dual .points{display:flex;justify-content:center;gap:20px;margin:0;max-width:100%;font-size:17px}.points span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.points b{font:22px Bowlby,sans-serif;margin-left:4px}
 .pads{display:flex;gap:12px;width:100%}.pads button{flex:1;padding:8px 0;background:#0007;touch-action:none}.pads .arrow{width:54px;height:54px;margin:auto}
 @media(prefers-reduced-motion:reduce){.lane .hit{opacity:0!important}}
+/* 7.4 Disco: one player */
+.g-solo{background:linear-gradient(100deg,#c2185b,#6a1b9a 55%,#283593);position:relative;overflow:hidden;isolation:isolate}
+.behind{position:absolute;z-index:-1;inset:0;display:grid;place-items:center;font:min(10.7vw,58px)/1 Bowlby,Impact,sans-serif;letter-spacing:-.02em;color:#fff;opacity:.2;white-space:nowrap;transform:rotate(-4deg);pointer-events:none}
+.noFoe{width:44px}#dual h2{color:inherit}

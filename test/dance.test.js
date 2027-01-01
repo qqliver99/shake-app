@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Stepper, Judge, sideways } from '../public/dance.js';
-import { danceSteps, Dual, BEAT, GAMES } from '../public/duals.js';
+import { danceSteps, Dual, Solo, BEAT, GAMES } from '../public/duals.js';
 // The push of a smooth move from one place to another, as a phone would measure it. moves: [start ms, how long, metres]
 const push = (moves, t) => moves.reduce((a, [s, d, m]) => { const k = (t - s) / d; return k < 0 || k > 1 ? a : a + m / (d / 1000) ** 2 * (60 * k - 180 * k * k + 120 * k ** 3); }, 0);
 const dance = (moves, { noise = .3, ms = 20, stepper = s => s } = {}) => { const got = [], f = new Stepper((d, t) => got.push([d, t])); let n = 1; for (let t = 0; t < 6000; t += ms) { n = (n * 48271) % 2147483647; f.reading(push(moves, t) + (n / 2147483647 - .5) * 2 * noise, t); } return got; };
@@ -38,4 +38,10 @@ test('the referee adds up points once per arrow and the better dancer wins', asy
   for (let i = 0; i < n; i++) { d.input(p[0], { step: i, pts: 50 }); d.input(p[1], { step: i, pts: 100 }); d.input(p[1], { step: i, pts: 100 }); }
   await new Promise(r => setTimeout(r, 950)); const [a, b] = log.map(l => l.at(-1)); d.end();
   assert.equal(a.result, 'lose'); assert.equal(b.result, 'win'); assert.deepEqual(b.points, [n * 100, (n - 1) * 50]); assert.ok(GAMES.includes('disco'));
+});
+test('7.4 Disco: one person, points once per arrow, again on a shake, and quiet after leaving', async () => {
+  const log = [], wait = ms => new Promise(r => setTimeout(r, ms)), d = new Solo(m => log.push(m), { countdown: 1 }); d.round(); await wait(15);
+  const n = log.at(-1).steps.length; for (let i = 0; i < n; i++) { d.input({ step: i, pts: 50 }); d.input({ step: i, pts: 100 }); } d.input({}); d.input({ step: 99, pts: 100 });
+  await wait(950); assert.deepEqual(log.at(-1), { ev: 'over', points: [n * 50] });
+  d.input({}); assert.equal(log.at(-1).ev, 'count'); await wait(15); assert.equal(log.at(-1).ev, 'play'); d.end(); const k = log.length; d.input({ step: 0, pts: 100 }); await wait(20); assert.equal(log.length, k);
 });

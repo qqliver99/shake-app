@@ -325,6 +325,12 @@ export default {
   "Perfect!": "¡Perfecto!",
   "Good!": "¡Bien!",
   "Miss": "Fallo",
+  "{0} is loaded. Shake to start!": "{0} está listo. ¡Agita para empezar!",
+  "7.4 Disco": "7.4 Disco",
+  "Dance on your own! Move your phone left or right as each arrow lands.": "¡Baila por tu cuenta! Mueve el teléfono a la izquierda o a la derecha cuando llegue cada flecha.",
+  "New best!": "¡Nuevo récord!",
+  "Best: {0}": "Récord: {0}",
+  "Shake to go again.": "Agita para jugar otra vez.",
   "TERMS": [
     ["La versión corta", "Sé amable, sujeta bien tu teléfono y comparte solo lo que puedas compartir. Eres responsable de lo que envías y publicas. SHAKE!! es gratis y se ofrece tal como es, sin promesas."],
     ["1. Aceptar", "Al tocar “Acepto” o usar SHAKE!!, aceptas estos términos. Si no estás de acuerdo, no lo uses. Si tienes menos de 13 años, pide primero a tu padre, madre o tutor que lea esto y lo acepte por ti. “Nosotros” significa quien hizo SHAKE!!."],
