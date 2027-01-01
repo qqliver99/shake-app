@@ -296,10 +296,10 @@ async function edit(shot, use = setFile) { const e = await editShot(shot, addres
 const reOf = async reply => reply && { kind: reply.kind, text: (reply.text || '').slice(0, 80), thumb: reply.blob && await thumbOf(reply) };
 // A reply is a status or a sticker; these two buttons switch between them.
 const replyTabs = (reply, now) => el('div', { className: 'seg' }, ...[['status', 'Status', () => compose('status', reply)], ['sticker', 'Sticker', () => pickSticker(reply)]].map(([k, n, go]) => el('button', { id: 'reply-' + k, ariaPressed: String(k === now), onclick: () => { if (k !== now) go(); } }, T(n))));
-async function pickSticker(reply, post) {
+async function pickSticker(reply, post, react) { // react: just the stickers, from a photo or video that fills the screen
   if (!post && !room()) return;
   const re = await reOf(reply);
-  sheet(el('h2', {}, reply ? T('Reply to {0}', reply.from.name) : T('Stickers')), re && quote(re), reply && replyTabs(reply, 'sticker'),
+  sheet(el('h2', {}, react ? T('React') : reply ? T('Reply to {0}', reply.from.name) : T('Stickers')), re && quote(re), reply && !react && replyTabs(reply, 'sticker'),
     el('div', { className: 'stickers' }, ...stickerBtns(id => { closeSheet(); if (post) return post({ kind: 'sticker', text: id }); closeDrop(); putIn({ kind: 'sticker', text: id, ...(reply && { re, to: reply.from.id, toName: reply.from.name }) }); load(); })));
 }
 // Words. A status has a font and a colour; as a reply it carries the message it answers.
@@ -478,7 +478,7 @@ function bare(m) {
 }
 function dropCard(rec, src, waiting) {
   const solo = $('drop').classList.contains('solo');
-  return el('div', { className: 'card' }, ...(waiting ? [waiting.thumb && el('img', { src: waiting.thumb, alt: T('Preview') }), el('p', { id: 'arr-' + waiting.blob, role: 'status' }, T('Arriving…'))] : solo ? bare(media(rec, src, true)) : [media(rec, src, true)]), rec.cap && el('p', { className: 'cap' }, rec.cap), el('div', { className: 'row' }, rec.blob && saveBtn(rec), !waiting && replyBtn(rec)));
+  return el('div', { className: 'card' }, ...(waiting ? [waiting.thumb && el('img', { src: waiting.thumb, alt: T('Preview') }), el('p', { id: 'arr-' + waiting.blob, role: 'status' }, T('Arriving…'))] : solo ? bare(media(rec, src, true)) : [media(rec, src, true)]), rec.cap && el('p', { className: 'cap' }, rec.cap), el('div', { className: 'row' }, solo && !waiting && el('button', { className: 'react', onclick: () => pickSticker(rec, null, true) }, T('React')), rec.blob && saveBtn(rec), !waiting && replyBtn(rec)));
 }
 // Everything from one envelope lands on one screen.
 // The server forgets a file once it has arrived, so what's on screen moves over to our own copy first.
@@ -492,7 +492,7 @@ function addDrop(g, rec, src, waiting, solo) {
     closeDrop(); dropped = g; $('drop').classList.toggle('solo', !!solo);
     const still = waiting?.thumb || rec.kind === 'photo' && src, back = solo && el('div', { className: 'reelBack' }); if (back && still) back.style.backgroundImage = `url(${still})`;
     $('drop').replaceChildren(back || '', el('div', { className: 'mail', ariaHidden: 'true' }, el('i')), el('h2', {}, T('From {0}!', rec.from.name)), el('div', { className: 'row addr', style: 'align-items:center;margin:0' }, face(rec.from), address(rec.from)),
-      el('div', { id: 'dropped' }), el('button', { id: 'dropOk', onclick: closeDrop }, T('Nice')));
+      el('div', { id: 'dropped' }), solo ? el('button', { id: 'dropOk', className: 'round', ariaLabel: T('Close'), onclick: closeDrop }, '×') : el('button', { id: 'dropOk', onclick: closeDrop }, T('Nice')));
     $('drop').hidden = false;
   }
   const card = dropCard(rec, src, waiting); $('dropped').append(card); return card;
