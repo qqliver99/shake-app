@@ -6,9 +6,13 @@ import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothManager;
 import android.content.*;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.*;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.util.Base64;
 import android.util.Log;
 import android.view.ViewGroup;
@@ -39,6 +43,8 @@ class Core {
     private void channels() { // doing this again only changes the names
         if (Build.VERSION.SDK_INT < 26) return; NotificationManager n = app.getSystemService(NotificationManager.class);
         n.createNotificationChannel(new NotificationChannel("stuff", say(app, "Stuff from buddies"), NotificationManager.IMPORTANCE_HIGH));
+        n.createNotificationChannel(new NotificationChannel("timeline", say(app, "Timeline"), NotificationManager.IMPORTANCE_DEFAULT));
+        n.createNotificationChannel(new NotificationChannel("people", say(app, "People"), NotificationManager.IMPORTANCE_HIGH));
         n.createNotificationChannel(new NotificationChannel("stay", say(app, "Ready for buddies"), NotificationManager.IMPORTANCE_MIN));
     }
     /** The sentence in the language picked in Settings. The page sends these words; until then it's English. */
@@ -77,6 +83,7 @@ class Core {
     private final Runnable sleep = this::sleep;
     void shown(boolean yes) {
         main.removeCallbacks(sleep); tell("shown", yes); radio.quiet(!yes);
+        if (yes) seen();
         if (yes) { if (screen != null && !screen.asking()) askedLocation = askedNearby = false; if (wanted) permit(true); } // asks again each time the app is opened
         else if (!keep) main.postDelayed(sleep, 60000); // picking a photo also leaves the screen, so links stay up for a minute
     }
@@ -132,23 +139,49 @@ class Core {
         @JavascriptInterface public void leave() { main.post(() -> { if (screen != null) screen.moveTaskToBack(true); }); }
         /** Stay reachable with the app closed; seek: also look for phones, because something is waiting to go out. */
         @JavascriptInterface public void keep(boolean yes, boolean seek) { main.post(() -> stay(yes, seek)); }
-        @JavascriptInterface public void notify(String title, String text, String tab) { main.post(() -> note(title, text, tab)); }
+        /** more, as JSON: who (their id), face and image (pictures as data: URLs), item (what Reply and React answer) and those two words. */
+        @JavascriptInterface public void notify(String title, String text, String tab, String more) { // not on the main thread, so pictures are opened here
+            JSONObject m; try { m = new JSONObject(more); } catch (JSONException e) { m = new JSONObject(); }
+            Notification.Builder b = build(title, text, tab, m, picture(m.optString("face")), picture(m.optString("image"))); main.post(() -> note(b, tab));
+        }
+        @JavascriptInterface public boolean alertsOn() { NotificationManager n = app.getSystemService(NotificationManager.class); return n.areNotificationsEnabled(); }
+        /** The phone's own page for SHAKE!! notifications. */
+        @JavascriptInterface public void alerts() { main.post(() -> { if (screen == null) return;
+            Intent i = Build.VERSION.SDK_INT >= 26 ? new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, app.getPackageName()) : new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", app.getPackageName(), null));
+            try { screen.startActivity(i); } catch (ActivityNotFoundException ignored) {} }); }
     }
     private void stay(boolean yes, boolean seek) {
         keep = yes; radio.seek(seek);
         if (!yes) { app.stopService(new Intent(app, Stay.class)); return; }
-        if (Build.VERSION.SDK_INT >= 33 && screen != null && !askedNotify && !has(Manifest.permission.POST_NOTIFICATIONS)) { askedNotify = true; screen.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, MainActivity.NOTIFY); }
+        askNotify();
         if (screen != null && missing().isEmpty()) try { if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(new Intent(app, Stay.class)); else app.startService(new Intent(app, Stay.class)); } catch (RuntimeException e) { Log.w("shake", "stay", e); }
     }
+    /** Android shows this at most twice ever, and never again after a no. */
+    private void askNotify() { if (Build.VERSION.SDK_INT >= 33 && screen != null && !askedNotify && !has(Manifest.permission.POST_NOTIFICATIONS)) { askedNotify = true; screen.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, MainActivity.NOTIFY); } }
     static Notification.Builder card(Context c, String channel, String tab) {
-        PendingIntent tap = PendingIntent.getActivity(c, tab.hashCode(), new Intent(c, MainActivity.class).putExtra("tab", tab), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        return (Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, channel) : new Notification.Builder(c)).setSmallIcon(R.drawable.envelope).setColor(0xFFE5133F).setContentIntent(tap);
+        return (Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, channel) : new Notification.Builder(c)).setSmallIcon(R.drawable.envelope).setColor(0xFFE5133F).setContentIntent(opens(c, tab));
     }
-    private void note(String title, String text, String tab) {
-        Notification.Builder b = card(app, "stuff", tab).setContentTitle(title).setContentText(text).setAutoCancel(true);
-        if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL);
-        app.getSystemService(NotificationManager.class).notify(++notes, b.build());
+    private static PendingIntent opens(Context c, String what) { return PendingIntent.getActivity(c, what.hashCode(), new Intent(c, MainActivity.class).putExtra("tab", what), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT); }
+    private static Bitmap picture(String url) {
+        if (!url.startsWith("data:image/") || url.length() > 900000) return null;
+        try { byte[] b = Base64.decode(url.substring(url.indexOf(',') + 1), Base64.DEFAULT); return BitmapFactory.decodeByteArray(b, 0, b.length); } catch (RuntimeException e) { return null; }
     }
+    /** Who it's from with their picture, what it says or looks like, and ways to answer. */
+    private Notification.Builder build(String title, String text, String tab, JSONObject m, Bitmap face, Bitmap image) {
+        Notification.Builder b = card(app, tab, tab).setContentTitle(title).setContentText(text).setAutoCancel(true).setShowWhen(true).setGroup(tab).setCategory("timeline".equals(tab) ? Notification.CATEGORY_SOCIAL : Notification.CATEGORY_MESSAGE);
+        if (face != null) b.setLargeIcon(face);
+        if (image != null) b.setStyle(new Notification.BigPictureStyle().bigPicture(image).setSummaryText(text)); else b.setStyle(new Notification.BigTextStyle().bigText(text));
+        String item = m.optString("item"); if (item.matches("[0-9a-f]{16}")) for (String way : new String[]{"reply", "react"}) { String word = m.optString(way); if (!word.isEmpty()) b.addAction(new Notification.Action.Builder(Icon.createWithResource(app, R.drawable.envelope), word, opens(app, way + ":" + item)).build()); }
+        if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL); else b.setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN);
+        return b;
+    }
+    private void note(Notification.Builder b, String tab) {
+        NotificationManager n = app.getSystemService(NotificationManager.class); n.notify(++notes, b.build());
+        Notification.Builder all = card(app, tab, tab).setGroup(tab).setGroupSummary(true).setAutoCancel(true); // the heading when there are several
+        if (Build.VERSION.SDK_INT >= 26) all.setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN); n.notify("stuff".equals(tab) ? 2 : "timeline".equals(tab) ? 3 : 4, all.build());
+    }
+    /** SHAKE!! is open now, so they've done their job. Number 1 is the one that says it's listening. */
+    private void seen() { NotificationManager n = app.getSystemService(NotificationManager.class); for (android.service.notification.StatusBarNotification s : n.getActiveNotifications()) if (s.getId() != 1) n.cancel(s.getId()); }
     private static File safe(File dir, String id) { return new File(dir, id.replaceAll("[^0-9a-zA-Z-]", "_")); }
 
     private boolean save(File f, String type, String name) {
@@ -215,6 +248,6 @@ class Core {
         }
         BluetoothAdapter a = app.getSystemService(BluetoothManager.class).getAdapter();
         if (screen != null && a != null && !a.isEnabled() && !askedBluetooth) { askedBluetooth = true; try { screen.startActivity(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)); } catch (SecurityException | ActivityNotFoundException ignored) {} }
-        radio.start(); lan.start(); if (keep) stay(true, radio.seeking());
+        radio.start(); lan.start(); if (a == null || a.isEnabled()) askNotify(); if (keep) stay(true, radio.seeking());
     }
 }

@@ -360,6 +360,13 @@ export default {
   "Shake when the light hits the arrow!": "灯光到箭头时摇一摇！",
   "Faster!": "更快！",
   "Full colour!": "全彩！",
+  "Notifications": "通知",
+  "Choose how they look and sound": "选择样式和声音",
+  "Off. Turn them on here": "已关闭。在这里打开",
+  "Keep listening when closed": "关闭后继续接收",
+  "So you hear about posts and likes from friends nearby too. Uses a bit more battery.": "这样也能知道附近朋友的动态和点赞。会多用一点电。",
+  "{0} posted something new": "{0} 发布了新内容",
+  "{0} new posts on the Timeline": "Timeline 上有 {0} 条新动态",
   "TERMS": [
     ["简单来说", "友善待人，握紧手机，只分享你可以分享的东西。你要对自己发送和发布的内容负责。SHAKE!! 免费，按现状提供，不作任何承诺。"],
     ["1. 同意", "点“我同意”或使用 SHAKE!!，即表示你同意这些条款。如果不同意，请不要使用。如果你未满 13 岁，请先让父母或监护人阅读并代你同意。“我们”指 SHAKE!! 的制作者。"],

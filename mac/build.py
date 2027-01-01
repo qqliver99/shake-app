@@ -8,7 +8,7 @@ import os, plistlib, shutil, subprocess, sys
 import seal
 from pathlib import Path
 from PIL import Image, ImageDraw
-HERE = Path(__file__).resolve().parent; WORK, OUT = (Path(a).resolve() for a in sys.argv[1:3]); VERSION = '7.5.1'
+HERE = Path(__file__).resolve().parent; WORK, OUT = (Path(a).resolve() for a in sys.argv[1:3]); VERSION = '7.5.1.2'
 KEEP = {'en', 'es', 'es_419', 'fr', 'de', 'it', 'pt_BR', 'pt_PT', 'hi', 'ja', 'ko', 'zh_CN'}
 MAGIC = {b'\xcf\xfa\xed\xfe', b'\xca\xfe\xba\xbe'}
 run = lambda *a, **k: subprocess.run([str(x) for x in a], check=True, **k)

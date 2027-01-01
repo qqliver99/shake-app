@@ -25,6 +25,10 @@ Keep `android/shake.keystore` and `android/signing.properties` private and backe
 
 The web version below also covers iPhones, but needs a computer or host. The app and web versions can't shake with each other.
 
+## Notifications
+
+When SHAKE!! isn't on the screen, `notice()` in `public/app.js` makes them: who it's from with their picture, a preview, and what a tap opens. Android (`Core.java`) adds Reply and React buttons and groups them as Stuff, Timeline and People, which can each be changed in the phone's settings. The Mac shows them while another app is in front, and counts new things on its Dock icon. They still only come from friends close by: there is no server to send any.
+
 ## Mac app
 
 `mac/` is SHAKE!! as a desktop app: places on the left, what you're doing in the middle, the envelope always on the right. Spamming fn (or Space) is the shake, and ← → are the moves. It uses the same files as the phone (`public/`), with its own page, styles and words in `mac/page/`.

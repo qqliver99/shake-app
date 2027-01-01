@@ -1,6 +1,6 @@
 // SHAKE!! for Mac. One window, the menus, the Wi-Fi link (lan.js) and the fn key. The page itself is in page/.
 'use strict';
-const electron = require('electron'), { app, BrowserWindow, Menu, ipcMain, protocol, session, shell, Notification, systemPreferences } = electron;
+const electron = require('electron'), { app, BrowserWindow, Menu, ipcMain, protocol, session, shell, Notification, systemPreferences, nativeImage } = electron;
 const fs = require('fs'), path = require('path'), { spawn, execFile } = require('child_process'), readline = require('readline');
 const { Lan, PORT } = require('./lan.js'), { Blue } = require('./blue.js');
 const LEGACY = Number(process.versions.chrome.split('.')[0]) < 110, MAC = process.platform === 'darwin';
@@ -58,6 +58,7 @@ function open() {
   win.on('close', e => { if (MAC && !quitting) { e.preventDefault(); if (win.isFullScreen()) { win.once('leave-full-screen', () => win.hide()); win.setFullScreen(false); } else win.hide(); } }); // stays reachable, like other Mac apps
   for (const ev of ['show', 'restore']) win.on(ev, () => tell('shown', true));
   for (const ev of ['hide', 'minimize']) win.on(ev, () => tell('shown', false));
+  win.on('blur', () => tell('away', true)); win.on('focus', () => { tell('away', false); for (const n of notes) n.close(); notes = []; });
   win.on('enter-full-screen', () => tell('full', true)); win.on('leave-full-screen', () => tell('full', false));
   win.loadURL(HOME); menu(); watchFn();
 }
@@ -93,7 +94,12 @@ const can = {
     const from = safe(out, id), dir = app.getPath('downloads'), ext = EXT[type] || 'bin', base = String(name).replace(/[^\w.-]/g, '_').slice(0, 60);
     try { for (let n = 0; n < 99; n++) { const to = path.join(dir, `${base}${n ? '-' + n : ''}.${ext}`); if (fs.existsSync(to)) continue; fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL); return true; } return false; } catch (x) { return false; } finally { fs.unlink(from, () => {}); }
   },
-  notify(title, body, tab) { if (!Notification.isSupported()) return; const n = new Notification({ title: String(title), body: String(body) }); n.on('click', () => { show(); tell('open', tab); }); notes.push(n); if (notes.length > 20) notes.shift(); n.show(); },
+  notify(title, body, tab, more) { // with the picture it's about, or else who it's from
+    if (!Notification.isSupported()) return; let m = {}; try { m = JSON.parse(more); } catch (x) {}
+    let icon; for (const p of [m.image, m.face]) if (!icon && /^data:image\/(png|jpeg);base64,/.test(p)) { const i = nativeImage.createFromDataURL(p); if (!i.isEmpty()) icon = i; }
+    const n = new Notification(Object.assign({ title: String(title), body: String(body), silent: false }, icon ? { icon } : {})); n.on('click', () => { show(); tell('open', tab); }); notes.push(n); if (notes.length > 20) notes.shift(); n.show(); },
+  alerts() { shell.openExternal('x-apple.systempreferences:com.apple.preference.notifications'); },
+  badge(n) { if (app.dock) app.dock.setBadge(n > 0 ? String(n) : ''); },
   keySettings() { shell.openExternal('x-apple.systempreferences:com.apple.preference.keyboard'); },
   menu(words) { menu(words); },
   info() { return { version: app.getVersion(), mac: MAC, fn: !!fn, globe, blue: CAN_BLUE }; },

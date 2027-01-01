@@ -82,6 +82,7 @@ function act(what) {
 }
 native.listen((...a) => {
   if (a[0] === 'key') { heard = true; down(a[1], a[2]); } else if (a[0] === 'do') act(a[1]);
+  else if (a[0] === 'away') isAway = a[1];
   else if (a[0] === 'blue') blue[a[1]](...a.slice(2));
   else if (a[0] === 'full') document.documentElement.classList.toggle('wholeScreen', a[1]); else window.fromNative?.(...a);
 });
@@ -100,7 +101,9 @@ const tip = () => el('div', { className: 'setBox tip' }, T('Does fn open emoji o
 const hint = () => key === 'fn' && native.info().globe && tip();
 const MENU = ['Settings', 'Envelope', 'Text', 'Photo or video', 'My camera', 'Audio', 'Status', 'Sticker', 'Take it out', 'Shake!', 'Edit', 'View', 'Make', 'Stuff', 'Duals', 'People', 'Timeline', 'Window'];
 const showKey = () => { $('fnKey').firstChild.textContent = key === 'fn' ? 'fn' : T('Space'); $('fnKey').classList.toggle('wide', key !== 'fn'); pips(0); };
+let isAway = false; // another app is in front
 window.Desk = {
+  away: () => isAway,
   old: native.legacy, put, blue,
   ready(a) { app = a; showKey(); alone(true); if (key === 'fn' && !read('fnTip', false) && native.info().globe) { const t = tip(); t.append(el('button', { type: 'button', onclick: () => { save('fnTip', true); t.remove(); } }, T('Got it'))); $('v-shake').append(t); } },
   near(list) { if (!list.length !== !$('nearby').childElementCount) alone(!list.length); $('nearby').replaceChildren(...list.map(w => el('div', { className: 'who' }, face(w), el('span', {}, w.name)))); },

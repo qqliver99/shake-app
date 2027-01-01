@@ -20,6 +20,7 @@ const desk = window.Desk; // set only on a Mac (mac/page/desk.js): a big window,
 
 const $ = id => document.getElementById(id);
 const ICONS = {
+  next: '<path d="M9 5l7 7-7 7"/>',
   gear: '<circle cx="12" cy="12" r="3.200"/><path d="M12 2.800v3M12 18.200v3M2.800 12h3M18.200 12h3M5.500 5.500l2.100 2.100M16.400 16.400l2.100 2.100M5.500 18.500l2.100-2.100M16.400 7.600l2.100-2.100"/><circle cx="12" cy="12" r="6.400"/>',
   sticker: '<path d="M20 13V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h6zM20 13h-4a3 3 0 0 0-3 3v4M8.500 9v.5M15 9v.5M8.500 13a4 4 0 0 0 3.500 1.500"/>',
   shake: '<path d="M8 4h8v16H8zM11 17h2M4 8v8M1.500 10v4M20 8v8M22.500 10v4"/>',
@@ -110,8 +111,8 @@ function connect() {
       secrets: { get: id => pals[id]?.k, set: (id, k) => { pals[id] = { ...pals[id], k }; save('pals', pals); } } });
     window.fromNative = (...a) => {
       if (a[0] === 'motion') { const t = performance.now(); dual?.feet?.reading(sideways(a[1], a[2]), t); shaker.reading({ x: a[1], y: a[2], z: a[3] }, null, t); }
-      else if (a[0] === 'shown') { shown = a[1]; if (!shown) { closeCamera(); tl.rest(); } else if (!$('sheet').open) tl.wake(); }
-      else if (a[0] === 'open') tab(a[1]);
+      else if (a[0] === 'shown') { shown = a[1]; if (!shown) { closeCamera(); tl.rest(); } else { redrawBell(); if (!$('sheet').open) tl.wake(); } }
+      else if (a[0] === 'open') follow(a[1]);
       else if (a[0] === 'back') back();
       else if (a[0] === 'inset') low(a[1]);
       else mesh.fromNative(...a);
@@ -164,9 +165,9 @@ const on = {
     const p = pals[m.who.id]; if (!p) return;
     if (m.say === 'ask') {
       if (p.letIn) return send({ t: 'buddy', id: m.who.id, say: 'yes' });
-      if (!p.asks) { const t = T('{0} wants to be your no-shake buddy', p.name); if (shown) toast(T('{0}. See People.', t)); else native.notify(t, T('Tap to answer'), 'people'); }
+      if (!p.asks) { const t = T('{0} wants to be your no-shake buddy', p.name); if (!away()) toast(T('{0}. See People.', t)); else notice(t, T('Tap to answer'), 'people', { who: m.who }); }
       p.asks = true;
-    } else if (m.say === 'yes') { if (p.buddy === 'asked') play('meet'), toast(T('{0} is now your no-shake buddy!', p.name)); if (p.buddy) p.buddy = 'yes'; }
+    } else if (m.say === 'yes') { if (p.buddy === 'asked') { const t = T('{0} is now your no-shake buddy!', p.name); if (!away()) play('meet'), toast(t); else notice(t, T('Tap to see it'), 'people', { who: m.who }); } if (p.buddy) p.buddy = 'yes'; }
     else if (p.buddy) { delete p.buddy; dropPost(m.who.id); toast(T('{0} isn’t taking no-shake stuff.', p.name)); }
     changedPals();
   },
@@ -209,11 +210,48 @@ const on = {
     }
     try { await stuff('readwrite', s => s.put(rec)); } catch { if (m.direct) { arrived.delete(m.x); return; } toast(T('Phone storage is full, so this one won’t be kept.')); }
     got(); unseen++; save('unseen', unseen); drawTabs(); drawStuff();
-    if (!shown) native.notify(T(rec.re ? '{0} sent you a reply' : SENT[rec.kind], rec.from.name), rec.kind !== 'sticker' && rec.text || rec.cap || T('Tap to open it'), 'stuff');
-    else if (!show) toast(T('{0}. It’s in Stuff.', T(SENT[rec.kind], rec.from.name)));
+    if (native && away()) notice(T(rec.re ? '{0} sent you a reply' : SENT[rec.kind], rec.from.name), rec.kind !== 'sticker' && rec.text || rec.cap || T('Tap to open it'), 'stuff', { who: rec.from, item: rec.id, image: await pictureOf(rec.kind, rec.blob, rec.text) || i.thumb });
+    else if (shown && !show) toast(T('{0}. It’s in Stuff.', T(SENT[rec.kind], rec.from.name)));
   },
   dual: m => dualMsg(m),
 };
+
+// ---------- notifications ----------
+// For when nobody is looking at SHAKE!!: who it's from with their picture, what it is, and a preview. tab: what a tap opens.
+const away = () => !shown || !!desk?.away();
+async function portrait(w) { // the picture on a square with round corners, or the first letter on their colour
+  try {
+    const c = el('canvas', { width: 160, height: 160 }), g = c.getContext('2d'), pic = cleanPic(w.pic); g.beginPath(); g.arc(80, 80, 80, 0, 7); g.clip(); g.fillStyle = HUES[w.hue] || HUES[0]; g.fillRect(0, 0, 160, 160);
+    if (pic) { const i = new Image(); i.src = pic; await i.decode(); const k = Math.max(160 / i.naturalWidth, 160 / i.naturalHeight), x = i.naturalWidth * k, y = i.naturalHeight * k; g.drawImage(i, (160 - x) / 2, (160 - y) / 2, x, y); }
+    else { g.fillStyle = '#fff'; g.font = '700 86px Wide, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText((w.name || '?')[0].toUpperCase(), 80, 86); }
+    return c.toDataURL('image/png');
+  } catch {}
+}
+async function pictureOf(kind, blob, text) {
+  if (kind === 'sticker') try { const i = new Image(); i.src = stickerUrl(text); await i.decode(); const c = el('canvas', { width: 480, height: 240 }), g = c.getContext('2d'); g.fillStyle = '#ffd400'; g.fillRect(0, 0, 480, 240); g.drawImage(i, 130, 10, 220, 220); return c.toDataURL('image/png'); } catch { return; }
+  if (!blob || kind !== 'photo' && kind !== 'video') return;
+  const url = URL.createObjectURL(blob); try { return await preview(kind, url, 720, 400000); } finally { URL.revokeObjectURL(url); }
+}
+async function notice(title, text, tab, { who, image, item } = {}) {
+  const more = { who: who?.id, face: who && await portrait(who), image, item, reply: T('Reply'), react: T('React') };
+  native.notify(title, text, tab, JSON.stringify(more));
+}
+let fresh = [], freshT; // posts often come a few at once, and that's one notification
+function newPostNotice(p) {
+  fresh.push(p); clearTimeout(freshT);
+  freshT = setTimeout(async () => {
+    const all = fresh; fresh = []; if (!away()) return; const p = all.at(-1), who = { id: p.by, ...person(p) };
+    if (all.length > 1) return notice(T('{0} new posts on the Timeline', all.length), [...new Set(all.map(x => person(x).name))].join(', '), 'timeline', { who });
+    notice(T('{0} posted something new', who.name), p.kind !== 'sticker' && p.text || p.cap || T('Tap to see it'), 'timeline', { who, image: await pictureOf(p.kind, p.blob, p.text) });
+  }, 2500);
+}
+// A tap can open a place, or go straight to answering: "reply:" or "react:" and which thing.
+async function follow(what) {
+  const [go, id] = String(what).split(':'); if (!id) return tab(go);
+  if (dual || cameraBusy() || $('app').hidden) return; closeSheet(); closeDrop(); tab('stuff');
+  const rec = await stuff('readonly', s => s.get(id)).catch(() => null); if (!rec || !pals[rec.from.id]) return;
+  go === 'react' ? pickSticker(rec) : compose('status', rec);
+}
 
 // ---------- what you're sending ----------
 // Each thing: { n, kind, text|file, font, color, re, to, url, blob, up }. A Dual travels alone.
@@ -350,7 +388,7 @@ const changedPals = () => { save('pals', pals); drawPeople(); drawTabs(); drawSl
 // Keeps the radio on in the background, but only for people who use no-shake.
 async function keep() {
   if (!native) return; const waiting = await outbox('readonly', s => s.count()).catch(() => 0);
-  native.keep(waiting > 0 || Object.values(pals).some(p => p.letIn || p.buddy), waiting > 0);
+  native.keep(waiting > 0 || read('listen', false) || Object.values(pals).some(p => p.letIn || p.buddy), waiting > 0);
 }
 async function sendDirect(id) {
   const list = items; if (!list.length || readying()) return;
@@ -396,12 +434,13 @@ const feed = native && new Feed({
   busy: () => items.length > 0 || !!dualPick || !!dual || !!flight,
   emit: m => {
     tl?.draw();
+    if (m.ev === 'new' && m.p && away()) newPostNotice(m.p);
     if (m.ev === 'new' && (at !== 'timeline' || !shown)) { newPosts++; save('newPosts', newPosts); drawTabs(); }
     else if (m.ev === 'synced' && m.asked) { play('ready'); toast(m.fresh ? T('{0} new from {1}!', m.fresh, m.who.name) : T('You’re all caught up with {0}.', m.who.name)); }
     else if (m.ev === 'full') toast(T('Your phone is full, so that won’t be kept.'));
     else if (m.ev === 'reacted') {
       const t = m.what === 'like' ? T('{0} SHAKE LIKED your post!!', m.who.name) : m.what === 'comment' ? `${m.who.name}: ${m.text}` : T('{0} put a sticker on your post', m.who.name);
-      if (!shown) native.notify(t, T('Tap to see it'), 'timeline'); else { if (m.what === 'like' && !cameraBusy() && !dual) tl.burst(); toast(t); }
+      if (away()) pictureOf(m.p.kind, m.p.blob, m.p.text).then(image => notice(t, T('Tap to see it'), 'timeline', { who: m.who, image })); else { if (m.what === 'like' && !cameraBusy() && !dual) tl.burst(); toast(t); }
     }
   },
 });
@@ -534,8 +573,9 @@ const profile = () => send({ t: 'profile', name: me.name, addr: me.addr, pic: me
 function drawPeople() {
   const list = Object.entries(pals).sort((a, b) => b[1].ts - a[1].ts);
   $('people').replaceChildren(...(list.length ? list.map(([id, p]) => el('div', { className: 'card' },
-    el('div', { className: 'who', style: 'margin:0' }, face(p), el('span', {}, address(p), p.status && paintStatus(el('div', { className: 'status small' }, p.status), p)),
-      el('button', { className: 'plain', onclick: () => { delete pals[id]; send({ t: 'unfriend', id }); dropPost(id); if (mesh) feed.forget(id); changedPals(); } }, T('Remove'))), buddyRow(id, p))) : [el('p', {}, T('Nobody yet. Go shake someone’s phone!'))]));
+    el('div', { className: 'who', style: 'margin:0' }, face(p), el('span', {}, address(p))),
+    p.status && paintStatus(el('div', { className: 'status small' }, p.status), p),
+    el('div', { className: 'palActs' }, buddyRow(id, p), el('button', { className: 'plain', onclick: () => { delete pals[id]; send({ t: 'unfriend', id }); dropPost(id); if (mesh) feed.forget(id); changedPals(); } }, T('Remove'))))) : [el('p', {}, T('Nobody yet. Go shake someone’s phone!'))]));
 }
 // One form, used on the first screen and under People.
 function profileForm(form, nameId, d, done, button, steps) {
@@ -759,6 +799,7 @@ const replay = () => { closeSheet(); if (!dual) playIntro({ loud: sounds }).catc
 $('version').onclick = replay;
 
 // ---------- settings ----------
+let redrawBell = () => {}; // they may have been switched in the phone's own settings meanwhile
 function settings() {
   const row = (id, name, note, key, now, set) => { // a switch
     const b = el('button', { id, className: 'switch', type: 'button', role: 'switch', onclick: () => { now = !now; save(key, now); set(now); draw(); play('ready'); } }, el('span', {}, el('b', {}, name), note), el('i')), draw = () => b.setAttribute('aria-checked', now);
@@ -767,8 +808,11 @@ function settings() {
   const how = el('div', { className: 'pick3', role: 'group', ariaLabel: T('How hard to shake') }), drawHow = () => how.replaceChildren(...[['light', desk ? '3' : T('Light')], ['normal', desk ? '5' : T('Normal')], ['hard', desk ? '8' : T('Hard')]].map(([k, n]) =>
     el('button', { id: 'force-' + k, type: 'button', ariaPressed: String(read('force', 'normal') === k), onclick: () => { save('force', k); shaker.force = FORCE[k]; drawHow(); $('force-' + k).focus(); } }, n)));
   drawHow();
+  const bell = native?.alerts && el('button', { id: 'alerts', className: 'switch', type: 'button', onclick: () => native.alerts() }), drawBell = () => { const on = native.alertsOn?.() ?? true; bell.replaceChildren(el('span', {}, el('b', {}, T('Notifications')), on ? T('Choose how they look and sound') : T('Off. Turn them on here')), icon('next')); };
+  if (bell) { drawBell(); redrawBell = drawBell; }
   sheet(el('h2', {}, T('Settings')),
     row('sounds', T('Sound effects'), T('Taps, whooshes and jingles'), 'sounds', sounds, v => { sounds = v; soundOn(v); }),
+    bell, bell && !desk && row('listen', T('Keep listening when closed'), T('So you hear about posts and likes from friends nearby too. Uses a bit more battery.'), 'listen', read('listen', false), () => keep()),
     !desk && row('buzz', T('Vibration'), T('Buzz when things happen'), 'buzz', read('buzz', true), v => { buzzOn(v); buzz(60); }),
     row('gameButtons', T('Buttons in games'), T('Tap instead of shaking in Duals'), 'gameButtons', gameButtons, v => { gameButtons = v; }),
     !desk?.old && row('glass', T('Liquid glass'), T('See-through, shiny buttons and bars'), 'glass', read('glass', false), glass),
@@ -792,7 +836,7 @@ function relabel() {
   drawMe(); drawPeople(); drawSlot(); drawStuff(); tl?.draw(); say(); if (native && !$('net').hidden) { if (radioOff) on.radio(lastRadio); else on.near({ n: 0 }); }
 }
 // Android's own pop-ups and notifications are written by the app around this page, so it gets their words too.
-const ANDROID = ['Stuff from buddies', 'Ready for buddies', 'Ready for no-shake buddies', 'Friends close by can send you stuff', 'Turn on Location', 'SHAKE!! needs Location on to find phones near you.', 'Turn on', 'Not now', 'SHAKE!! can’t look for phones', 'Android won’t ask again, so turn it on yourself: tap Open, then Permissions, and allow everything there.', 'Open'];
+const ANDROID = ['Stuff from buddies', 'Timeline', 'People', 'Ready for buddies', 'Ready for no-shake buddies', 'Friends close by can send you stuff', 'Turn on Location', 'SHAKE!! needs Location on to find phones near you.', 'Turn on', 'Not now', 'SHAKE!! can’t look for phones', 'Android won’t ask again, so turn it on yourself: tap Open, then Permissions, and allow everything there.', 'Open'];
 const nativeWords = () => native?.words?.(JSON.stringify(Object.fromEntries(ANDROID.map(s => [s, T(s)]))));
 for (const id of ['openSet', 'openSet2']) { $(id).prepend(icon('gear')); $(id).onclick = settings; }
 
@@ -805,6 +849,7 @@ const order = Object.keys(TABS);
 const pill = el('i', { className: 'pill' }), tabBtns = Object.entries(TABS).map(([k, n]) => el('button', { onclick: () => { if (k !== at) play('tab', order.indexOf(k)); tab(k); }, id: 'tab-' + k }, icon(k), el('b', { hidden: true })));
 $('tabs').append(pill, ...tabBtns);
 function drawTabs() {
+  native?.badge?.(unseen + newPosts);
   Object.entries(TABS).forEach(([k, n], i) => {
     const b = tabBtns[i], note = k === 'stuff' && unseen > 0 ? String(unseen) : k === 'timeline' && newPosts > 0 ? String(newPosts) : k === 'people' && Object.values(pals).some(p => p.asks) ? '!' : '';
     b.dataset.name = T(n); b.lastChild.textContent = note; b.lastChild.hidden = !note; b.ariaLabel = b.title = T(n) + (note ? note === '!' ? ', ' + T('someone is asking') : `, ${T('{0} new', note)}` : '');

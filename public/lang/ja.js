@@ -360,6 +360,13 @@ export default {
   "Shake when the light hits the arrow!": "光が矢印に来たら振ろう！",
   "Faster!": "もっと速く！",
   "Full colour!": "フルカラー！",
+  "Notifications": "通知",
+  "Choose how they look and sound": "見た目と音を選ぶ",
+  "Off. Turn them on here": "オフです。ここでオンにする",
+  "Keep listening when closed": "閉じていても受け取る",
+  "So you hear about posts and likes from friends nearby too. Uses a bit more battery.": "近くの友だちの投稿やいいねも届くよ。バッテリーを少し多く使うよ。",
+  "{0} posted something new": "{0}が新しく投稿したよ",
+  "{0} new posts on the Timeline": "Timelineに新しい投稿が{0}件",
   "TERMS": [
     ["ひとことで言うと", "やさしく使い、スマホをしっかり持ち、共有してよい物だけを共有してください。送った物や投稿した物の責任はあなたにあります。SHAKE!!は無料で、現状のまま、何の約束もなく提供されます。"],
     ["1. 同意", "「同意する」をタップするかSHAKE!!を使うと、この規約に同意したことになります。同意しない場合は使わないでください。13歳未満の場合は、先に保護者に読んでもらい、代わりに同意してもらってください。「私たち」とは、SHAKE!!を作った人のことです。"],

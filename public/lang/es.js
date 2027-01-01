@@ -360,6 +360,13 @@ export default {
   "Shake when the light hits the arrow!": "¡Agita cuando la luz llegue a la flecha!",
   "Faster!": "¡Más rápido!",
   "Full colour!": "¡A todo color!",
+  "Notifications": "Notificaciones",
+  "Choose how they look and sound": "Elige cómo se ven y suenan",
+  "Off. Turn them on here": "Desactivadas. Actívalas aquí",
+  "Keep listening when closed": "Seguir escuchando con la app cerrada",
+  "So you hear about posts and likes from friends nearby too. Uses a bit more battery.": "Así te enteras también de las publicaciones y los me gusta de amigos cercanos. Gasta un poco más de batería.",
+  "{0} posted something new": "{0} ha publicado algo nuevo",
+  "{0} new posts on the Timeline": "{0} publicaciones nuevas en la Timeline",
   "TERMS": [
     ["La versión corta", "Sé amable, sujeta bien tu teléfono y comparte solo lo que puedas compartir. Eres responsable de lo que envías y publicas. SHAKE!! es gratis y se ofrece tal como es, sin promesas."],
     ["1. Aceptar", "Al tocar “Acepto” o usar SHAKE!!, aceptas estos términos. Si no estás de acuerdo, no lo uses. Si tienes menos de 13 años, pide primero a tu padre, madre o tutor que lea esto y lo acepte por ti. “Nosotros” significa quien hizo SHAKE!!."],

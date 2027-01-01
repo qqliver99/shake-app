@@ -31,7 +31,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         core = Core.get(this); core.attach(this); follow(getIntent());
     }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); follow(i); }
-    private void follow(Intent i) { String t = i.getStringExtra("tab"); if ("stuff".equals(t) || "people".equals(t) || "timeline".equals(t)) { i.removeExtra("tab"); core.open(t); } }
+    private void follow(Intent i) { String t = i.getStringExtra("tab"); if (t != null && t.matches("stuff|people|timeline|(reply|react):[0-9a-f]{16}")) { i.removeExtra("tab"); core.open(t); } }
 
     /** The page reaches down behind the phone's bottom bar; only the status bar and the keyboard take space away. */
     @SuppressWarnings("deprecation") void show(View web) {
