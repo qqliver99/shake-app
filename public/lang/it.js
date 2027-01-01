@@ -318,7 +318,7 @@ export default {
   "That kind of file is not supported": "Questo tipo di file non è supportato",
   "Something landed": "È arrivato qualcosa",
   "Disco Moves": "Disco Moves",
-  "Move your phone left or right as each arrow lands in the middle.": "Muovi il telefono a sinistra o a destra quando ogni freccia arriva al centro.",
+  "Arrows fall down the middle. Move your phone left or right to send each one to its side.": "Le frecce cadono al centro. Muovi il telefono a sinistra o a destra per mandare ognuna dalla sua parte.",
   "{0} needs the newest SHAKE!! to play this.": "{0} ha bisogno dell’ultimo SHAKE!! per giocare.",
   "Left": "Sinistra",
   "Right": "Destra",

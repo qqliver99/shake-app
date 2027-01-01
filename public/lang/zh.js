@@ -318,7 +318,7 @@ export default {
   "That kind of file is not supported": "不支持这种文件",
   "Something landed": "有东西到了",
   "Disco Moves": "迪斯科舞步",
-  "Move your phone left or right as each arrow lands in the middle.": "箭头到达中间时，把手机向左或向右移动。",
+  "Arrows fall down the middle. Move your phone left or right to send each one to its side.": "箭头从中间落下。把手机向左或向右移动，把每个箭头送到它那一边。",
   "{0} needs the newest SHAKE!! to play this.": "{0} 需要最新版 SHAKE!! 才能玩这个。",
   "Left": "左",
   "Right": "右",

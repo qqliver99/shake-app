@@ -318,7 +318,7 @@ export default {
   "That kind of file is not supported": "इस तरह की फ़ाइल नहीं चलती",
   "Something landed": "कुछ पहुँचा है",
   "Disco Moves": "डिस्को मूव्स",
-  "Move your phone left or right as each arrow lands in the middle.": "जब हर तीर बीच में पहुँचे, तब फ़ोन को बाएँ या दाएँ ले जाएँ।",
+  "Arrows fall down the middle. Move your phone left or right to send each one to its side.": "तीर बीच से नीचे गिरते हैं। हर तीर को उसकी तरफ़ भेजने के लिए फ़ोन को बाएँ या दाएँ ले जाएँ।",
   "{0} needs the newest SHAKE!! to play this.": "यह खेलने के लिए {0} को सबसे नया SHAKE!! चाहिए।",
   "Left": "बाएँ",
   "Right": "दाएँ",

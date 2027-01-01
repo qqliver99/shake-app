@@ -20,9 +20,9 @@ test('left and back is left, right; quick left-rights all count; standing still 
 });
 test('sideways follows the screen', () => { assert.deepEqual([0, 90, 180, 270].map(a => sideways(2, 3, a)), [2, -3, -2, 3]); });
 test('points: on the beat is 100, close is 50, wrong way or nothing is 0, and moving back is free', () => {
-  const got = [], j = new Judge([-2000, -3000, 4000, 4500, -5000], (i, p) => got.push([i, p]));
+  const got = [], j = new Judge([-2000, -3000, 4000, 4500, -5000], (i, p, way) => got.push([i, p, way]));
   j.move(-1, 2050); j.move(1, 2500); j.move(-1, 2720); j.move(-1, 4010); j.pass(4900); j.move(-1, 5100);
-  assert.deepEqual(got, [[0, 100], [1, 50], [2, 0], [3, 0], [4, 100]]);
+  assert.deepEqual(got, [[0, 100, -1], [1, 50, -1], [2, 0, -1], [3, 0, 0], [4, 100, -1]]);
 });
 test('the dance: fair, both ways, and quick arrows always change side', () => {
   for (let n = 0; n < 300; n++) {

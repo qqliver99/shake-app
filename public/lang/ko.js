@@ -318,7 +318,7 @@ export default {
   "That kind of file is not supported": "지원하지 않는 파일이에요",
   "Something landed": "뭔가 도착했어요",
   "Disco Moves": "디스코 무브",
-  "Move your phone left or right as each arrow lands in the middle.": "화살표가 가운데에 오면 폰을 왼쪽이나 오른쪽으로 움직이세요.",
+  "Arrows fall down the middle. Move your phone left or right to send each one to its side.": "화살표가 가운데로 떨어져요. 폰을 왼쪽이나 오른쪽으로 움직여 제 방향으로 보내세요.",
   "{0} needs the newest SHAKE!! to play this.": "{0}님이 이 게임을 하려면 최신 SHAKE!!가 필요해요.",
   "Left": "왼쪽",
   "Right": "오른쪽",

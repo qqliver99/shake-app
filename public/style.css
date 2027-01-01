@@ -256,15 +256,16 @@ html:not(:lang(en)) .railBtn{font-size:11px;hyphens:manual;letter-spacing:-.2px}
 .g-disco{background:#6a1b9a}#dual.g-disco{background:#2a0a4a;overflow:hidden}#dual.g-disco>*{z-index:1}
 #dual.g-disco::before{content:"";position:absolute;z-index:0;left:50%;top:-20%;width:240vmax;height:240vmax;margin:-120vmax;background:repeating-conic-gradient(#e5133f44 0 12deg,#0000 12deg 30deg,#0a7bff44 30deg 42deg,#0000 42deg 60deg,#ffd40033 60deg 72deg,#0000 72deg 90deg);animation:beams 40s linear infinite}@keyframes beams{to{transform:rotate(360deg)}}
 #dual.g-disco .mid:has(.lane){gap:8px;min-height:0;touch-action:none}
-.lane{position:relative;flex:1;min-height:150px;width:150px;border-radius:26px;overflow:hidden;background:linear-gradient(#0000,#0006 20% 80%,#0000)}
-.aim{position:absolute;left:50%;top:50%;width:112px;height:112px;margin:-56px;border-radius:28px;border:6px solid #fff;background:#fff2;transform:scale(calc(1 + .06*var(--beat,0)));transition:margin-left .08s}.lane[data-go=left] .aim{margin-left:-72px}.lane[data-go=right] .aim{margin-left:-40px}
-.arrow{display:block}.arrow.right{rotate:180deg}.arrow path{fill:#ff4d79;stroke:#fff;stroke-width:6;stroke-linejoin:round}.arrow.right path{fill:#3fa2ff}
-.lane .arrow{position:absolute;left:50%;top:50%;width:84px;height:84px;translate:none}.lane .arrow.right{rotate:none}.lane .arrow.right path{transform:scaleX(-1);transform-origin:50px 50px}
-.lane .hit{animation:popOut .22s forwards}@keyframes popOut{to{scale:1.7;opacity:0}}
+.lane{position:relative;flex:1;min-height:170px;width:100%;overflow:hidden;background:linear-gradient(90deg,#0000 32%,#0005 38% 62%,#0000 68%);border-radius:26px}
+.goal{position:absolute;bottom:8px;width:108px;height:108px;min-height:0;padding:0;display:grid;place-items:center;border-radius:28px;border:5px solid #fff;background:#0006;box-sizing:border-box;touch-action:none;transform:scale(calc(.96 + .04*var(--beat,0)))}.goal:nth-of-type(1){left:8px}.goal:last-of-type{right:8px}
+.goal .arrow{width:66px;height:66px;opacity:.55}.goal.lit{animation:lit .3s}@keyframes lit{from{background:#fff;box-shadow:0 0 50px 12px #fff}}
+.spot{position:absolute;left:50%;bottom:62px;width:min(92px,21vw);aspect-ratio:1;translate:-50% 50%;border-radius:50%;border:4px dashed #fff8;box-sizing:border-box}
+.arrow{display:block}.arrow path{fill:#ff4d79;stroke:#fff;stroke-width:6;stroke-linejoin:round}.arrow.right path{fill:#3fa2ff;transform:scaleX(-1);transform-origin:50px 50px}
+.lane>.arrow{position:absolute;left:50%;top:0;width:78px;height:78px}
+.thrown{transition:transform .17s cubic-bezier(.3,.1,.6,1)}.thrown.hit{animation:arrive2 .36s forwards}@keyframes arrive2{50%{opacity:1}to{opacity:0}}.thrown.wrong{animation:drop2 .5s forwards}@keyframes drop2{0%,60%{opacity:1;filter:grayscale(1)}to{opacity:0;filter:grayscale(1)}}
 .word{font:clamp(20px,7.2vw,30px)/1.1 Bowlby,Impact,sans-serif;min-height:34px;color:#fff;transform:rotate(-4deg);white-space:nowrap}.word.p{color:var(--sun)}.word.g{color:#7dffb0}.word.m{color:#ffb3c4}
 #dual .points{display:flex;justify-content:center;gap:20px;margin:0;max-width:100%;font-size:17px}.points span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.points b{font:22px Bowlby,sans-serif;margin-left:4px}
-.pads{display:flex;gap:12px;width:100%}.pads button{flex:1;padding:8px 0;background:#0007;touch-action:none}.pads .arrow{width:54px;height:54px;margin:auto}
-@media(prefers-reduced-motion:reduce){.lane .hit{opacity:0!important}}
+@media(prefers-reduced-motion:reduce){.thrown{opacity:0!important}}
 /* 7.4 Disco: one player */
 .g-solo{background:linear-gradient(100deg,#c2185b,#6a1b9a 55%,#283593);position:relative;overflow:hidden;isolation:isolate}
 .behind{position:absolute;z-index:-1;inset:0;display:grid;place-items:center;font:min(10.7vw,58px)/1 Bowlby,Impact,sans-serif;letter-spacing:-.02em;color:#fff;opacity:.2;white-space:nowrap;transform:rotate(-4deg);pointer-events:none}

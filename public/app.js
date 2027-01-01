@@ -52,7 +52,7 @@ const GAMES = {
   draw: ['Quick Draw', 'Hold still. When it says SHAKE, be first. Too early and you lose.'],
   bomb: ['Hot Bomb', 'Got the bomb? Shake it over to your friend before it blows.'],
   rps: ['Rock Paper Shake', 'Pick your hand in secret, then shake to throw it.'],
-  disco: ['Disco Moves', 'Move your phone left or right as each arrow lands in the middle.'],
+  disco: ['Disco Moves', 'Arrows fall down the middle. Move your phone left or right to send each one to its side.'],
   solo: ['7.4 Disco', 'Dance on your own! Move your phone left or right as each arrow lands.'],
 };
 const KINDS = { text: 'Text', media: 'Media', audio: 'Audio', status: 'Status', sticker: 'Stickers' };
