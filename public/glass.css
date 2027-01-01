@@ -1,0 +1,60 @@
+/* Liquid glass: only used when it's switched on in Settings (glass.js). It comes after style.css and changes how things look, not where they are. */
+:root{--rim:inset 0 1.5px 1px #fffd,inset 1px 0 1px #fff8,inset -1px 0 1px #fff6,inset 0 -1.5px 1px #fff7;--drop:0 6px 18px #7a380026;
+--pane:linear-gradient(160deg,#ffffffa8,#ffffff59 55%,#ffffff80);--dark:linear-gradient(160deg,#4a3a22d9,#1a1208cc 55%,#2b1f10d9);--shine:inset 0 1.5px 1px #ffffff8c,inset 1px 0 1px #ffffff40,inset 0 -1.5px 1px #ffffff33;
+--hotGlass:linear-gradient(170deg,#f23a62ee,#d60f38e6 60%,#e0244bee);--skyGlass:linear-gradient(170deg,#2b7bf0ee,#0a55c8e6 60%,#1f6ae0ee);--frost:blur(18px) saturate(1.7)}
+/* Glass needs something to show, so the plain yellow gets soft colours in it. */
+body,#terms,#hi,#wake,#app{background:radial-gradient(90vmin 90vmin at 8% 12%,#ff9a3dd9,#ff9a3d00 70%),radial-gradient(100vmin 100vmin at 100% 34%,#ff7fa8cc,#ff7fa800 70%),radial-gradient(95vmin 95vmin at 0% 72%,#fff3a8,#fff3a800 70%),radial-gradient(110vmin 110vmin at 96% 100%,#ffab2ee6,#ffab2e00 70%),#ffd61f}
+button{background:var(--dark);border-radius:22px;box-shadow:var(--shine),var(--drop);transition:transform .25s cubic-bezier(.3,1.7,.5,1)}
+button:active{transform:scale(.96)}
+button.plain,.picBtn,.pickSticker,.pic,.railBtn,#tabs button,.thing button,.side .acts button,.colors button,.strip button{box-shadow:none}
+button.plain,.picBtn,.pickSticker{background:none}
+/* clear panes */
+.card,.setBtn,.switch,.setBox,.terms,.addrs button,.fonts button,.seg button,.postKinds button,.langs button,#langBtn,#openSet,#kinds button,.said p,.thing,.acts button,.chips span,.who .keep,.pick3 button{background:var(--pane);color:var(--ink);border:0;box-shadow:var(--rim),var(--drop)}
+.card,.terms,.setBox,.switch{border-radius:26px}.addrs button,.setBtn{border-radius:24px}.setBtn{min-height:54px}#kinds button,.postKinds button{border-radius:22px}.thing{border-radius:18px}#langBtn,#openSet{padding-block:6px}
+.card .card,.switch,.setBox,.acts button,.chips span,.pick3 button,.who .keep,dialog .terms,dialog button{--drop:0 2px 6px #7a380014}
+.card img,.card video,.pic{border-radius:18px}.card .sticker{border-radius:0}
+input:not([type=file]):not([type=range]):not([type=color]),textarea{background:#ffffff8c;border:0;border-radius:22px;box-shadow:inset 0 2px 5px #7a380033,inset 0 -1.5px 1px #fffc}
+.quote{background:#ffffff59;border-radius:18px;box-shadow:var(--rim)}
+/* picked */
+.addrs [aria-pressed=true],.fonts [aria-pressed=true],.seg [aria-pressed=true],.langs button[aria-pressed=true],.pick3 button[aria-pressed=true],#kinds .sel,.acts .a-down[aria-pressed=true]{background:var(--dark);color:#fff;box-shadow:var(--shine),var(--drop)}
+.acts .a-up[aria-pressed=true]{background:linear-gradient(170deg,#178a68ee,#0b6b4fe6);color:#fff;box-shadow:var(--shine),var(--drop)}.acts .a-sticker[aria-pressed=true]{background:#ffd400b3}.acts .locked{background:#ffffff4d}
+/* coloured glass */
+.big,#tlPost,.acts .a-like{background:var(--hotGlass);color:#fff;border-radius:32px;box-shadow:var(--shine),0 8px 22px #b4003340}.reply,#noshake button,.acts .a-like[aria-pressed=true]{background:var(--skyGlass);color:#fff}
+.acts .a-like.locked{background:#ffffff4d;color:#4d463a;box-shadow:var(--rim)}
+#tlNear.yes{background:linear-gradient(170deg,#178a68ee,#0b6b4fe6);border-radius:20px;box-shadow:var(--shine)}
+.logo{text-shadow:0 1px 0 #ffffffb3,0 8px 20px #8a002859}
+#version{background:var(--dark);box-shadow:var(--shine)}
+.switch i{background:#5f554580;box-shadow:inset 0 2px 5px #0004,inset 0 -1px 1px #fff9}.switch[aria-checked=true] i{background:#0b7a59}.switch i::after{width:30px;left:3px;box-shadow:0 2px 6px #0005,inset 0 -2px 3px #0001}.switch[aria-checked=true] i::after{transform:translateX(18px)}
+.thing button{border:0;background:var(--dark);box-shadow:var(--shine)}
+/* the envelope */
+#env{background:linear-gradient(160deg,#d3143af2,#a80b28f2);border-radius:22px;box-shadow:0 14px 30px #8a002840}
+#front{border-radius:22px;background:linear-gradient(165deg,#ff5479d1,#e5133fdb 45%,#cf0d36d1);box-shadow:inset 0 -2px 2px #ffffff80,inset 2px 0 2px #ffffff4d,inset -2px 0 2px #ffffff4d}
+#flap{background:linear-gradient(#ff6f8fe0,#ff3d63d9);border-radius:22px 22px 0 0}.shut #flap{background:linear-gradient(#ff6f8fed,#ff3d63f0)}
+#slot{border:0;border-radius:16px;background:#fffffff0;box-shadow:0 2px 8px #0003}#stamp{border-radius:6px}
+.mail{border-radius:22px;background:linear-gradient(165deg,#ff5479e6,#cf0d36e6);box-shadow:var(--shine)}
+/* the bar at the bottom floats, and the screens go on behind it */
+#tabs{position:absolute;z-index:3;left:14px;right:14px;bottom:calc(10px + var(--low));max-width:532px;margin:0 auto;padding:7px 9px;border-radius:34px;background:linear-gradient(#ffffffb8,#fffffa94);box-shadow:var(--rim),0 10px 30px #7a380040,inset 0 0 14px #ffffff66;-webkit-backdrop-filter:var(--frost);backdrop-filter:var(--frost)}
+.bends #tabs{backdrop-filter:url(#lens) saturate(1.5)}
+#tabs button,#tabs [aria-current=page]{color:var(--ink);background:none}#tabs [aria-current=page]{color:#c20a33}
+#tabs .pill{left:9px;top:7px;width:calc((100% - 18px)/var(--tabs,4));border-radius:28px;background:linear-gradient(#ffffffd9,#ffffff8c);box-shadow:var(--rim),0 3px 10px #7a380033;transition:transform .5s cubic-bezier(.3,1.5,.45,1)}
+.view{padding-bottom:calc(100px + var(--low))}#v-shake{padding-bottom:calc(88px + var(--low))}
+#toast{bottom:calc(102px + var(--low));background:#1a1208b8;border-radius:26px;box-shadow:var(--shine),0 8px 24px #0003;backdrop-filter:var(--frost)}
+#net{top:calc(6px + env(safe-area-inset-top));border-radius:24px;background:#1a1208b8;box-shadow:var(--shine);backdrop-filter:var(--frost)}#net button{background:none;box-shadow:none}
+/* sheets */
+dialog{border-radius:36px;background:linear-gradient(165deg,#fff4c4d9,#ffe385cf 50%,#ffd9b5d9);box-shadow:var(--rim),0 20px 60px #3a1a0059;backdrop-filter:blur(14px) saturate(1.4)}
+dialog::backdrop{background:#3a1a0038}
+#app,#reel{transition:filter .2s}body:has(dialog[open]) :is(#app,#reel){filter:blur(9px)}
+/* games */
+.game{border-radius:28px;box-shadow:var(--shine),inset 0 0 26px #ffffff26,0 8px 22px #7a380033}
+.game.g-tug{background:var(--skyGlass)}.game.g-draw{background:linear-gradient(170deg,#c92a4bee,#980d2ae6)}.game.g-bomb{background:var(--dark)}.game.g-rps{background:linear-gradient(170deg,#178a68ee,#0a6248e6)}.game.g-disco{background:linear-gradient(170deg,#8a35c0ee,#5d1589e6)}.game.g-solo{background:linear-gradient(100deg,#c2185be6,#6a1b9ae6 55%,#283593e6)}
+#dual[class]:not(.g-disco){background-image:radial-gradient(90vmin 90vmin at 10% 8%,#ffffff38,#fff0 70%),radial-gradient(110vmin 110vmin at 100% 95%,#ffffff2e,#fff0 70%)}
+#dual .big,.hands button,.rope{background:linear-gradient(160deg,#ffffff40,#ffffff14 60%,#ffffff2b);box-shadow:var(--shine)}.hands button{border-radius:28px}.hands [aria-pressed=true]{background:linear-gradient(#ffe14d,#ffc400);color:var(--ink)}
+.goal{border:0;border-radius:34px;background:linear-gradient(160deg,#ffffff47,#ffffff14 60%,#ffffff2e);box-shadow:inset 0 2px 1px #ffffffb3,inset 1.5px 0 1px #ffffff66,inset -1.5px 0 1px #ffffff66,inset 0 -2px 1px #ffffff66,0 8px 22px #0004}
+#drop:not(.solo){background:radial-gradient(90vmin 90vmin at 10% 10%,#5cb8ff,#5cb8ff00 70%),radial-gradient(110vmin 110vmin at 100% 90%,#7a5cff,#7a5cff00 70%),#0a5bd6}#drop:not(.solo) .card{background:linear-gradient(160deg,#ffffffe0,#ffffffb8)}
+/* over photos and videos */
+.round,.railBtn i,#caption,.strip button,#writer .row button,.vid .go,.reelPaused,.solo .row button,.solo #dropOk{background:#3a3a3a73;border:0;box-shadow:inset 0 1.5px 1px #ffffff80,inset 1px 0 1px #ffffff40,inset 0 -1.5px 1px #ffffff47,0 2px 10px #0004;backdrop-filter:blur(12px) saturate(1.6)}
+.railBtn[aria-pressed=true] i{background:#ffd400d9}.strip [aria-pressed=true]{background:#ffffffd9;color:#000}#writer #textDone{background:#ffffffe0;color:#000}
+#panel{background:#1c1c1c8c;border-radius:30px;box-shadow:inset 0 1.5px 1px #ffffff66,inset 0 -1px 1px #ffffff33;backdrop-filter:blur(20px) saturate(1.6)}
+.side .acts .a-like{background:var(--hotGlass);box-shadow:var(--shine),0 0 0 2px #ffffffb3}.side .acts .a-like[aria-pressed=true]{background:var(--skyGlass)}.side .acts .a-like.locked{background:#5b5348d9;color:#fff}
+.side .acts .a-up,.side .acts .a-down,.side .acts .a-sticker,.side .acts .a-comment{background:none}
+#writer .fonts button{background:#ffffffd9}#writer .fonts [aria-pressed=true]{background:#1a1208cc}

@@ -332,6 +332,8 @@ export default {
   "Shake to go again.": "Balance para jogar de novo.",
   "Buttons in games": "Botões nos jogos",
   "Tap instead of shaking in Duals": "Toque em vez de balançar nos Duals",
+  "Liquid glass": "Vidro líquido",
+  "See-through, shiny buttons and bars": "Botões e barras transparentes e brilhantes",
   "TERMS": [
     ["Resumindo", "Seja legal, segure bem o celular e só compartilhe o que você pode compartilhar. Você é responsável pelo que envia e posta. O SHAKE!! é grátis e vem do jeito que é, sem promessas."],
     ["1. Concordar", "Ao tocar em “Concordo” ou usar o SHAKE!!, você concorda com estes termos. Se não concorda, não use. Se você tem menos de 13 anos, peça primeiro a um dos pais ou responsável para ler isto e concordar por você. “Nós” quer dizer quem fez o SHAKE!!."],

@@ -9,6 +9,7 @@ import { Solo } from '/duals.js';
 import { danceFloor, Stepper, sideways } from '/dance.js';
 import { TERMS, termsText } from '/terms.js';
 import { INTRO, playIntro, introOn } from '/intro.js';
+import { glass } from '/glass.js';
 import { T, lang, LANGS, useLang, phoneLang, labels } from '/lang.js';
 import { takeShot, editShot, markCopy, cameraBusy, closeCamera } from '/camera.js';
 
@@ -581,6 +582,7 @@ function dualScreen(cls, ...mid) {
   for (const e of D.querySelectorAll('.huge')) { const w = e.style.width; e.style.width = 'min-content'; const k = (innerWidth - 32) / e.offsetWidth; e.style.width = w; if (k < 1) e.style.fontSize = Math.floor(parseFloat(getComputedStyle(e).fontSize) * k) + 'px'; } // long words in other languages
 }
 const huge = s => el('div', { className: 'huge' }, s);
+if (read('glass', false)) glass(true);
 let gameButtons = read('gameButtons', false); // Settings can turn these on, for anyone who can't shake
 const tapJolt = s => gameButtons && el('button', { className: 'big', id: 'tapJolt', onclick: () => jolt() }, s);
 const restDual = () => { clearInterval(dual?.tick); dual?.stop?.(); if (dual) dual.stop = dual.feet = null; };
@@ -708,6 +710,7 @@ function settings() {
     row('sounds', T('Sound effects'), T('Taps, whooshes and jingles'), 'sounds', sounds, v => { sounds = v; soundOn(v); }),
     row('buzz', T('Vibration'), T('Buzz when things happen'), 'buzz', read('buzz', true), v => { buzzOn(v); buzz(60); }),
     row('gameButtons', T('Buttons in games'), T('Tap instead of shaking in Duals'), 'gameButtons', gameButtons, v => { gameButtons = v; }),
+    row('glass', T('Liquid glass'), T('See-through, shiny buttons and bars'), 'glass', read('glass', false), glass),
     el('div', { className: 'setBox' }, el('b', {}, T('How hard to shake')), T('Light if it misses your shakes, Hard if it goes off by itself.'), how),
     el('button', { id: 'pickLang', className: 'setBtn', onclick: () => languages(settings) }, '🌐 ', T('Language'), ': ', LANGS[lang()]),
     el('button', { id: 'watchIntro', className: 'setBtn', onclick: replay }, T('Watch the update video again')),

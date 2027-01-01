@@ -332,6 +332,8 @@ export default {
   "Shake to go again.": "Scuoti per rigiocare.",
   "Buttons in games": "Pulsanti nei giochi",
   "Tap instead of shaking in Duals": "Tocca invece di scuotere nei Duals",
+  "Liquid glass": "Vetro liquido",
+  "See-through, shiny buttons and bars": "Pulsanti e barre trasparenti e lucidi",
   "TERMS": [
     ["In breve", "Sii gentile, tieni stretto il telefono e condividi solo cose che puoi condividere. Sei responsabile di ciò che invii e pubblichi. SHAKE!! è gratis ed è così com’è, senza promesse."],
     ["1. Accettare", "Toccando “Accetto” o usando SHAKE!!, accetti questi termini. Se non sei d’accordo, non usarlo. Se hai meno di 13 anni, chiedi prima a un genitore o tutore di leggere questo testo e accettare per te. “Noi” indica chi ha creato SHAKE!!."],

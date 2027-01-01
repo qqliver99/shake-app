@@ -332,6 +332,8 @@ export default {
   "Shake to go again.": "흔들면 한 판 더.",
   "Buttons in games": "게임 버튼",
   "Tap instead of shaking in Duals": "Duals에서 흔드는 대신 탭해요",
+  "Liquid glass": "리퀴드 글래스",
+  "See-through, shiny buttons and bars": "투명하고 반짝이는 버튼과 바",
   "TERMS": [
     ["짧게 말하면", "친절하게 쓰고, 폰을 꼭 잡고, 공유해도 되는 것만 공유하세요. 보내고 올린 것에 대한 책임은 본인에게 있어요. SHAKE!!는 무료이며, 아무 약속 없이 있는 그대로 제공돼요."],
     ["1. 동의", "“동의합니다”를 탭하거나 SHAKE!!를 사용하면 이 약관에 동의하는 거예요. 동의하지 않으면 사용하지 마세요. 13세 미만이면 먼저 부모님이나 보호자에게 읽고 대신 동의해 달라고 하세요. “우리”는 SHAKE!!를 만든 사람을 뜻해요."],

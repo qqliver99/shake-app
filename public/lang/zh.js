@@ -332,6 +332,8 @@ export default {
   "Shake to go again.": "摇一摇再来一局。",
   "Buttons in games": "游戏按钮",
   "Tap instead of shaking in Duals": "在 Duals 里用点击代替摇动",
+  "Liquid glass": "液态玻璃",
+  "See-through, shiny buttons and bars": "透明闪亮的按钮和栏",
   "TERMS": [
     ["简单来说", "友善待人，握紧手机，只分享你可以分享的东西。你要对自己发送和发布的内容负责。SHAKE!! 免费，按现状提供，不作任何承诺。"],
     ["1. 同意", "点“我同意”或使用 SHAKE!!，即表示你同意这些条款。如果不同意，请不要使用。如果你未满 13 岁，请先让父母或监护人阅读并代你同意。“我们”指 SHAKE!! 的制作者。"],
