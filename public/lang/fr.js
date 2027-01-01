@@ -331,6 +331,8 @@ export default {
   "New best!": "Nouveau record !",
   "Best: {0}": "Record : {0}",
   "Shake to go again.": "Secoue pour rejouer.",
+  "Buttons in games": "Boutons dans les jeux",
+  "Tap instead of shaking in Duals": "Touche au lieu de secouer dans les Duals",
   "TERMS": [
     ["En bref", "Sois sympa, tiens bien ton téléphone et ne partage que ce que tu as le droit de partager. Tu es responsable de ce que tu envoies et publies. SHAKE!! est gratuit et fourni tel quel, sans promesses."],
     ["1. Accepter", "En touchant « J’accepte » ou en utilisant SHAKE!!, tu acceptes ces conditions. Si tu n’es pas d’accord, ne l’utilise pas. Si tu as moins de 13 ans, demande d’abord à un parent ou tuteur de lire ceci et d’accepter pour toi. « Nous » désigne les personnes qui ont fait SHAKE!!."],

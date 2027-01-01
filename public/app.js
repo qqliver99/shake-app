@@ -581,7 +581,8 @@ function dualScreen(cls, ...mid) {
   for (const e of D.querySelectorAll('.huge')) { const w = e.style.width; e.style.width = 'min-content'; const k = (innerWidth - 32) / e.offsetWidth; e.style.width = w; if (k < 1) e.style.fontSize = Math.floor(parseFloat(getComputedStyle(e).fontSize) * k) + 'px'; } // long words in other languages
 }
 const huge = s => el('div', { className: 'huge' }, s);
-const tapJolt = s => el('button', { className: 'big', id: 'tapJolt', onclick: () => jolt() }, s);
+let gameButtons = read('gameButtons', false); // Settings can turn these on, for anyone who can't shake
+const tapJolt = s => gameButtons && el('button', { className: 'big', id: 'tapJolt', onclick: () => jolt() }, s);
 const restDual = () => { clearInterval(dual?.tick); dual?.stop?.(); if (dual) dual.stop = dual.feet = null; };
 function closeDual() { restDual(); solo?.end(); solo = null; dual = null; D.hidden = true; }
 function dualMsg(m) {
@@ -626,7 +627,7 @@ function dualMsg(m) {
 }
 const SWAY = { light: .32, normal: .42, hard: .6 }; // how fast the phone must go sideways for a step, in m/s
 function disco(m) {
-  const floor = danceFloor({ steps: m.steps, beat: m.beat, names: solo ? [me.name] : [me.name, dual.foe.name], sound: n => play('step', n), onStep: (step, pts) => solo ? solo.input({ step, pts }) : send({ t: 'jolt', step, pts }) });
+  const floor = danceFloor({ buttons: gameButtons, steps: m.steps, beat: m.beat, names: solo ? [me.name] : [me.name, dual.foe.name], sound: n => play('step', n), onStep: (step, pts) => solo ? solo.input({ step, pts }) : send({ t: 'jolt', step, pts }) });
   dualScreen('', ...floor.nodes); native?.dance?.(true); awake();
   const quiet = groove(m.beat, Math.abs(m.steps.at(-1)) / m.beat + 2); floor.start();
   dual.score2 = floor.score; dual.feet = new Stepper(floor.move, SWAY[read('force', 'normal')] ?? SWAY.normal);
@@ -643,7 +644,7 @@ function jolt() {
   if (dual.phase === 'over') { if (performance.now() - dual.overAt > 1200) solo ? solo.input({}) : send({ t: 'jolt' }); return; }
   if (dual.phase !== 'play' || dual.game === 'disco' || solo) return;
   if (dual.game === 'draw') { if (dual.done) return; dual.done = true; send(dual.go ? { t: 'jolt', ms: performance.now() - dual.go } : { t: 'jolt', early: true }); }
-  else if (dual.game === 'rps') { if (!dual.pick || dual.done) return; dual.done = true; send({ t: 'jolt', pick: dual.pick }); $('rpsSay').textContent = T('Thrown! Waiting for {0}…', dual.foe.name); $('tapJolt').remove(); }
+  else if (dual.game === 'rps') { if (!dual.pick || dual.done) return; dual.done = true; send({ t: 'jolt', pick: dual.pick }); $('rpsSay').textContent = T('Thrown! Waiting for {0}…', dual.foe.name); $('tapJolt')?.remove(); }
   else send({ t: 'jolt' });
   if (dual.game !== 'tug') play('swing');
 }
@@ -706,6 +707,7 @@ function settings() {
   sheet(el('h2', {}, T('Settings')),
     row('sounds', T('Sound effects'), T('Taps, whooshes and jingles'), 'sounds', sounds, v => { sounds = v; soundOn(v); }),
     row('buzz', T('Vibration'), T('Buzz when things happen'), 'buzz', read('buzz', true), v => { buzzOn(v); buzz(60); }),
+    row('gameButtons', T('Buttons in games'), T('Tap instead of shaking in Duals'), 'gameButtons', gameButtons, v => { gameButtons = v; }),
     el('div', { className: 'setBox' }, el('b', {}, T('How hard to shake')), T('Light if it misses your shakes, Hard if it goes off by itself.'), how),
     el('button', { id: 'pickLang', className: 'setBtn', onclick: () => languages(settings) }, '🌐 ', T('Language'), ': ', LANGS[lang()]),
     el('button', { id: 'watchIntro', className: 'setBtn', onclick: replay }, T('Watch the update video again')),

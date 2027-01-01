@@ -38,7 +38,7 @@ export class Judge {
 const arrow = d => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true" class="arrow ${d < 0 ? 'left' : 'right'}"><path d="M6 50 50 8v23h42v38H50v23z"/></svg>`; return t.content.firstChild; };
 const RISE = 1300; // ms from the bottom to the target
 
-export function danceFloor({ steps, beat, names, onStep, sound }) {
+export function danceFloor({ buttons, steps, beat, names, onStep, sound }) {
   const lane = el('div', { className: 'lane' }, el('div', { className: 'aim' })), word = el('b', { className: 'word', ariaLive: 'off' }), points = el('p', { className: 'points' });
   const pads = el('div', { className: 'pads' }, ...[[-1, 'Left'], [1, 'Right']].map(([d, n]) => el('button', { id: d < 0 ? 'stepLeft' : 'stepRight', type: 'button', ariaLabel: T(n), onpointerdown: e => { e.preventDefault(); move(d); }, onclick: e => { if (!e.detail) move(d); } }, arrow(d))));
   const all = steps.map(s => { const a = arrow(s); a.style.opacity = 0; lane.append(a); return a; });
@@ -60,5 +60,5 @@ export function danceFloor({ steps, beat, names, onStep, sound }) {
     frame = requestAnimationFrame(draw);
   };
   const score = (...now) => points.replaceChildren(...names.map((n, i) => el('span', {}, n, ' ', el('b', {}, String(now[i]))))); score(0, 0);
-  return { nodes: [points, lane, word, pads], move, score, start() { t0 = performance.now(); draw(); }, stop() { cancelAnimationFrame(frame); t0 = null; } };
+  return { nodes: [points, lane, word, buttons && pads], move, score, start() { t0 = performance.now(); draw(); }, stop() { cancelAnimationFrame(frame); t0 = null; } };
 }
