@@ -2,12 +2,13 @@
 'use strict';
 const electron = require('electron'), { app, BrowserWindow, Menu, ipcMain, protocol, session, shell, Notification, systemPreferences } = electron;
 const fs = require('fs'), path = require('path'), { spawn, execFile } = require('child_process'), readline = require('readline');
-const { Lan, PORT } = require('./lan.js');
+const { Lan, PORT } = require('./lan.js'), { Blue } = require('./blue.js');
 const LEGACY = Number(process.versions.chrome.split('.')[0]) < 110, MAC = process.platform === 'darwin';
 const PAGE = path.join(__dirname, LEGACY ? 'page-old' : 'page'), HOME = 'shake://app/';
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', webp: 'image/webp', mp3: 'audio/mpeg', woff2: 'font/woff2', svg: 'image/svg+xml' };
 const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/webm': 'weba', 'audio/ogg': 'ogg', 'audio/wav': 'wav', 'audio/x-wav': 'wav' };
-let win = null, lan = null, quitting = false, out, incoming, openAt = null, notes = [];
+const CAN_BLUE = MAC ? Number(require('os').release().split('.')[0]) >= 14 : !!process.env.SHAKE_BLUE; // the engine's Bluetooth needs OS X 10.10
+let win = null, lan = null, blue = null, quitting = false, out, incoming, openAt = null, notes = [];
 
 if (process.env.SHAKE_DATA) app.setPath('userData', process.env.SHAKE_DATA);
 if (LEGACY) protocol.registerStandardSchemes(['shake'], { secure: true });
@@ -42,6 +43,7 @@ function serve() {
 function open() {
   out = fresh('out'); incoming = fresh('in'); serve();
   lan = new Lan({ incoming, event: tell, port: Number(process.env.SHAKE_PORT) || PORT });
+  blue = new Blue({ page: () => win && !win.isDestroyed() ? win.webContents : null, tell, meet: p => lan.meet(p, null, true) });
   const ok = (wc, what, done) => done((what === 'media' || what === 'audioCapture' || what === 'videoCapture') && wc.getURL().startsWith(HOME));
   session.defaultSession.setPermissionRequestHandler(ok);
   // The engine has nothing to fetch from the web, so it can't.
@@ -49,6 +51,7 @@ function open() {
   if (!LEGACY) { session.defaultSession.setSpellCheckerLanguages([]); session.defaultSession.setSpellCheckerEnabled(false); }
   win = new BrowserWindow({ width: 1180, height: 780, minWidth: 940, minHeight: 620, show: false, title: 'SHAKE!!', titleBarStyle: MAC ? 'hiddenInset' : undefined, backgroundColor: '#1a1208', acceptFirstMouse: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), nodeIntegration: false, contextIsolation: !LEGACY, sandbox: !LEGACY, backgroundThrottling: false, spellcheck: false } });
+  win.webContents.on('select-bluetooth-device', (e, list, pick) => { e.preventDefault(); blue.found(list, pick); });
   win.webContents.on('will-navigate', (e, to) => { if (!String(to).startsWith(HOME)) e.preventDefault(); });
   if (LEGACY) win.webContents.on('new-window', e => e.preventDefault()); else win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.once('ready-to-show', () => win.show());
@@ -58,7 +61,7 @@ function open() {
   win.on('enter-full-screen', () => tell('full', true)); win.on('leave-full-screen', () => tell('full', false));
   win.loadURL(HOME); menu(); watchFn();
 }
-app.on('before-quit', () => { quitting = true; if (lan) lan.stop(); if (fn) fn.kill(); });
+app.on('before-quit', () => { quitting = true; if (blue) blue.stop(); if (lan) lan.stop(); if (fn) fn.kill(); });
 app.on('window-all-closed', () => app.quit());
 app.on('activate', show);
 
@@ -74,7 +77,12 @@ function watchFn() {
 
 // ---------- the page may ask these ----------
 const can = {
-  start() { lan.start(); if (openAt) { tell('open', openAt); openAt = null; } },
+  start() { lan.start(); if (lan.mode === 'blue') blue.start(); if (openAt) { tell('open', openAt); openAt = null; } },
+  link(how) { // Wi-Fi or Bluetooth
+    const mode = how === 'blue' && CAN_BLUE ? 'blue' : 'wifi', was = lan.on; if (mode === lan.mode) return; blue.stop(); lan.stop(); lan.mode = mode;
+    if (was) { clearTimeout(this.again); this.again = setTimeout(() => this.start(), 400); } // once everyone has been said goodbye to
+  },
+  blue(what, n, b) { if (what === 'up') blue.up(n); else if (what === 'hear') blue.hear(n, b); else if (what === 'down') blue.down(n); },
   sendBytes(ep, text) { lan.send(ep, text); },
   writeFile(id, b64) { try { fs.appendFileSync(safe(out, id), Buffer.from(b64, 'base64')); return true; } catch (x) { return false; } },
   sendFile(ep, id) { return lan.sendFile(ep, safe(out, id)); },
@@ -88,7 +96,7 @@ const can = {
   notify(title, body, tab) { if (!Notification.isSupported()) return; const n = new Notification({ title: String(title), body: String(body) }); n.on('click', () => { show(); tell('open', tab); }); notes.push(n); if (notes.length > 20) notes.shift(); n.show(); },
   keySettings() { shell.openExternal('x-apple.systempreferences:com.apple.preference.keyboard'); },
   menu(words) { menu(words); },
-  info() { return { version: app.getVersion(), mac: MAC, fn: !!fn, globe }; },
+  info() { return { version: app.getVersion(), mac: MAC, fn: !!fn, globe, blue: CAN_BLUE }; },
 };
 const SYNC = { writeFile: 1, sendFile: 1, saveFile: 1, info: 1 };
 ipcMain.on('native', (e, name, a) => {

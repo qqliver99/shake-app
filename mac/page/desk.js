@@ -2,6 +2,7 @@
 import { setOther, T, lang } from '../../public/lang.js';
 import { el } from '../../public/ui.js';
 import { LIST, SWAP, IN } from './words.js';
+import { blue } from './blue.js';
 
 const $ = id => document.getElementById(id), native = window.Native;
 const own = new Map(LIST.map((s, i) => [s, i]));
@@ -9,7 +10,11 @@ const own = new Map(LIST.map((s, i) => [s, i]));
 const KEYS = { fn: 'fn', Space: '␣' };
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 let key = KEYS[read('key', 'fn')] ? read('key', 'fn') : 'fn';
+// How friends are found: 'wifi', or 'blue' for Bluetooth. With Bluetooth the phone's own sentences about it are right.
+const canBlue = native.info().blue; let link = canBlue && read('link', 'wifi') === 'blue' ? 'blue' : 'wifi'; native.link(link);
+const BLUE = new Set(['Looking for phones nearby…', 'No phone found yet. Open SHAKE!! on theirs, with Bluetooth on.', 'Saved. It goes to {0} when your phones are near each other.', 'No shake buddy nearby. Get close, with SHAKE!! open on both phones.', 'Turn on Bluetooth and Wi-Fi', 'Same room', 'As far as the phones can reach']);
 setOther((s, code) => {
+  if (link === 'blue' && BLUE.has(s)) return;
   const mac = Object.hasOwn(SWAP, s) ? SWAP[s] : s, i = own.get(mac); if (i === undefined) return;
   const t = code === 'en' ? mac : IN[code]?.[i] ?? mac;
   return key === 'fn' || i === own.get(SWAP['#mac']) || KEEP.has(mac) ? t : t.replace(/\bfn\b/g, () => code === 'en' ? 'Space' : IN[code][own.get('Space')]);
@@ -77,8 +82,17 @@ function act(what) {
 }
 native.listen((...a) => {
   if (a[0] === 'key') { heard = true; down(a[1], a[2]); } else if (a[0] === 'do') act(a[1]);
+  else if (a[0] === 'blue') blue[a[1]](...a.slice(2));
   else if (a[0] === 'full') document.documentElement.classList.toggle('wholeScreen', a[1]); else window.fromNative?.(...a);
 });
+
+// Nobody found after a while: say what to try.
+let lonely; const help = el('div', { id: 'lonely', hidden: true }); $('nearby').before(help);
+function alone(yes) {
+  clearTimeout(lonely); help.hidden = true; if (!yes || !canBlue) return;
+  lonely = setTimeout(() => { help.replaceChildren(...link === 'wifi' ? [el('button', { type: 'button', onclick: () => setLink('blue') }, T('Can’t find the phone? Try Bluetooth'))] : [T('The phone needs SHAKE!! 7.5.1 or newer, open on the screen, with Bluetooth on.')]); help.hidden = false; }, 12000);
+}
+function setLink(to) { if (link === to) return; link = to; save('link', to); native.link(to); app.relabel(); alone(true); }
 
 const face = (...a) => window.Desk.face(...a);
 // Newer Macs can open emoji with fn. Said once, and it's in Settings too.
@@ -87,18 +101,20 @@ const hint = () => key === 'fn' && native.info().globe && tip();
 const MENU = ['Settings', 'Envelope', 'Text', 'Photo or video', 'My camera', 'Audio', 'Status', 'Sticker', 'Take it out', 'Shake!', 'Edit', 'View', 'Make', 'Stuff', 'Duals', 'People', 'Timeline', 'Window'];
 const showKey = () => { $('fnKey').firstChild.textContent = key === 'fn' ? 'fn' : T('Space'); $('fnKey').classList.toggle('wide', key !== 'fn'); pips(0); };
 window.Desk = {
-  old: native.legacy, put,
-  ready(a) { app = a; showKey(); if (key === 'fn' && !read('fnTip', false) && native.info().globe) { const t = tip(); t.append(el('button', { type: 'button', onclick: () => { save('fnTip', true); t.remove(); } }, T('Got it'))); $('v-shake').append(t); } },
-  near(list) { $('nearby').replaceChildren(...list.map(w => el('div', { className: 'who' }, face(w), el('span', {}, w.name)))); },
+  old: native.legacy, put, blue,
+  ready(a) { app = a; showKey(); alone(true); if (key === 'fn' && !read('fnTip', false) && native.info().globe) { const t = tip(); t.append(el('button', { type: 'button', onclick: () => { save('fnTip', true); t.remove(); } }, T('Got it'))); $('v-shake').append(t); } },
+  near(list) { if (!list.length !== !$('nearby').childElementCount) alone(!list.length); $('nearby').replaceChildren(...list.map(w => el('div', { className: 'who' }, face(w), el('span', {}, w.name)))); },
   drawn(now) { const { me, dualPick } = now; window.Desk.drawn.last = now; $('meChip').replaceChildren(face(me), el('span', {}, me.name)); for (const g of $('games').children) g.setAttribute('aria-pressed', String(g.id === 'g-' + dualPick)); },
   relabel() {
     showKey(); window.Desk.drawn.last && setTimeout(() => window.Desk.drawn(window.Desk.drawn.last)); native.menu(Object.fromEntries(MENU.map(s => [s, T(s)]))); const g = $('games'); g.style.setProperty('--two', JSON.stringify(T('For two'))); g.style.setProperty('--one', JSON.stringify(T('For one')));
     for (const e of document.querySelectorAll('[data-t]')) e.textContent = T(e.dataset.t); $('openSet').title = T('Settings');
   },
-  // For Settings: which key to spam.
+  // For Settings: how to find friends, and which key to spam.
   keys() {
+    const way = el('div', { className: 'pick3' }), show = () => way.replaceChildren(...[['wifi', 'Wi-Fi'], ['blue', 'Bluetooth']].map(([k, name]) => el('button', { id: 'link-' + k, type: 'button', ariaPressed: String(k === link), disabled: k === 'blue' && !canBlue, onclick: () => { setLink(k); show(); } }, name))); show();
+    const links = el('div', { className: 'setBox' }, el('b', {}, T('How to find friends')), canBlue ? T('Wi-Fi is the fastest. Bluetooth needs no Wi-Fi, but it only finds phones, and videos take a while.') : T('Bluetooth needs OS X 10.10 or newer.'), way);
     const row = el('div', { className: 'pick3' }), draw = () => row.replaceChildren(...Object.keys(KEYS).map(k => el('button', { id: 'key-' + k, type: 'button', ariaPressed: String(k === key), onclick: () => { key = k; save('key', k); app.relabel(); draw(); } }, k === 'fn' ? 'fn' : T('Space')))); draw();
-    return el('div', { className: 'setBox' }, el('b', {}, T('Key to spam')), T('No fn key on your keyboard? Pick Space.'), row, hint());
+    return [links, el('div', { className: 'setBox' }, el('b', {}, T('Key to spam')), T('No fn key on your keyboard? Pick Space.'), row, hint())];
   },
 };
 document.title = 'SHAKE!!';

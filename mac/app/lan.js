@@ -11,13 +11,15 @@ class Lan {
   constructor(o) { // { incoming: folder, event(...), kind }
     this.incoming = o.incoming; this.event = o.event; this.kind = o.kind || 'mac'; this.port = o.port || PORT;
     this.tag = crypto.randomBytes(8).toString('hex'); // new every launch, so it can't be used to follow anyone
-    this.found = new Map(); this.links = new Map(); this.trying = new Set(); this.allowed = new Set(); this.on = false;
+    this.found = new Map(); this.links = new Map(); this.trying = new Set(); this.allowed = new Set(); this.on = false; this.mode = 'wifi'; // or 'blue': then blue.js brings the links
   }
   start() {
     if (this.on) return; this.on = true;
+    if (this.mode === 'blue') { this.timer = setInterval(() => this.pings(), EVERY); return void this.event('state', true, ''); }
     this.server = net.createServer(s => this.meet(s, null));
     this.server.on('error', () => this.event('state', false, 'Turn on Bluetooth and Wi-Fi'));
-    this.server.listen(0, '0.0.0.0', () => {
+    const server = this.server; server.listen(0, '0.0.0.0', () => {
+      if (this.server !== server) return; // switched over meanwhile
       const u = this.udp = dgram.createSocket({ type: 'udp4', reuseAddr: true });
       u.on('error', e => { console.warn('lan', e.message); try { u.close(); } catch (x) {} this.udp = null; });
       u.on('message', (b, from) => this.hear(b, from));
@@ -27,7 +29,7 @@ class Lan {
   }
   stop() {
     this.on = false; clearInterval(this.timer); if (this.udp) try { this.udp.close(); } catch (x) {} this.udp = null;
-    if (this.server) this.server.close(); for (const l of Array.from(this.links.values())) l.sock.destroy(); this.found.clear();
+    if (this.server) this.server.close(); this.server = null; for (const l of Array.from(this.links.values())) l.sock.destroy(); this.found.clear();
   }
   // Every address this Mac has on a network, and where to shout on it.
   nets() {
@@ -53,7 +55,10 @@ class Lan {
       const mine = f.kind === this.kind ? this.tag < tag : this.kind === 'mac';
       if (mine || now - f.first > 6000) this.ring(tag, f);
     }
-    for (const l of this.links.values()) { if (now - l.heard > 12000) l.sock.destroy(); else this.frame(l, PING, Buffer.alloc(0)); }
+    this.pings();
+  }
+  pings() {
+    const now = Date.now(); for (const l of this.links.values()) { if (now - l.heard > 12000) l.sock.destroy(); else this.frame(l, PING, Buffer.alloc(0)); }
   }
   hear(b, from) {
     let m; try { m = JSON.parse(b.toString()); } catch (x) { return; }
@@ -66,15 +71,15 @@ class Lan {
   ring(tag, f) {
     this.trying.add(tag); const s = net.connect(f.port, f.host);
     const done = () => this.trying.delete(tag); s.once('close', done); s.setTimeout(6000, () => { if (!this.links.has(tag)) s.destroy(); });
-    s.once('connect', () => this.meet(s, tag));
+    s.once('connect', () => { if (this.on && this.mode === 'wifi') this.meet(s, tag); else s.destroy(); });
     s.on('error', () => {});
   }
   // Both sides say who they are and swap one-time public keys.
-  meet(sock, expect) {
-    sock.setNoDelay(true); sock.on('error', () => {});
-    const dh = crypto.createECDH('prime256v1'), pub = dh.generateKeys(), l = { sock, buf: Buffer.alloc(0), ready: false, heard: Date.now(), sent: 0, got: 0, files: new Map(), out: new Map() };
+  meet(sock, expect, slow) {
+    if (!slow) sock.setNoDelay(true); sock.on('error', () => {});
+    const dh = crypto.createECDH('prime256v1'), pub = dh.generateKeys(), l = { sock, slow, buf: Buffer.alloc(0), ready: false, heard: Date.now(), sent: 0, got: 0, files: new Map(), out: new Map() };
     const raw = Buffer.from(JSON.stringify({ v: 1, tag: this.tag, kind: this.kind, pub: pub.toString('base64') })), n = Buffer.alloc(4); n.writeUInt32BE(raw.length, 0); sock.write(Buffer.concat([n, raw]));
-    const late = setTimeout(() => { if (!l.ready) sock.destroy(); }, 6000);
+    const late = setTimeout(() => { if (!l.ready) sock.destroy(); }, slow ? 15000 : 6000);
     const open = b => {
       const m = JSON.parse(b.toString()), them = Buffer.from(String(m.pub), 'base64');
       if (m.v !== 1 || !/^[0-9a-f]{16}$/.test(m.tag) || m.tag === this.tag || (expect && m.tag !== expect) || this.links.has(m.tag)) throw new Error('no');
@@ -139,8 +144,8 @@ class Lan {
     l.out.set(id, stop); this.frame(l, START, Buffer.from(JSON.stringify({ id, size })));
     const next = () => {
       if (over || l.gone) return stop();
-      const b = Buffer.alloc(CHUNK);
-      fs.read(fd, b, 0, CHUNK, at, (e, n) => {
+      const size = l.slow ? 2048 : CHUNK, b = Buffer.alloc(size); // small pieces over Bluetooth, so messages can slip in
+      fs.read(fd, b, 0, size, at, (e, n) => {
         if (over) return; if (e || l.gone) { this.frame(l, CANCEL, Buffer.from(id)); return stop(); }
         if (!n) { this.frame(l, END, Buffer.from(id)); return stop(); }
         at += n; if (this.frame(l, CHUNKS, Buffer.concat([num, b.slice(0, n)]))) setImmediate(next); else l.sock.once('drain', next);

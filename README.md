@@ -30,6 +30,7 @@ The web version below also covers iPhones, but needs a computer or host. The app
 `mac/` is SHAKE!! as a desktop app: places on the left, what you're doing in the middle, the envelope always on the right. Spamming fn (or Space) is the shake, and ← → are the moves. It uses the same files as the phone (`public/`), with its own page, styles and words in `mac/page/`.
 
 - `mac/app/lan.js` links Macs to each other and to Android phones (`Lan.java`) on the same Wi-Fi: found by UDP on port 53117, then one encrypted TCP link each. Phones still find other phones by radio. Nothing is sent to the internet.
+- Settings can switch the Mac from Wi-Fi to Bluetooth, for networks that keep devices apart. The Mac calls the phone (`mac/page/blue.js`, `mac/app/blue.js`, and `Blue.java` on the phone), and the same encrypted link runs over it. It only reaches phones, and needs OS X 10.10. The phone answers both ways, so it has no setting.
 - `mac/app/fn.c` is the small helper that asks macOS whether fn is down, because web pages never hear about it. It never looks at what's typed.
 - Two downloads: macOS 11 and newer (Electron 37, Intel and Apple chips), and OS X 10.9 to macOS 10.15 (Electron 3, the last one that runs there). `mac/build.mjs` rewrites the page for that older engine. Under 10.9, `mac/launcher/SHAKE` opens a page saying it's unsupported.
 - To rebuild, on Linux: `python3 mac/build.py <work folder> <out folder>` (what goes in the work folder is written at the top of that file).

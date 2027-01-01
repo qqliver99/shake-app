@@ -19,3 +19,10 @@ test('Macs and phones link up over Wi-Fi, and only friends may send files', asyn
   p.l.allow(from, true); const id = a.l.sendFile(to, file); await until(() => p.ev.some(e => e[0] === 'file' && e[1] === id)); assert.deepEqual(readFileSync(path.join(p.dir, id)), data);
   b.l.stop(); await until(() => a.ev.some(e => e[0] === 'down')); all.forEach(l => l.stop());
 });
+test('Bluetooth packets carry a link both ways, and a lost one ends it', async () => {
+  const { Pipe } = createRequire(import.meta.url)('../mac/app/blue.js'); let heard = 0; const got = [], ack = () => p.hear(Buffer.from([2, (heard - 1) & 255]));
+  const p = new Pipe(b => { if (b[0] !== 1) return; assert.equal(b[1], heard & 255); assert.ok(b.length <= 182); heard++; got.push(b.subarray(2)); if (heard % 4 === 0) setImmediate(ack); }, () => {});
+  p.hear(Buffer.from([3, 0, 182])); const data = randomBytes(180 * 400); await new Promise(r => p.write(data, r)); assert.deepEqual(Buffer.concat(got), data);
+  const back = []; p.on('data', d => back.push(d)); for (let i = 0; i < 300; i++) p.hear(Buffer.from([1, i & 255, i & 255])); await new Promise(r => setTimeout(r, 20)); assert.equal(Buffer.concat(back).length, 300);
+  const ended = new Promise(r => p.on('close', r)); p.hear(Buffer.from([1, 99, 0])); await ended;
+});

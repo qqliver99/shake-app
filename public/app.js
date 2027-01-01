@@ -772,7 +772,7 @@ function settings() {
     !desk && row('buzz', T('Vibration'), T('Buzz when things happen'), 'buzz', read('buzz', true), v => { buzzOn(v); buzz(60); }),
     row('gameButtons', T('Buttons in games'), T('Tap instead of shaking in Duals'), 'gameButtons', gameButtons, v => { gameButtons = v; }),
     !desk?.old && row('glass', T('Liquid glass'), T('See-through, shiny buttons and bars'), 'glass', read('glass', false), glass),
-    el('div', { className: 'setBox' }, el('b', {}, T('How hard to shake')), T('Light if it misses your shakes, Hard if it goes off by itself.'), how), desk?.keys(),
+    el('div', { className: 'setBox' }, el('b', {}, T('How hard to shake')), T('Light if it misses your shakes, Hard if it goes off by itself.'), how), ...desk?.keys() ?? [],
     el('button', { id: 'pickLang', className: 'setBtn', onclick: () => languages(settings) }, '🌐 ', T('Language'), ': ', LANGS[lang()]),
     el('button', { id: 'watchIntro', className: 'setBtn', onclick: replay }, T('Watch the update video again')),
     el('button', { id: 'readTerms', className: 'setBtn', onclick: () => sheet(el('h2', {}, T('Terms and conditions')), termsText(), el('button', { className: 'big', onclick: settings }, T('Back'))) }, T('Terms and conditions')),

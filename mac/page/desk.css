@@ -54,6 +54,7 @@ html:not(.kb) :focus-visible{outline:none}
 #edit .camLow,#cam .camLow{pointer-events:none}#panel button{min-height:38px}
 .reelItem{max-width:none}.round{min-height:50px}
 .stickers{grid-template-columns:repeat(5,minmax(0,1fr))}
+#lonely{padding:4px 12px 8px;font-size:13px;line-height:1.35;color:#ffffffc4}#lonely button{padding:8px 12px;font-size:13px;line-height:1.25;text-align:left;border-radius:10px;background:#ffffff26;color:#fff;box-shadow:none}#link-blue[disabled]{opacity:.45}
 /* see-through (the Liquid glass switch) */
 #tabs{position:static;max-width:none;margin:0;box-shadow:none}#net{box-shadow:none}#tabs,#net{-webkit-backdrop-filter:none;backdrop-filter:none}.bends #tabs{backdrop-filter:none}#v-shake{padding-bottom:30px}#meChip,#zone{box-shadow:none}
 .glass #bar{background:#1a1208b0;box-shadow:inset -1px 0 0 #ffffff3d}.glass #dock{background:#ffffff4d;box-shadow:inset 1px 0 0 #fff9}.glass #kinds button{box-shadow:inset 0 1px 1px #fffc,inset 0 -14px 20px #ffffff26,0 8px 20px #7a380033}.glass #tabs [aria-current=page]{background:linear-gradient(#fffc,#ffe98acc);color:var(--ink);box-shadow:inset 0 1px 1px #fff}.glass #zone{background:#ffffff52;border-color:#fffc}.glass #tlHead{background:#ffdf3ae6}.glass #fnKey{background:#ffffffb8;box-shadow:inset 0 2px 3px #fff}.glass #openSet{background:#ffffff33;color:#fff}

@@ -8,7 +8,7 @@ import os, plistlib, shutil, subprocess, sys
 import seal
 from pathlib import Path
 from PIL import Image, ImageDraw
-HERE = Path(__file__).resolve().parent; WORK, OUT = (Path(a).resolve() for a in sys.argv[1:3]); VERSION = '7.5'
+HERE = Path(__file__).resolve().parent; WORK, OUT = (Path(a).resolve() for a in sys.argv[1:3]); VERSION = '7.5.1'
 KEEP = {'en', 'es', 'es_419', 'fr', 'de', 'it', 'pt_BR', 'pt_PT', 'hi', 'ja', 'ko', 'zh_CN'}
 MAGIC = {b'\xcf\xfa\xed\xfe', b'\xca\xfe\xba\xbe'}
 run = lambda *a, **k: subprocess.run([str(x) for x in a], check=True, **k)
@@ -16,7 +16,7 @@ def macho(p): return p.is_file() and not p.is_symlink() and p.open('rb').read(4)
 
 def page():
     at = WORK / 'app'; at.mkdir(exist_ok=True)
-    for f in ('main.js', 'lan.js', 'preload.js', 'package.json'): shutil.copy(HERE / 'app' / f, at / f)
+    for f in ('main.js', 'lan.js', 'blue.js', 'preload.js', 'package.json'): shutil.copy(HERE / 'app' / f, at / f)
     run('node', HERE / 'build.mjs', WORK / 'nm', at); return at
 
 def icon():
@@ -34,14 +34,15 @@ def helper(arch, least):
 
 def dress(app, exe, least, page_from, gone):
     c = app / 'Contents'; res = c / 'Resources'; f = c / 'Info.plist'; p = plistlib.loads(f.read_bytes())
-    for k in ('ElectronAsarIntegrity', 'LSMinimumSystemVersion', 'DTSDKName', 'DTSDKBuild', 'DTXcode', 'DTXcodeBuild', 'NSBluetoothAlwaysUsageDescription', 'NSBluetoothPeripheralUsageDescription', 'NSAudioCaptureUsageDescription', 'NSAppTransportSecurity'): p.pop(k, None)
-    p.update(CFBundleName='SHAKE!!', CFBundleDisplayName='SHAKE!!', CFBundleIdentifier='app.shake.mac', CFBundleExecutable=exe, CFBundleIconFile='shake.icns', CFBundleShortVersionString=VERSION, CFBundleVersion='7.5.0', LSApplicationCategoryType='public.app-category.social-networking', NSHighResolutionCapable=True, NSHumanReadableCopyright='',
+    for k in ('ElectronAsarIntegrity', 'LSMinimumSystemVersion', 'DTSDKName', 'DTSDKBuild', 'DTXcode', 'DTXcodeBuild', 'NSAudioCaptureUsageDescription', 'NSAppTransportSecurity'): p.pop(k, None)
+    p.update(CFBundleName='SHAKE!!', CFBundleDisplayName='SHAKE!!', CFBundleIdentifier='app.shake.mac', CFBundleExecutable=exe, CFBundleIconFile='shake.icns', CFBundleShortVersionString=VERSION, CFBundleVersion=VERSION, LSApplicationCategoryType='public.app-category.social-networking', NSHighResolutionCapable=True, NSHumanReadableCopyright='',
+        NSBluetoothAlwaysUsageDescription='SHAKE!! uses Bluetooth to reach phones near you, if you pick it in Settings.', NSBluetoothPeripheralUsageDescription='SHAKE!! uses Bluetooth to reach phones near you, if you pick it in Settings.',
         NSCameraUsageDescription='SHAKE!! uses the camera when you take a photo or video to send.', NSMicrophoneUsageDescription='SHAKE!! uses the microphone when you record a sound or video to send.', NSLocalNetworkUsageDescription='SHAKE!! finds friends on your Wi-Fi and sends things straight to them.')
     if least: p['LSMinimumSystemVersion'] = least
     f.write_bytes(plistlib.dumps(p)); shutil.copy(WORK / 'shake.icns', res / 'shake.icns')
     for x in ('electron.icns', 'default_app.asar'): (res / x).unlink(missing_ok=True)
     to = res / 'app'; to.mkdir()
-    for x in ('main.js', 'lan.js', 'preload.js', 'package.json'): shutil.copy(page_from / x, to / x)
+    for x in ('main.js', 'lan.js', 'blue.js', 'preload.js', 'package.json'): shutil.copy(page_from / x, to / x)
     shutil.copytree(page_from / gone, to / gone)
     for d in [res, *c.glob('Frameworks/Electron Framework.framework/Versions/A/Resources')]:
         for l in d.glob('*.lproj'):
@@ -61,7 +62,7 @@ def new(at):
     dress(app, 'SHAKE', '11.0', at, 'page'); m = app / 'Contents/MacOS'; (m / 'Electron').rename(m / 'SHAKE')
     run('llvm-lipo-18', '-create', helper('arm64', '11.0'), helper('x86_64', '11.0'), '-output', m / 'fnwatch'); (m / 'fnwatch').chmod(0o755)
     for h in (app / 'Contents/Frameworks').glob('*.app'): # Electron leaves these blank, and then they don't get signed as part of the app
-        f = h / 'Contents/Info.plist'; p = plistlib.loads(f.read_bytes()); p.update(CFBundleExecutable=h.stem, CFBundleName=h.stem, CFBundleDisplayName=h.stem, CFBundleIdentifier='app.shake.mac.helper' + h.stem[15:].lower().replace(' (', '.').replace(')', ''), CFBundleShortVersionString=VERSION, CFBundleVersion='7.5.0'); f.write_bytes(plistlib.dumps(p))
+        f = h / 'Contents/Info.plist'; p = plistlib.loads(f.read_bytes()); p.update(CFBundleExecutable=h.stem, CFBundleName=h.stem, CFBundleDisplayName=h.stem, CFBundleIdentifier='app.shake.mac.helper' + h.stem[15:].lower().replace(' (', '.').replace(')', ''), CFBundleShortVersionString=VERSION, CFBundleVersion=VERSION); f.write_bytes(plistlib.dumps(p))
     run(WORK / 'rc/rcodesign', 'sign', app, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); seal.seal(app); seal.check(app); return d
 
 def old(at):

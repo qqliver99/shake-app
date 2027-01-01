@@ -23,7 +23,7 @@ import javax.crypto.*;
 import javax.crypto.spec.*;
 import org.json.JSONObject;
 
-/** Links to Macs with SHAKE!! open on the same Wi-Fi. Phones find each other with Radio instead. The other end is mac/app/lan.js, and everything after the first hello is encrypted. */
+/** Links to Macs with SHAKE!! open, on the same Wi-Fi or by Bluetooth (Blue.java), whichever the Mac is set to. Phones find each other with Radio instead. The other end is mac/app/lan.js, and everything after the first hello is encrypted. */
 class Lan {
     static final String MARK = "lan:"; // how these links are told apart from the radio's
     private static final int PORT = 53117, TEXT = 1, START = 2, CHUNK = 3, END = 4, CANCEL = 5, PING = 0, BIG = 4 * 1048576;
@@ -58,18 +58,28 @@ class Lan {
         l.sending.add(String.valueOf(id)); l.files.execute(() -> l.pump(id, in, size)); return String.valueOf(id);
     }
 
+    /** What a link runs over. */
+    interface Wire { InputStream in() throws IOException; OutputStream out() throws IOException; void timeout(int ms) throws IOException; void close(); boolean slow(); }
+    private static Wire wire(Socket s) { return new Wire() {
+        @Override public InputStream in() throws IOException { s.setTcpNoDelay(true); return s.getInputStream(); }
+        @Override public OutputStream out() throws IOException { return s.getOutputStream(); }
+        @Override public void timeout(int ms) throws IOException { s.setSoTimeout(ms); }
+        @Override public void close() { try { s.close(); } catch (IOException ignored) {} }
+        @Override public boolean slow() { return false; }
+    }; }
     /** From start() to stop(). */
     private class Run {
-        final ExecutorService pool = Executors.newCachedThreadPool(); volatile boolean closed; ServerSocket server; MulticastSocket udp;
+        final ExecutorService pool = Executors.newCachedThreadPool(); volatile boolean closed; ServerSocket server; MulticastSocket udp; final Blue blue = new Blue(context, w -> go(() -> new Link(this, w, null).run()));
         final Map<String, Object[]> found = new ConcurrentHashMap<>(); // tag -> address, port, last heard, first heard
         void go(Runnable r) { try { pool.execute(r); } catch (RejectedExecutionException ignored) {} }
-        void close() { closed = true; try { if (server != null) server.close(); } catch (IOException ignored) {} if (udp != null) udp.close(); pool.shutdownNow(); }
+        void close() { closed = true; blue.stop(); try { if (server != null) server.close(); } catch (IOException ignored) {} if (udp != null) udp.close(); pool.shutdownNow(); }
         void listen() {
+            blue.start(); go(() -> { while (!closed) { blue.check(); for (Link l : links.values()) { if (System.currentTimeMillis() - l.heard > 12000) l.close(); else l.write(PING, new byte[0]); } nap(2000); } });
             try {
                 server = new ServerSocket(0); udp = new MulticastSocket(null); udp.setReuseAddress(true); udp.bind(new InetSocketAddress(PORT)); udp.setBroadcast(true); udp.setTimeToLive(1);
                 if (closed) { close(); return; }
             } catch (IOException e) { Log.w("shake", "lan", e); return; }
-            go(() -> { while (!closed) try { Socket s = server.accept(); go(() -> new Link(this, s, null).run()); } catch (IOException e) { if (closed) return; nap(500); } });
+            go(() -> { while (!closed) try { Socket s = server.accept(); go(() -> new Link(this, wire(s), null).run()); } catch (IOException e) { if (closed) return; nap(500); } });
             go(() -> { while (!closed) { try { tick(); } catch (Exception e) { Log.w("shake", "lan tick", e); } nap(2000); } });
             byte[] b = new byte[1024];
             while (!closed) try { DatagramPacket p = new DatagramPacket(b, b.length); udp.receive(p); hear(p); } catch (Exception e) { if (closed) return; nap(200); }
@@ -98,9 +108,8 @@ class Lan {
                 String t = f.getKey(); Object[] v = f.getValue();
                 if (now - (Long) v[2] > 9000) { found.remove(t); continue; }
                 if (links.containsKey(t) || now - (Long) v[3] < 6000 || !trying.add(t)) continue; // the Mac rings first
-                go(() -> { try { Socket s = new Socket(); try { onWifi(null, s); } catch (Exception ignored) {} s.connect(new InetSocketAddress((InetAddress) v[0], (Integer) v[1]), 5000); new Link(this, s, t).run(); } catch (Exception ignored) {} finally { trying.remove(t); } });
+                go(() -> { try { Socket s = new Socket(); try { onWifi(null, s); } catch (Exception ignored) {} s.connect(new InetSocketAddress((InetAddress) v[0], (Integer) v[1]), 5000); new Link(this, wire(s), t).run(); } catch (Exception ignored) {} finally { trying.remove(t); } });
             }
-            for (Link l : links.values()) { if (now - l.heard > 12000) l.close(); else l.write(PING, new byte[0]); }
             if (closed && voice != null) voice.close();
         }
         void hear(DatagramPacket p) throws Exception {
@@ -112,18 +121,19 @@ class Lan {
     }
 
     private class Link {
-        final Run home; final Socket sock; final String expect; String who; volatile long heard = System.currentTimeMillis(); private volatile boolean gone;
+        final Run home; final Wire sock; final String expect; String who; volatile long heard = System.currentTimeMillis(); private volatile boolean gone;
         private SecretKeySpec write, read; private long sent, got; private DataOutputStream o;
         final ExecutorService voice = Executors.newSingleThreadExecutor(), files = Executors.newCachedThreadPool(); final Set<String> sending = ConcurrentHashMap.newKeySet();
         private final Semaphore room = new Semaphore(8); // file pieces waiting at once, so messages don't queue behind a whole video
         private final Map<String, Object[]> arriving = new HashMap<>(); // id -> stream, size, so far, last told
-        Link(Run home, Socket s, String expect) { this.home = home; sock = s; this.expect = expect; }
+        Link(Run home, Wire s, String expect) { this.home = home; sock = s; this.expect = expect; }
         String ep() { return MARK + who; }
-        void close() { gone = true; try { sock.close(); } catch (IOException ignored) {} voice.shutdown(); files.shutdownNow(); }
+        void close() { gone = true; sock.close(); voice.shutdown(); files.shutdownNow(); }
 
         void run() {
             try {
-                sock.setTcpNoDelay(true); sock.setSoTimeout(6000); DataInputStream i = new DataInputStream(new BufferedInputStream(sock.getInputStream(), 1 << 17)); o = new DataOutputStream(new BufferedOutputStream(sock.getOutputStream(), 1 << 17));
+                sock.timeout(6000); o = new DataOutputStream(new BufferedOutputStream(sock.out(), 1 << 17));
+                DataInputStream i = new DataInputStream(new BufferedInputStream(new FilterInputStream(sock.in()) { @Override public int read(byte[] b, int at, int n) throws IOException { int k = super.read(b, at, n); heard = System.currentTimeMillis(); return k; } }, 1 << 17));
                 KeyPairGenerator g = KeyPairGenerator.getInstance("EC"); g.initialize(new ECGenParameterSpec("secp256r1")); KeyPair mine = g.generateKeyPair(); byte[] pub = point((ECPublicKey) mine.getPublic());
                 byte[] hi = new JSONObject().put("v", 1).put("tag", tag).put("kind", "phone").put("pub", Base64.encodeToString(pub, Base64.NO_WRAP)).toString().getBytes(StandardCharsets.UTF_8);
                 o.writeInt(hi.length); o.write(hi); o.flush();
@@ -132,8 +142,8 @@ class Lan {
                 KeyAgreement k = KeyAgreement.getInstance("ECDH"); k.init(mine.getPrivate()); k.doPhase(KeyFactory.getInstance("EC").generatePublic(new ECPublicKeySpec(at(them), ((ECPublicKey) mine.getPublic()).getParams())), true); byte[] shared = k.generateSecret();
                 write = key(shared, pub, them); read = key(shared, them, pub); who = t;
                 if (home.closed || links.putIfAbsent(t, this) != null) return;
-                sock.setSoTimeout(15000); event(home, "up", ep());
-                while (!gone) { byte[] f = frame(i, BIG); heard = System.currentTimeMillis(); take(open(f)); }
+                sock.timeout(15000); event(home, "up", ep());
+                while (!gone) { byte[] f = frame(i, BIG); take(open(f)); }
             } catch (Exception e) { if (!(e instanceof IOException)) Log.w("shake", "lan link", e); }
             finally {
                 close(); for (String id : new ArrayList<>(arriving.keySet())) finish(id, false);
@@ -153,7 +163,7 @@ class Lan {
         void pump(long id, InputStream from, long size) {
             String name = String.valueOf(id); byte[] n = name.getBytes(StandardCharsets.UTF_8);
             try (InputStream in = from) {
-                write(START, new JSONObject().put("id", name).put("size", size).toString().getBytes(StandardCharsets.UTF_8)); byte[] b = new byte[65536]; int k;
+                write(START, new JSONObject().put("id", name).put("size", size).toString().getBytes(StandardCharsets.UTF_8)); byte[] b = new byte[sock.slow() ? 2048 : 65536]; int k; // small pieces over Bluetooth, so messages can slip in
                 while (sending.contains(name) && !gone && (k = in.read(b)) > 0) { room.acquire(); write(CHUNK, ByteBuffer.allocate(8 + k).putLong(id).put(b, 0, k).array(), room::release); }
                 if (sending.remove(name)) write(END, n);
             } catch (Exception e) { write(CANCEL, n); }
