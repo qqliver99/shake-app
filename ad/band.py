@@ -1,7 +1,7 @@
 # The instruments for the ads, made from tones and noise. add() puts a sound at a time; finish() adds the room and writes the file.
-import numpy as np, soundfile as sf
+import os, numpy as np, soundfile as sf
 from scipy.signal import lfilter, butter
-R = 48000; LEN = 24.5; N = int(LEN * R); rng = np.random.default_rng(7); out = np.zeros((N + 3 * R, 2))
+R = 48000; LEN = float(os.environ.get('AD_LEN', 24.5)); N = int(LEN * R); rng = np.random.default_rng(7); out = np.zeros((N + 3 * R, 2))
 hz = lambda m: 440 * 2 ** ((m - 69) / 12); T = lambda d: np.arange(int(d * R)) / R
 def add(t, s, vol, pan=0.):
     i = int(t * R)
