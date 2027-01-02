@@ -12,12 +12,12 @@ import org.json.*;
 /** The running app, apart from what's on the screen: who you are, who you know, what you got and what's waiting to go. Main thread only. */
 class Core implements Mesh.On {
     /** What the screen does when something happens. */
-    interface Screen { void redraw(); void meet(JSONObject who); void close(); void arrived(JSONObject rec); void say(String s); void home(); void dual(JSONObject m); }
+    interface Screen { void redraw(); void meet(JSONObject who); void close(); void arrived(JSONObject rec); void say(String s); void home(); void dual(JSONObject m); boolean ring(JSONObject r); void unring(String id); boolean calling(JSONObject c); }
     private static Core one; static Core get(Context c) { if (one == null) one = new Core(c.getApplicationContext()); return one; }
     static final String[] HUES = {"#e5133f", "#0a5bd6", "#0b6b4f", "#b34700", "#7a1f8a", "#1a1208"};
 
     final Context app; final SharedPreferences prefs; private final Handler main = new Handler(Looper.getMainLooper());
-    final File out, in, kept; private Lan lan; Mesh mesh; final Feed feed; Screen screen; private boolean shown;
+    final File out, in, kept; private Lan lan; Mesh mesh; final Feed feed; final Far.Book book; Screen screen; private boolean shown;
     JSONObject me, pals, gave; final List<JSONObject> stuff = new ArrayList<JSONObject>(), outbox = new ArrayList<JSONObject>(); String say; boolean wifi = true, offline; String blue = ""; int unseen, posts;
     private final Map<String, String> posting = new HashMap<String, String>(); // thing -> the waiting entry it belongs to, while it's on its way
     private final Map<String, Boolean> files = new HashMap<String, Boolean>(); private final Map<String, JSONObject> wants = new HashMap<String, JSONObject>(); private final Set<String> flight = new HashSet<String>(); private long slowest;
@@ -28,7 +28,7 @@ class Core implements Mesh.On {
         Set<String> waiting = new HashSet<String>(); for (JSONObject o : outbox) { JSONArray a = o.optJSONArray("items"); for (int i = 0; i < a.length(); i++) waiting.add(a.optJSONObject(i).optString("file")); }
         for (File f : out.listFiles()) if (!waiting.contains(f.getPath())) f.delete();
         String dev = prefs.getString("dev", ""); if (dev.length() == 0) prefs.edit().putString("dev", dev = Util.hex(Curve.random(8))).commit();
-        lan = new Lan(c, in, dev, (what, a, b, n) -> radio(what, a, b, n)); if (ready()) join();
+        Far.load(c); book = new Far.Book(prefs); lan = new Lan(c, in, dev, book, (what, a, b, n) -> radio(what, a, b, n)); if (ready()) join();
     }
     private File dir(String n) { File f = new File(app.getFilesDir(), n); f.mkdirs(); return f; }
     private JSONObject json(String k) { try { return new JSONObject(prefs.getString(k, "{}")); } catch (JSONException e) { return new JSONObject(); } }
@@ -39,9 +39,10 @@ class Core implements Mesh.On {
     boolean ready() { return me.has("key") && me.optString("name").length() > 0; }
     void setMe(JSONObject changes) {
         try { if (!me.has("key")) { me.put("key", Util.hex(Curve.random(24))); me.put("hue", Curve.random(1)[0] & 3); } for (Iterator<?> i = changes.keys(); i.hasNext(); ) { String k = (String) i.next(); me.put(k, changes.get(k)); } } catch (JSONException ignored) {}
-        prefs.edit().putString("me", me.toString()).commit(); if (mesh == null) { join(); if (shown) start(); } else mesh.profile(); redraw();
+        prefs.edit().putString("me", me.toString()).commit(); if (mesh == null) { join(); if (shown) start(); } else { mesh.profile(); card4far(); } redraw();
     }
-    private void join() { mesh = new Mesh(lan, Util.sha(me.optString("key")).substring(0, 16), this); }
+    private void join() { mesh = new Mesh(lan, Util.sha(me.optString("key")).substring(0, 16), this); card4far(); }
+    private void card4far() { lan.far.me = Mesh.o("id", mesh.id, "name", me.optString("name"), "hue", me.optInt("hue")); }
 
     // ---------- the screen comes and goes ----------
     private final Runnable sleep = () -> { if (!shown) { lan.stop(); lan.far.stop(); } };
@@ -50,11 +51,27 @@ class Core implements Mesh.On {
         if (!yes && screen != s) return; shown = yes; if (yes) screen = s; main.removeCallbacks(sleep);
         if (yes) { if (mesh != null) start(); New.unnote(app); } else main.postDelayed(sleep, 60000); // picking a photo also leaves the screen, so it stays connected for a minute
     }
-    private void start() { lan.start(how()); if (net()) lan.far.start(code()); }
+    private void start() { lan.start(how()); if (!net()) return; if (book.number().length() == 0 && Far.guess() > 0) book.number(Far.newNumber(Far.guess(), null)); lan.far.start(); String n = prefs.getString("calling", ""); if (n.length() > 0) lan.far.dial(n); }
     /** Friends far away. Still being tried out, so it's off until someone switches it on. */
     boolean net() { return prefs.getBoolean("net", false); } boolean online;
-    String code() { String c = Far.cleanCode(prefs.getString("code", "")); if (c.length() == 0) prefs.edit().putString("code", c = Far.newCode()).commit(); return c; }
-    void net(boolean yes, String code) { prefs.edit().putBoolean("net", yes).putString("code", code).commit(); lan.far.stop(); online = false; if (shown && mesh != null) start(); redraw(); }
+    void net(boolean yes) { prefs.edit().putBoolean("net", yes).commit(); lan.far.stop(); online = false; calling = null; rings.clear(); if (shown && mesh != null) start(); redraw(); }
+    /** My number, or nothing until a country is picked. */
+    String number() { String n = book.number(); return n.length() == 0 ? "" : n + "1"; }
+    void country(int c) { String n = book.number(); lan.far.renumber(Far.newNumber(c, n.length() == 0 ? null : n.substring(7))); }
+    void newNumber() { lan.far.renumber(Far.newNumber(Far.countryOf(book.number()), null)); }
+    JSONObject calling; private final List<JSONObject> rings = new ArrayList<JSONObject>(); // how my own call is going, and who waits for a yes or no
+    void dial(String n) { prefs.edit().putString("calling", n).commit(); calling = null; lan.far.dial(n); }
+    void hang() { prefs.edit().putString("calling", "").commit(); calling = null; lan.far.hang(); }
+    void answer(String id, String say) { for (Iterator<JSONObject> i = rings.iterator(); i.hasNext(); ) { JSONObject r = i.next(); if (!r.optString("id").equals(id)) continue; i.remove(); lan.far.answer(id, say); if (say.equals("yes")) hint("Connected with " + r.optString("name") + "!"); else if (say.equals("block")) hint("Blocked. They won't be told."); } main.postDelayed(ringing, 600); }
+    /** One at a time, and never in the middle of something else. */
+    private final Runnable ringing = new Runnable() { public void run() { main.removeCallbacks(this); if (!rings.isEmpty() && (!shown || !screen.ring(rings.get(0)))) main.postDelayed(this, 1000); } };
+    private void line(String what, String a) {
+        if (what.equals("unring")) { for (Iterator<JSONObject> i = rings.iterator(); i.hasNext(); ) if (i.next().optString("id").equals(a)) i.remove(); if (screen != null) screen.unring(a); return; }
+        JSONObject m; try { m = new JSONObject(a); } catch (JSONException e) { return; } String at = m.optString("at");
+        if (what.equals("ring")) { rings.add(m); buzz(200); if (shown && rings.size() == 1 && screen.ring(m)) return; note(m.optString("name") + " wants to connect", "Touch to answer"); ringing.run(); }
+        else if (what.equals("friend")) { String id = m.optString("id"); JSONObject p = pal(id); if (p == null || Thing.str(p, "k") == null) secret(id, m.optString("secret")); remember(Mesh.o("id", id, "name", m.optString("name"), "hue", m.optInt("hue"))); }
+        else { boolean was = calling != null; calling = at.matches("ring|wait") ? m : null; if (at.matches("yes|no")) prefs.edit().putString("calling", "").commit(); if (at.equals("ring") || at.equals("wait") && !was || at.length() == 0) return; if (screen == null || !shown || !screen.calling(m)) note(at.equals("yes") ? "Connected with " + m.optString("name") + "!" : at.equals("no") ? "They said no." : "Ringing. Waiting for a yes...", ""); }
+    }
     /** "wifi", "blue" or "both". */
     String how() { return prefs.getString("how", "wifi"); }
     void how(String s) { if (s.equals(how())) return; prefs.edit().putString("how", s).commit(); lan.stop(); wifi = true; offline = false; blue = ""; if (shown && mesh != null) lan.start(s); redraw(); }
@@ -75,7 +92,7 @@ class Core implements Mesh.On {
 
     private void radio(String what, String a, String b, double n) {
         if (what.equals("up")) mesh.up(a); else if (what.equals("down")) mesh.down(a); else if (what.equals("msg")) mesh.hear(a, b);
-        else if (what.equals("wifi")) { boolean w = a != null; if (w != wifi || offline) { wifi = w; offline = false; redraw(); } } else if (what.equals("online")) { online = a != null; redraw(); } else if (what.equals("toobig")) { if (shown) screen.say("Too big for the internet. The limit is " + a + " MB."); } else if (what.equals("blue")) { blue = a; redraw(); } else if (what.equals("offline")) { offline = true; redraw(); }
+        else if (what.equals("wifi")) { boolean w = a != null; if (w != wifi || offline) { wifi = w; offline = false; redraw(); } } else if (what.equals("online")) { online = a != null; redraw(); } else if (what.matches("ring|unring|calling|friend")) line(what, a); else if (what.equals("toobig")) { if (shown) screen.say("Too big for the internet. The limit is " + a + " MB."); } else if (what.equals("blue")) { blue = a; redraw(); } else if (what.equals("offline")) { offline = true; redraw(); }
         else if (what.equals("progress")) { JSONObject r = wants.get(a); if (r != null) { put(r, "part", n); redraw(); } }
         else if (what.equals("file")) { JSONObject r = wants.remove(a); if (r != null) arrived(r, a, n == 1); else if (!feed.arrived(a, new File(in, a), n == 1)) files.put(a, n == 1); }
     }
@@ -92,7 +109,7 @@ class Core implements Mesh.On {
     private void remember(JSONObject w) { JSONObject p = pal(w.optString("id")); if (p == null) put(pals, w.optString("id"), p = new JSONObject()); for (Iterator<?> i = w.keys(); i.hasNext(); ) { String k = (String) i.next(); put(p, k, w.opt(k)); } put(p, "ts", System.currentTimeMillis()); savePals(); }
     public void meet(JSONObject who) { buzz(200); if (screen != null) screen.meet(who); else mesh.answer(false); }
     public void nomeet(String why) { if (screen != null) screen.close(); tell(why.equals("timeout") ? "Took too long. Shake again." : "Not connected."); }
-    public void miss(String why) { tell(why.equals("alone") ? net() ? "Nobody found yet. Open SHAKE!! on both sides, with the same code." : how().equals("wifi") ? "Nobody found yet. Open SHAKE!! on their phone, on the same Wi-Fi." : how().equals("blue") ? "Nobody found yet. Bluetooth can take a moment. Try Wi-Fi in Settings if it stays like this." : "Nobody found yet. Open SHAKE!! on their phone and stay close." : why.equals("crowd") ? "Too many people shaking! Try again, just you two." : why.equals("far") ? "Too far apart for one of your addresses. Move closer!" : net() ? "Nobody shook back. Far apart? Shake within 10 seconds." : "Nobody shook back. Shake together!"); }
+    public void miss(String why) { tell(why.equals("alone") ? net() ? "Nobody found yet. Open SHAKE!! on both sides, with Internet switched on." : how().equals("wifi") ? "Nobody found yet. Open SHAKE!! on their phone, on the same Wi-Fi." : how().equals("blue") ? "Nobody found yet. Bluetooth can take a moment. Try Wi-Fi in Settings if it stays like this." : "Nobody found yet. Open SHAKE!! on their phone and stay close." : why.equals("crowd") ? "Too many people shaking! Try again, just you two." : why.equals("far") ? "Too far apart for one of your addresses. Move closer!" : net() ? "Nobody shook back. Far apart? Shake within 10 seconds." : "Nobody shook back. Shake together!"); }
     public void match(JSONObject who, int sending, int getting, boolean held) {
         if (screen != null) screen.close(); remember(who); buzz(60); String n = who.optString("name");
         if (sending > 0) tell("Sending to " + n + "..."); else if (getting > 0) tell("Getting something from " + n + "..."); else if (held) tell("That reply is for someone else, so it stayed in your envelope."); else tell("You're connected with " + n + "!");
@@ -190,5 +207,5 @@ class Core implements Mesh.On {
     void askBuddy(String id) { if (buddies() >= 3) { screen.say("You can have 3 no-shake buddies. Remove one first."); return; } put(pal(id), "buddy", "asked"); mesh.buddy(id, "ask"); savePals(); screen.say(mesh.linkTo(id) != null ? "Asked " + pal(id).optString("name") + ". Now they have to say yes." : "Saved. They get asked when you're near each other."); }
     void endBuddy(String id) { put(pal(id), "buddy", null); drop(id, true); savePals(); }
     void letIn(String id, boolean yes) { JSONObject p = pal(id); put(p, "letIn", yes); put(p, "asks", null); mesh.buddy(id, yes ? "yes" : "no"); savePals(); }
-    void removePal(String id) { pals.remove(id); mesh.unfriend(id); drop(id, false); feed.forget(id); savePals(); }
+    void removePal(String id) { pals.remove(id); mesh.unfriend(id); lan.far.forget(id); drop(id, false); feed.forget(id); savePals(); }
 }

@@ -25,7 +25,7 @@ class Lan {
     private volatile Run run; private WifiManager.MulticastLock lock;
 
     final Far far; // friends far away, next to everyone who's close by
-    Lan(Context c, File incoming, String dev, Listener out) { context = c.getApplicationContext(); this.incoming = incoming; this.out = out; far = new Far(incoming, dev, out); }
+    Lan(Context c, File incoming, String dev, Far.Book book, Listener out) { context = c.getApplicationContext(); this.incoming = incoming; this.out = out; far = new Far(incoming, dev, book, out); }
     private void event(final Run r, final String what, final String a, final String b, final double n) { main.post(() -> { if (run == r) out.event(what, a, b, n); }); }
     boolean on() { return run != null; }
     void start(String how) {

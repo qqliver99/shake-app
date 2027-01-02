@@ -92,17 +92,17 @@ Then open the link on both phones. "Add to Home Screen" makes it a full-screen a
 ## The intro
 `public/intro.js` plays once after a big update, and again when the version on the home screen is tapped. Its music, `public/intro.mp3`, is not in this repository; without it the intro plays silently. Put your own 8-second file there to change it.
 
-## shake.html: for someone far away
+## Friends far away: SHAKE!! numbers
 
-One file with all of SHAKE!! in it, for two people in different countries. Both open the same file (or the same link) in a browser, and both keep it open.
+In `shake.html` always, and in the apps once Internet (TESTING) is switched on in Settings. SHAKE ZERO!! has it too, and they all work together.
 
-- `node web/build.mjs <folder with node_modules for esbuild> shake.html <room code>` makes it. The code is 16 small letters and numbers. Whoever has the file can join that room, so files with a code never go in the repository. Without a code, the page makes one and puts it after the `#` in its address; send that whole link.
-- `public/far.js` takes the place of the phone's radio. The two browsers find each other through free public MQTT relays (Eclipse, HiveMQ and EMQX) and then connect to each other with WebRTC. If that can't get through, things keep going over the relay, up to 12 MB a file. Everything on a relay is encrypted with AES-GCM using the room code.
-- Shakes up to 10 seconds apart count as together. Everything else is the same code as the app.
-- It also talks to the apps, once Internet (TESTING) is switched on there with the same code.
+- Everyone has a number of 14 digits, like `21-009-10-482-913-1`: half of the world (1 north or 2 south, then 1 east or 2 west), country (001 to 200, `public/countries.js`), time zone (hours from London), six random digits, and the address you use (1 @shake!!.apk, 2 @hotlive.apk, 3 @experience.apk).
+- A number isn't a secret, so all it can do is ring you. You see who it is and say yes, no or block. Both sides see the same three stickers; if they differ, someone is in between.
+- After a yes, the two apps share a key nobody else has (P-256, in `public/line.js`) and a room of their own (`public/far.js`). Friends stay connected when either gets a new number.
+- They find each other through free public MQTT relays (Eclipse, HiveMQ and EMQX), then connect directly with WebRTC. If that can't get through, things keep going over the relay, up to 12 MB a file. Everything on a relay is encrypted with AES-GCM. ZERO (`Far.java`) always uses the relays.
+- Shakes up to 10 seconds apart count as together. `Both` in `public/line.js` runs this next to the radio for people close by, and close by wins when a friend is reachable both ways.
+- `test/relay.js` is a small relay for the tests.
 
-### Internet (TESTING) in the apps
+### shake.html
 
-Off until someone switches it on in Settings. Each app makes a code of 16 letters and numbers; two people who use the same one find each other. `Both` in `public/far.js` runs it next to the radio for people close by, and close by wins when a friend is reachable both ways. ZERO has its own version in `zero/src/app/shake/zero/Far.java`, which always goes through the relays, as do files up to 12 MB when two browsers can't connect directly. `test/relay.js` is a small relay for the tests.
-
-The same page without a code is in `docs/index.html`, for GitHub Pages (Settings, Pages, branch `main`, folder `/docs`). iPhones need that, as they don't run html files: send the page's address with `#` and the code after it. Build it again after changing `public/` or `web/`: `node web/build.mjs <modules> docs/index.html`.
+`node web/build.mjs <folder with node_modules for esbuild> shake.html` makes one file with everything in it. There is nothing private in it. The same page is in `docs/index.html` for GitHub Pages (Settings, Pages, branch `main`, folder `/docs`), which iPhones need, as they don't run html files. Put your number after a `#` in the address and it's filled in for your friend. Build it again after changing `public/` or `web/`.

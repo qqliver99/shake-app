@@ -1,22 +1,27 @@
 // SHAKE!! over the internet, for friends who are far apart. In shake.html it is the only radio; in the apps it runs next to the one for people close by.
 // It has the same names as window.Native on Android, so the page is the same code. Far.java in SHAKE ZERO!! speaks the same way.
 // They find each other through public message relays (MQTT), then talk browser to browser (WebRTC). If that can't
-// get through, everything keeps going over the relay. What a relay sees is scrambled with the room's key, which only the file or link holds.
-const enc = new TextEncoder(), dec = new TextDecoder(), PIECE = 16000, MB = 1048576;
-const hex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join(''), unhex = s => new Uint8Array(s.match(/../g).map(x => parseInt(x, 16)));
-const rnd = n => hex(crypto.getRandomValues(new Uint8Array(n))), join = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
+// get through, everything keeps going over the relay. What a relay sees is scrambled with the room's key, which only the two friends in it have (line.js makes it).
+export const enc = new TextEncoder(), dec = new TextDecoder(); const PIECE = 16000, MB = 1048576;
+export const hex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join(''), unhex = s => new Uint8Array(s.match(/../g).map(x => parseInt(x, 16)));
+export const rnd = n => hex(crypto.getRandomValues(new Uint8Array(n))), join = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
 const u32 = n => new Uint8Array([n >>> 24, n >>> 16, n >>> 8, n]), at32 = (b, i) => ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0;
 export const RELAYS = ['wss://mqtt.eclipseprojects.io/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
-// A room's code: 16 letters and numbers, without the ones that look alike. Whoever has it can meet you.
-const ABC = 'abcdefghjkmnpqrstuvwxyz23456789';
-export const newCode = () => { let s = ''; while (s.length < 16) for (const n of crypto.getRandomValues(new Uint8Array(16))) if (n < 248 && s.length < 16) s += ABC[n % 31]; return s; };
-export const cleanCode = s => { s = String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, ''); return /^([a-z0-9]{16}|[0-9a-f]{32})$/.test(s) ? s : ''; }; // 32 is what the first shake.html had
-export const showCode = s => s.toUpperCase().replace(/(.{4})(?=.)/g, '$1-');
 const STUN = ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'];
+
+export const sha = async (...a) => new Uint8Array(await crypto.subtle.digest('SHA-256', join(...a.map(x => typeof x === 'string' ? enc.encode(x) : x))));
+// A lock: what's sealed with it can only be opened, or changed, by someone with the same secret words.
+export async function lock(words) {
+  const key = await crypto.subtle.importKey('raw', await sha(words), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  return {
+    async seal(b) { const iv = crypto.getRandomValues(new Uint8Array(12)); return join(iv, new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, b))); },
+    async open(d) { try { return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: d.subarray(0, 12) }, key, d.subarray(12))); } catch { return null; } },
+  };
+}
 
 // Just enough MQTT 3.1.1: join, listen, say. Comes back by itself when the connection drops.
 class Relay {
-  constructor(url, topics, { up, got }) { Object.assign(this, { url, topics, up, got, tries: 0 }); this.open(); }
+  constructor(url, topics, up) { Object.assign(this, { url, topics, up, tries: 0 }); this.open(); } // topics: a Map, name -> who wants to hear it
   open() {
     if (this.over) return; let ws; try { ws = this.ws = new WebSocket(this.url, 'mqtt'); } catch { return this.again(); }
     ws.binaryType = 'arraybuffer'; let buf = new Uint8Array(0); const str = s => { const b = typeof s === 'string' ? enc.encode(s) : s; return join(new Uint8Array([b.length >> 8, b.length & 255]), b); };
@@ -27,17 +32,31 @@ class Relay {
       for (;;) {
         let n = 0, i = 1, k = 0, b; do { if (i >= buf.length) return; b = buf[i++]; n |= (b & 127) << k; k += 7; } while (b & 128);
         if (buf.length < i + n) return; const type = buf[0] >> 4, body = buf.slice(i, i + n); buf = buf.slice(i + n);
-        if (type === 2) { if (body[1]) return ws.close(); this.raw(0x82, join(new Uint8Array([0, 1]), ...this.topics.map(t => join(str(t), new Uint8Array([0]))))); }
-        else if (type === 9) { clearTimeout(late); this.on = true; this.tries = 0; this.beat = setInterval(() => this.raw(0xc0, new Uint8Array(0)), 25000); this.up(this); }
-        else if (type === 3) this.got(body.slice(2 + (body[0] << 8 | body[1])), this);
+        if (type === 2) { if (body[1]) return ws.close(); this.in = true; this.listen([...this.topics.keys()]); } // in: whatever is added from here on has to be asked for too
+        else if (type === 9) { if (this.on) continue; clearTimeout(late); this.on = true; this.tries = 0; this.beat = setInterval(() => this.raw(0xc0, new Uint8Array(0)), 25000); this.up(this); }
+        else if (type === 3) { const at = 2 + (body[0] << 8 | body[1]); this.topics.get(dec.decode(body.subarray(2, at)))?.(body.slice(at), this); }
       }
     };
-    ws.onclose = () => { clearTimeout(late); clearInterval(this.beat); const was = this.on; this.on = false; if (was) this.up(this); this.again(); }; ws.onerror = () => {};
+    ws.onclose = () => { clearTimeout(late); clearInterval(this.beat); const was = this.on; this.on = this.in = false; if (was) this.up(this); this.again(); }; ws.onerror = () => {};
   }
   again() { if (!this.over) this.timer = setTimeout(() => this.open(), Math.min(30000, 1000 * 2 ** this.tries++)); }
   raw(head, body) { if (this.ws.readyState !== 1) return; const n = []; let l = body.length; do { n.push((l & 127) | (l > 127 ? 128 : 0)); l >>= 7; } while (l); this.ws.send(join(new Uint8Array([head, ...n]), body)); }
+  listen(topics, yes = true) { this.raw(yes ? 0x82 : 0xa2, join(new Uint8Array([0, 1]), ...topics.map(t => { const b = enc.encode(t); return join(new Uint8Array([b.length >> 8, b.length & 255]), b, new Uint8Array(yes ? 1 : 0)); }))); }
   say(topic, data) { const t = enc.encode(topic); this.raw(0x30, join(new Uint8Array([t.length >> 8, t.length & 255]), t, data)); }
   stop() { this.over = true; clearTimeout(this.timer); this.ws?.close(); }
+}
+
+// All the relays at once, shared by everything that talks over them.
+export class Hub {
+  constructor(urls) { this.topics = new Map([['shk/' + rnd(16), () => {}]]); this.ups = new Set(); this.relays = []; this.relays = urls.map(u => new Relay(u, this.topics, r => this.ups.forEach(f => f(r)))); }
+  get ok() { return this.relays.some(r => r.on); }
+  // up(relay) is told whenever a relay comes or goes. Gives back what to call when done.
+  add(topics, got, up = () => {}) {
+    for (const t of topics) this.topics.set(t, got); this.ups.add(up); for (const r of this.relays) { if (r.in) r.listen(topics); if (r.on) up(r); }
+    return () => { this.ups.delete(up); for (const t of topics) this.topics.delete(t); for (const r of this.relays) if (r.in) r.listen(topics, false); };
+  }
+  say(topic, d, only) { for (const r of only ? [only] : this.relays) if (r.on) r.say(topic, d); }
+  stop() { this.relays.forEach(r => r.stop()); }
 }
 
 // Puts pieces back in order and sends lost ones again, whichever way they travel. Messages and files each have their own, so a video never holds up a word.
@@ -60,28 +79,30 @@ class Lane {
 
 export class Far {
   // emit(...): what window.fromNative takes. most: the biggest file that may go over a relay, as those belong to everybody.
-  constructor({ room, emit, relays = RELAYS, most = 12 * MB, dev = rnd(8), rtc = typeof RTCPeerConnection === 'undefined' ? null : RTCPeerConnection }) {
-    Object.assign(this, { room, emit, urls: relays, most, dev, rtc }); this.far = true; this.sid = rnd(8); this.peers = new Map(); this.staged = new Map(); this.came = new Map(); this.dead = new Set(); this.relays = [];
+  constructor({ room, emit, hub, relays = RELAYS, most = 12 * MB, dev = rnd(8), rtc = typeof RTCPeerConnection === 'undefined' ? null : RTCPeerConnection }) {
+    Object.assign(this, { room, emit, hub, urls: relays, most, dev, rtc }); this.every = 8; this.far = true; this.sid = rnd(8); this.peers = new Map(); this.staged = new Map(); this.came = new Map(); this.dead = new Set();
   }
   async start() {
-    const h = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s)));
-    this.key = await crypto.subtle.importKey('raw', await h(this.room + ':key'), 'AES-GCM', false, ['encrypt', 'decrypt']); this.topic = 'shk/' + hex((await h(this.room + ':topic')).subarray(0, 16));
-    this.relays = this.urls.map(u => new Relay(u, [this.topic, `${this.topic}/${this.sid}`], { up: r => { const ok = this.relays.some(r => r.on) || r.on; if (ok !== this.ok) { this.ok = ok; this.emit('state', ok || this.peers.size > 0, 'No connection yet.'); } if (r.on) this.beacon(); }, got: (d, r) => this.opened(d, r) }));
+    const box = await lock(this.room + ':key'), topic = 'shk/' + hex(await sha(this.room + ':topic')).slice(0, 32); if (this.over) return; this.box = box; this.topic = topic;
+    if (!this.hub) this.own = this.hub = new Hub(this.urls);
+    this.off = this.hub.add([topic, `${topic}/${this.sid}`], (d, r) => this.opened(d, r), r => { if (r.on) this.beacon(); });
     this.clock = setInterval(() => this.tick(), 1000); this.n = 0;
   }
-  stop() { clearInterval(this.clock); this.bye(); for (const p of this.peers.values()) p.pc?.close(); setTimeout(() => this.relays.forEach(r => r.stop()), 50); }
+  stop() { this.over = true; clearInterval(this.clock); if (!this.hub) return; this.bye(); for (const p of this.peers.values()) p.pc?.close(); setTimeout(() => { this.off?.(); this.own?.stop(); }, 50); }
+  // Stops, and says that everyone has gone.
+  close() { for (const p of [...this.peers.values()]) { this.peers.delete(p.sid); this.shut(p); if (p.up) { p.up = false; this.emit('down', p.sid); } } this.stop(); }
   tick() {
-    if (++this.n % 8 === 0) this.beacon();
+    if (++this.n % this.every === 0) this.beacon();
     for (const p of [...this.peers.values()]) { if (Date.now() - p.heard > 40000) this.lose(p); else if (p.up) { p.words.nudge(); p.files.nudge(); if (!p.dc && this.sid < p.sid && this.n - p.tried > 60) this.direct(p); } }
   }
 
   // ---------- through the relay ----------
-  async seal(b) { const iv = crypto.getRandomValues(new Uint8Array(12)); return join(iv, new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, this.key, b))); }
-  async tell(o, to, r) { const d = await this.seal(join(new Uint8Array([0]), enc.encode(JSON.stringify({ ...o, sid: this.sid, dev: this.dev })))); for (const x of r ? [r] : this.relays) if (x.on) x.say(to ? `${this.topic}/${to}` : this.topic, d); }
+  seal(b) { return this.box.seal(b); }
+  async tell(o, to, r) { const d = await this.seal(join(new Uint8Array([0]), enc.encode(JSON.stringify({ ...o, sid: this.sid, dev: this.dev })))); this.hub.say(to ? `${this.topic}/${to}` : this.topic, d, r); }
   beacon() { return this.tell({ t: 'here' }); }
   bye() { return this.tell({ t: 'bye' }); }
   async opened(d, r) {
-    let b; try { b = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: d.subarray(0, 12) }, this.key, d.subarray(12))); } catch { return; } // not from this room
+    const b = await this.box.open(d); if (!b || this.over) return; // not from this room
     if (b[0] === 1) { const p = this.peers.get(hex(b.subarray(1, 9))); if (p?.up && hex(b.subarray(9, 17)) === p.mine) { p.heard = Date.now(); this.packet(p, b.subarray(17)); } return; }
     let m; try { m = JSON.parse(dec.decode(b.subarray(1))); } catch { return; }
     if (!/^[0-9a-f]{16}$/.test(m.sid) || m.sid === this.sid || this.dead.has(m.sid)) return;
@@ -103,7 +124,7 @@ export class Far {
   lose(p) { this.peers.delete(p.sid); this.shut(p); if (p.up) { p.up = false; this.emit('down', p.sid); } }
   async put(p, b) {
     if (p.dc?.readyState === 'open') try { return p.dc.send(b); } catch {}
-    const d = await this.seal(join(new Uint8Array([1]), unhex(this.sid), unhex(p.theirs), b)), r = p.via?.on ? p.via : this.relays.find(r => r.on); r?.say(`${this.topic}/${p.sid}`, d);
+    const d = await this.seal(join(new Uint8Array([1]), unhex(this.sid), unhex(p.theirs), b)), r = p.via?.on ? p.via : this.hub.relays.find(r => r.on); r?.say(`${this.topic}/${p.sid}`, d);
   }
   packet(p, b) { const l = (b[0] & 127) === 1 ? p.files : p.words; if (b[0] & 128) l.ack(at32(b, 1)); else l.hear(b); }
   heard(p, b) { const s = dec.decode(b.subarray(1)); if (b[0] === 109) return this.emit('msg', p.sid, s); const m = JSON.parse(s); if (m.nofile) this.emit('file', m.nofile, false); else this.signal(p, m).catch(() => this.shut(p)); }
@@ -146,28 +167,8 @@ export class Far {
   }
   arrived(p, bits) { const all = join(...bits), id = hex(all.subarray(0, 8)); if (!p.ok || all.length !== at32(all, 8) + 12) return this.emit('file', id, false); this.came.set(id, new Blob([all.subarray(12)])); this.emit('file', id, true); }
   take(id) { const b = this.came.get(id); this.came.delete(id); return b; }
+  has(ep) { return this.peers.has(ep); }
   isFar() { return true; }
   dropFile(id) { this.staged.delete(id); }
   dropIncoming(id) { this.came.delete(id); }
-}
-for (const n of ['notify', 'keep', 'allow', 'locate', 'leave']) Far.prototype[n] = () => {}; // only real phones have these
-
-// Two radios as one: the phone's or Mac's own for people close by, and Far for everyone else when it's switched on.
-export class Both {
-  constructor(native, emit) { Object.assign(this, { native, emit }); this.blobs = new Map(); this.far = null; }
-  // room: a code, or nothing to switch it off.
-  reach(room, more = {}) {
-    if (this.far) { const f = this.far; this.far = null; for (const p of [...f.peers.values()]) { f.peers.delete(p.sid); f.shut(p); if (p.up) this.emit('down', p.sid); } f.stop(); }
-    if (!room) return; const far = this.far = new Far({ room, ...more, emit: (...a) => { if (this.far === far) a[0] === 'state' ? this.emit('online', a[1]) : this.emit(...a); } }); far.staged = this.blobs; far.start().catch(e => console.warn(e));
-  }
-  isFar(ep) { return !!this.far?.peers.has(ep); }
-  start() { this.native.start(); }
-  sendBytes(ep, s) { (this.isFar(ep) ? this.far : this.native).sendBytes(ep, s); }
-  allowFiles(ep, yes) { (this.isFar(ep) ? this.far : this.native).allowFiles(ep, yes); }
-  sendFile(ep, id) { return (this.isFar(ep) ? this.far : this.native).sendFile(ep, id); }
-  writeFile(id, b) { return this.native.writeFile(id, b); }
-  also(id, blob) { this.blobs.set(id, blob); }
-  take(id) { return this.far?.take(id); }
-  dropFile(id) { this.blobs.delete(id); this.native.dropFile(id); }
-  dropIncoming(id) { if (this.far?.came.delete(id)) return; this.native.dropIncoming(id); }
 }

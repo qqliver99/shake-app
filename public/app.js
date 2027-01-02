@@ -1,6 +1,7 @@
 import { Shaker } from '/motion.js';
 import { Mesh } from '/mesh.js';
-import { Both, newCode, cleanCode, showCode } from '/far.js';
+import { Both, guessCountry, newNumber, withAddr, cleanNumber, showNumber, countryOf, newKeys } from '/line.js';
+import { COUNTRIES } from '/countries.js';
 import { Feed, newId } from '/feed.js';
 import { createTimeline } from '/timeline.js';
 import { VERSION, ADDRESSES, FONTS, MAX_THINGS, MAX_BUDDIES, MAX_POSTS, CAPTION_MAX, cleanCaption, TEXT_MAX, STATUS_MAX, cleanName, cleanAddr, cleanPic, cleanFont, cleanColor, cleanStatus, SIZES, cleanSize } from '/names.js';
@@ -120,31 +121,85 @@ let ws, mesh, radio, online = false, geo = null, maxFile = 50 * 1048576, retry =
 const send = o => { if (mesh) return mesh.send(o); if (ws?.readyState === 1) { ws.send(JSON.stringify(o)); return true; } return false; };
 // Reaching friends far away is still being tried out, so in the apps it stays off until someone switches it on.
 let drawOnline = () => {};
-const myCode = () => { let c = native.far ? native.room : cleanCode(read('room', '')); if (!c) save('room', c = newCode()); return c; };
 const old = desk?.old && { relays: ['ws://broker.hivemq.com:8000/mqtt', 'ws://broker.emqx.io:8083/mqtt', 'wss://mqtt.eclipseprojects.io/mqtt'] }; // what old Macs trust has run out, and everything is scrambled before it leaves anyway
-function internet() { if (native.far) return; online = false; let dev = read('dev', ''); if (!dev) save('dev', dev = newId()); radio.reach(read('internet', false) && myCode(), { dev, ...old, ...(window.RELAYS && { relays: window.RELAYS }) }); drawOnline(); }
+// Your SHAKE!! number (line.js), the key that goes with it, and the friends it found you.
+let book = read('line', null); const keepBook = b => { book = b; save('line', b); };
+const booked = native && (async () => { if (!book?.pub) { const c = guessCountry(); keepBook({ number: c ? newNumber(c) : '', ...await newKeys(), friends: [], blocked: [] }); } drawOnline(); })().catch(e => console.warn(e));
+const myNumber = () => book?.number ? withAddr(book.number, me?.addr) : '', line = () => native?.far ? native : radio?.far;
+const asMe = () => ({ book, save: keepBook, me: () => ({ id: mesh.id, name: me.name, hue: me.hue, number: myNumber() }) });
+async function internet() {
+  if (!native.far) { online = false; let dev = read('dev', ''); if (!dev) save('dev', dev = newId()); await booked; radio.reach(read('internet', false) && asMe(), { dev, ...old, ...(window.RELAYS && { relays: window.RELAYS }) }); }
+  drawOnline(); if (!line()) { calling = null; for (const r of rings.splice(0)) hideRing(r.id); return; }
+  const n = cleanNumber(read('calling', '')); if (n) line().dial(n);
+  const to = native.invited; if (to) { native.invited = ''; if (!n && !knows(to)) askCall(to); }
+}
+const knows = n => n.slice(0, 13) === book.number || book.friends.some(f => f.number?.slice(0, 13) === n.slice(0, 13));
+// The number, which country it's for, and the box for a friend's. call(number): what Connect does.
+function numberParts(call, given = '') {
+  const out = el('output', { className: 'number' }), names = (() => { try { const d = new Intl.DisplayNames([lang()], { type: 'region' }); return c => d.of(c.code) || c.name; } catch { return c => c.name; } })();
+  const pick = el('select', { className: 'country', ariaLabel: T('Your country'), onchange: async () => { await booked; const c = +pick.value; if (!c) return; const n = newNumber(c, book.number.slice(7)); line()?.hub ? line().renumber(n) : keepBook({ ...book, number: n }); draw(); } },
+    el('option', { value: '0', disabled: true }, T('Pick your country')), ...COUNTRIES.map((c, i) => [names(c), i + 1]).sort((a, b) => a[0].localeCompare(b[0], lang())).map(([n, i]) => el('option', { value: String(i) }, `${n} (${String(i).padStart(3, '0')})`)));
+  const field = el('input', { className: 'theirNumber', value: given && showNumber(given), placeholder: T('A friend’s number'), ariaLabel: T('A friend’s number'), inputMode: 'numeric', autocomplete: 'off', maxLength: 30 });
+  const go = el('button', { type: 'button', className: 'callThem', onclick: () => { const n = cleanNumber(field.value); if (!book?.number) return toast(T('Pick your country first.')); if (!n) return toast(T('That number doesn’t look right. It has 14 digits.')); if (n.slice(0, 13) === book.number) return toast(T('That’s your own number.')); if (knows(n)) return toast(T('You’re already connected.')); field.value = ''; field.blur(); call(n); } }, T('Connect'));
+  const draw = () => { const n = myNumber(); out.textContent = n ? showNumber(n) : '–'; pick.value = n ? String(countryOf(n)) : '0'; };
+  draw(); return { out, pick, field, go, draw };
+}
 function netBox() {
-  const box = el('div', { className: 'setBox', id: 'netBox' }), state = el('small', { role: 'status' }), code = el('output', { id: 'code' }), field = el('input', { id: 'newCode', placeholder: T('A friend’s code'), ariaLabel: T('A friend’s code'), autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, maxLength: 60 });
-  const copy = async () => { toast(await copyText(showCode(myCode())) ? T('Copied. Only give it to your friend.') : T('Couldn’t copy it. Write it down instead.')); };
-  const use = () => { const c = cleanCode(field.value); if (!c) return toast(T('That code doesn’t look right.')); save('room', c); field.value = ''; field.blur(); if (native.far) return native.move(c); internet(); play('ready'); draw(); toast(T('You’re using that code now.')); };
-  const draw = () => { code.textContent = showCode(myCode()); state.textContent = (native.far ? native.ok : online) ? T('Online. Keep SHAKE!! open on both sides.') : T('Connecting…'); box.hidden = !native.far && !read('internet', false); };
+  const box = el('div', { className: 'setBox', id: 'netBox' }), state = el('small', { role: 'status' }), p = numberParts(n => { dial(n); });
+  const copy = async () => { if (myNumber()) toast(await copyText(showNumber(myNumber())) ? T('Copied. Only give it to people you know.') : T('Couldn’t copy it. Write it down instead.')); };
+  const fresh = async () => { await booked; if (!book.number) return toast(T('Pick your country first.')); const n = newNumber(countryOf(book.number)); line()?.hub ? line().renumber(n) : keepBook({ ...book, number: n }); p.draw(); toast(T('You have a new number. Your friends stay connected.')); };
+  const draw = () => { p.draw(); state.textContent = (native.far ? native.ok : online) ? T('Online. Keep SHAKE!! open on both sides.') : T('Connecting…'); box.hidden = !native.far && !read('internet', false); };
   if (native.far) box.append(el('b', {}, T('Internet'), ' ', el('em', { className: 'testing' }, 'TESTING')), state); // always on in shake.html
-  box.append(el('b', {}, T('Your code')), T('Give it to one friend, or use theirs. Whoever has the same code can find you, and nobody else can read what you send.'), code, el('div', { className: 'codeRow' }, el('button', { type: 'button', id: 'copyCode', onclick: copy }, T('Copy'))), el('div', { className: 'codeRow' }, field, el('button', { type: 'button', id: 'useCode', onclick: use }, T('Use it')))); if (!native.far) box.append(state);
+  box.append(el('b', {}, T('Your SHAKE!! number')), T('Friends type it in to connect with you, and you say yes or no. It shows your country and time zone, so only give it to people you know.'), p.out, p.pick, el('div', { className: 'codeRow' }, el('button', { type: 'button', id: 'copyNumber', onclick: copy }, T('Copy')), el('button', { type: 'button', id: 'freshNumber', onclick: fresh }, T('New number'))),
+    el('b', { className: 'addThem' }, T('Connect with a friend')), el('div', { className: 'codeRow' }, p.field, p.go)); if (!native.far) box.append(state);
   drawOnline = draw; draw(); return box;
 }
-// In shake.html nobody can find you without the same code, so after your profile you share yours or put in your friend's.
-const needsCode = () => !!native?.far && !read('codeDone', false);
-function codeStep(then) {
-  $('hi').hidden = $('wake').hidden = true; const go = () => { save('codeDone', true); page.remove(); then(); };
-  const field = el('input', { id: 'theirCode', value: native.given ? showCode(myCode()) : '', placeholder: T('A friend’s code'), ariaLabel: T('A friend’s code'), autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, maxLength: 60 });
-  const share = el('button', { className: 'big', id: 'shareCode', onclick: async () => {
-    const c = showCode(myCode()), web = /^https?:$/.test(location.protocol), text = T('Let’s use SHAKE!! together: {0}', web ? location.href.split('#')[0] + '#' + myCode() : c);
-    try { if (!navigator.share) throw 0; await navigator.share({ text }); } catch (e) { if (e?.name === 'AbortError') return; if (!await copyText(web ? text : c)) return toast(T('Couldn’t copy it. Write it down instead.')); toast(T('Copied. Only give it to your friend.')); }
+// In shake.html there is nobody close by to find, so after your profile you share your number or put in your friend's.
+const needsNumber = () => !!native?.far && !read('numberDone', false);
+function numberStep(then) {
+  $('hi').hidden = $('wake').hidden = true; const go = () => { save('numberDone', true); drawOnline = () => {}; page.remove(); then(); }, p = numberParts(n => { native.invited = ''; save('calling', n); go(); }, native.invited);
+  const share = el('button', { className: 'big', id: 'shareNumber', onclick: async () => {
+    const n = myNumber(); if (!n) return toast(T('Pick your country first.')); const web = /^https?:$/.test(location.protocol), text = T('Let’s use SHAKE!! together: {0}', web ? location.href.split('#')[0] + '#' + n : showNumber(n));
+    try { if (!navigator.share) throw 0; await navigator.share({ text }); } catch (e) { if (e?.name === 'AbortError') return; if (!await copyText(web ? text : showNumber(n))) return toast(T('Couldn’t copy it. Write it down instead.')); toast(T('Copied. Only give it to people you know.')); }
     share.textContent = T('Start shaking'); share.onclick = go; // a new press, as phones only allow motion right after one
-  } }, T('Share my code'));
-  const use = el('button', { id: 'useTheirs', onclick: () => { const c = cleanCode(field.value); if (!c) return toast(T('That code doesn’t look right.')); if (c !== myCode()) native.move(c); go(); } }, T('Use it'));
-  const page = el('section', { className: 'full', id: 'codeStep' }, el('h2', {}, T('Connect with your friend')), el('p', {}, T('You both need the same code. Share yours, or enter the one your friend gave you.')), el('output', {}, showCode(myCode())), share, el('small', {}, T('or')), el('div', { className: 'codeRow' }, field, use)); $('hi').after(page);
+  } }, T('Share my number'));
+  const page = el('section', { className: 'full', id: 'numberStep' }, el('h2', {}, T('Connect with your friend')), el('p', {}, T('This is your SHAKE!! number. Share it, or enter your friend’s. Only one of you has to.')), p.out, p.pick, share, el('small', {}, T('or')), el('div', { className: 'codeRow' }, p.field, p.go)); $('hi').after(page);
+  drawOnline = p.draw; p.draw();
 }
+// ---------- calling a friend's number, and being called ----------
+let calling = null; const rings = []; // calling: how my own call is going. rings: who is waiting for a yes or no
+const stickers3 = pics => el('div', { className: 'pics3' }, ...pics.map(sticker)), middle = { style: 'text-align:center' };
+const dial = n => { if (!line()) return; save('calling', n); line().dial(n); showCall(); };
+const free = () => shown && !$('sheet').open && !dual && !cameraBusy() && $('drop').hidden && !$('app').hidden && !introOn();
+function askCall(n) {
+  if (!free()) return setTimeout(askCall, 800, n);
+  sheet(el('h2', middle, T('Connect with this number?')), el('p', { className: 'number' }, showNumber(n)), el('div', { className: 'row' }, el('button', { onclick: closeSheet }, T('No')), el('button', { id: 'yesCall', style: 'background:var(--hot)', onclick: () => { closeSheet(); dial(n); } }, T('Connect'))));
+}
+function showCall() {
+  const c = calling; if (!c) return; const stop = () => { save('calling', ''); closeSheet(); line()?.hang(); };
+  if (c.at === 'yes') sheet(el('h2', middle, T('Connected with {0}!', c.name)), stickers3(c.pics), el('p', {}, T('Did your friend see the same three stickers? If not, press Not them.')), el('div', { className: 'row' }, el('button', { id: 'notThem', onclick: () => { closeSheet(); removePal(c.id); } }, T('Not them')), el('button', { id: 'sameOnes', style: 'background:var(--hot)', onclick: closeSheet }, T('Yes, same ones'))));
+  else sheet(el('h2', middle, c.at === 'wait' ? T('Waiting for a yes…') : T('Calling…')), el('p', { className: 'number' }, showNumber(c.number)), c.pics && stickers3(c.pics), el('p', {}, c.at === 'wait' ? T('Your friend should see these three stickers too.') : T('Your friend needs SHAKE!! open, with Internet switched on. It keeps trying while SHAKE!! is open.')), el('div', { className: 'row' }, el('button', { id: 'stopCall', onclick: stop }, T('Stop')), el('button', { id: 'hideCall', onclick: closeSheet }, T('Hide'))));
+  $('sheet').dataset.call = '1';
+}
+const removePal = id => { delete pals[id]; line()?.forget(id); send({ t: 'unfriend', id }); dropPost(id); feed.forget(id); changedPals(); };
+const hideRing = id => { const i = rings.findIndex(r => r.id === id); if (i >= 0) rings.splice(i, 1); if ($('sheet').dataset.ring === id) closeSheet(); };
+function showRing() {
+  const r = rings[0]; if (!r) return; if (!free()) return setTimeout(showRing, 800); // whatever they're doing comes first
+  const say = a => () => { rings.shift(); closeSheet(); const ok = line()?.answer(r.id, a); if (ok && a === 'yes') { play('meet'); toast(T('Connected with {0}!', r.name)); } else if (ok && a === 'block') toast(T('Blocked. They won’t be told.')); setTimeout(showRing, 600); };
+  buzz([40, 40, 40]); play('meet'); sheet(face(r, 'xl'), el('h2', { style: 'text-align:center;margin-top:14px' }, T('{0} wants to connect', r.name)), r.number && el('p', { className: 'number' }, showNumber(r.number)), stickers3(r.pics),
+    el('p', {}, T('Ask your friend which three stickers they see. Only say yes if they’re the same as these.')), el('div', { className: 'row' }, el('button', { id: 'ringNo', onclick: say('no') }, T('No')), el('button', { id: 'ringYes', style: 'background:var(--hot)', onclick: say('yes') }, T('Yes!'))), el('button', { className: 'plain', id: 'ringBlock', style: 'width:100%', onclick: say('block') }, T('Block')));
+  $('sheet').dataset.meet = '1'; $('sheet').dataset.ring = r.id;
+}
+const LINE = {
+  ring(r) { rings.push(r); const t = T('{0} wants to connect', r.name); if (away() && !native.far) notice(t, T('Tap to answer'), 'people', {}); else if (!free()) toast(t); if (rings.length === 1) showRing(); },
+  unring: hideRing,
+  calling(c) {
+    const was = calling, mine = $('sheet').open && $('sheet').dataset.call; calling = c.at === 'ring' || c.at === 'wait' ? c : null; if (c.at === 'yes' || c.at === 'no') save('calling', '');
+    if (c.at === 'yes') { play('meet'); if (mine || free()) { calling = c; showCall(); calling = null; } else toast(T('Connected with {0}!', c.name)); }
+    else if (c.at === 'no') { if (mine) closeSheet(); toast(T('They said no.')); } else if (c.at === 'wait' && was && (mine || free())) showCall();
+  },
+  friend(f) { if (!pals[f.id]?.k) pals[f.id] = { ...pals[f.id], k: f.secret }; remember({ ...pals[f.id], id: f.id, name: f.name, hue: f.hue }); },
+};
 async function copyText(s) { try { await navigator.clipboard.writeText(s); return true; } catch { const t = el('textarea', { value: s }); ($('sheet').open ? $('sheet') : document.body).append(t); t.select(); const ok = document.execCommand('copy'); t.remove(); return ok; } }
 function connect() {
   if (native) {
@@ -153,15 +208,16 @@ function connect() {
       secrets: { get: id => pals[id]?.k, set: (id, k) => { pals[id] = { ...pals[id], k }; save('pals', pals); } } });
     window.fromNative = (...a) => {
       if (a[0] === 'motion') { const t = performance.now(); dual?.feet?.reading(sideways(a[1], a[2]), t); shaker.reading({ x: a[1], y: a[2], z: a[3] }, null, t); }
-      else if (a[0] === 'shown') { shown = a[1]; if (!shown) { closeCamera(); tl.rest(); } else { redrawBell(); if (!$('sheet').open) tl.wake(); if (radio.far?.key) radio.far.beacon(); } }
+      else if (a[0] === 'shown') { shown = a[1]; if (!shown) { closeCamera(); tl.rest(); } else { redrawBell(); if (!$('sheet').open) tl.wake(); radio.far?.beacon(); } }
       else if (a[0] === 'open') follow(a[1]);
       else if (a[0] === 'back') back();
       else if (a[0] === 'online') { online = a[1]; drawOnline(); }
+      else if (Object.hasOwn(LINE, a[0])) LINE[a[0]](...a.slice(1));
       else if (a[0] === 'toobig') toast(T('Too big. The limit is {0} MB.', a[1]));
       else if (a[0] === 'inset') low(a[1]);
       else mesh.fromNative(...a);
     };
-    feed.open().catch(() => {}).then(() => mesh.start()).then(internet); return keep();
+    feed.open().catch(() => {}).then(() => native.far && booked.then(() => native.use(asMe()))).then(() => mesh.start()).then(internet); return keep();
   }
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
   ws.onopen = () => send({ t: 'hello', key: me.key, name: me.name, addr: me.addr, pic: me.pic, hue: me.hue, status: me.status, font: me.font, color: me.color, friends: Object.keys(pals), geo });
@@ -489,7 +545,7 @@ function palSheet(id, p) {
     } }, T('Make no-shake buddy')),
     mesh && p.buddy && part(p.buddy === 'yes' ? T('Your no-shake buddy.') : T('No-shake buddy: waiting for {0} to say yes.', p.name), T('Remove buddy'), () => { delete p.buddy; dropPost(id, true); changedPals(); }),
     mesh && p.letIn && part(T('{0} can send you stuff without shaking.', p.name), T('Stop'), () => buddySay(id, p, 'no')),
-    el('div', { className: 'row' }, el('button', { className: 'soft', id: 'removePal', onclick: then(() => { delete pals[id]; send({ t: 'unfriend', id }); dropPost(id); if (mesh) feed.forget(id); changedPals(); }) }, T('Remove')), el('button', { id: 'palDone', onclick: closeSheet }, T('Done'))));
+    el('div', { className: 'row' }, el('button', { className: 'soft', id: 'removePal', onclick: then(() => { if (mesh) return removePal(id); delete pals[id]; send({ t: 'unfriend', id }); dropPost(id); changedPals(); }) }, T('Remove')), el('button', { id: 'palDone', onclick: closeSheet }, T('Done'))));
 }
 // ---------- the Timeline ----------
 // Phone to phone only, so it lives in the Android app.
@@ -562,9 +618,9 @@ function recordAudio() {
 function sheet(...kids) {
   soft('open');
   const d = $('sheet'); if (d.open) d.close();
-  d.onclose = null; delete d.dataset.meet; delete d.dataset.chain; d.replaceChildren(...kids.filter(Boolean)); d.showModal();
+  d.onclose = null; for (const k of ['meet', 'chain', 'ring', 'call']) delete d.dataset[k]; d.replaceChildren(...kids.filter(Boolean)); d.showModal();
 }
-function closeSheet() { const d = $('sheet'); if (d.open) { soft('close'); d.close(); } d.replaceChildren(); delete d.dataset.meet; delete d.dataset.chain; }
+function closeSheet() { const d = $('sheet'); if (d.open) { soft('close'); d.close(); } d.replaceChildren(); for (const k of ['meet', 'chain', 'ring', 'call']) delete d.dataset[k]; }
 $('sheet').addEventListener('cancel', e => { if ($('sheet').dataset.meet) e.preventDefault(); });
 $('sheet').addEventListener('click', e => { if (e.target === $('sheet') && !$('sheet').dataset.meet) closeSheet(); });
 
@@ -920,7 +976,7 @@ async function start(quiet = false) {
 
 // The first time after a big update, the intro comes first. Someone brand new has nothing to be welcomed back to, so they don't get it.
 async function begin() {
-  if (needsCode()) return codeStep(begin);
+  if (needsNumber()) return numberStep(begin);
   if (read('intro', '') === INTRO) return start();
   save('intro', INTRO); let going = false; const go = () => { if (!going) { going = true; start(true); } };
   if (!phone) go(); // browsers only allow motion right after a tap
@@ -946,7 +1002,7 @@ function settings() {
     bell, bell && !desk && row('listen', T('Keep listening when closed'), T('So you hear about posts and likes from friends nearby too. Uses a bit more battery.'), 'listen', read('listen', false), () => keep()),
     !desk && row('buzz', T('Vibration'), T('Buzz when things happen'), 'buzz', read('buzz', true), v => { buzzOn(v); buzz(60); }),
     row('gameButtons', T('Buttons in games'), T('Tap instead of shaking in Duals'), 'gameButtons', gameButtons, v => { gameButtons = v; }),
-    native && !native.far && row('internet', [T('Internet'), ' ', el('em', { className: 'testing' }, 'TESTING')], T('Reach friends far away. You both need this on, with the same code.'), 'internet', read('internet', false), () => internet()), native && netBox(),
+    native && !native.far && row('internet', [T('Internet'), ' ', el('em', { className: 'testing' }, 'TESTING')], T('Connect with friends far away. You both need this on.'), 'internet', read('internet', false), () => internet()), native && netBox(),
     !desk?.old && row('glass', T('Liquid glass'), T('See-through, shiny buttons and bars'), 'glass', read('glass', !!native?.far), glass),
     el('div', { className: 'setBox' }, el('b', {}, T('How hard to shake')), T('Light if it misses your shakes, Hard if it goes off by itself.'), how), ...desk?.keys() ?? [],
     el('button', { id: 'pickLang', className: 'setBtn', onclick: () => languages(settings) }, '🌐 ', T('Language'), ': ', LANGS[lang()]),
@@ -1011,7 +1067,7 @@ drawKinds(); drawGames();
 
 const hello = { name: '', addr: 'shake', pic: '', hue: Math.floor(Math.random() * 5) };
 const drawHi = () => profileForm($('hiForm'), 'name', hello, d => {  const key = [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('');
-  me = { ...d, key, status: '' }; save('me', me); save('intro', INTRO); if (needsCode()) codeStep(start); else start();
+  me = { ...d, key, status: '' }; save('me', me); save('intro', INTRO); if (needsNumber()) numberStep(start); else start();
 }, T('Start shaking'), true);
 $('wakeBtn').onclick = begin;
 const drawNote = () => { if (native) $('hiNote').textContent = T('Your phone will ask to find nearby devices. SHAKE!! needs no internet: your stuff goes straight to your friend’s phone.'); }; drawNote();

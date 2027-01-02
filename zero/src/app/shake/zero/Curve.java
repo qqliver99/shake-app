@@ -17,6 +17,10 @@ final class Curve {
     /** One at a time, always: on Android 2.0 the big numbers are native code, and two threads in it at once bring the whole app down. */
     Curve() { byte[] r = random(40); synchronized (Curve.class) { secret = new BigInteger(1, r).mod(N.subtract(BigInteger.ONE)).add(BigInteger.ONE); pub = bytes(times(G, secret)); } }
 
+    /** One that was made before. */
+    Curve(String secret, byte[] pub) { this.secret = n(secret); this.pub = pub; }
+    String secret() { return secret.toString(16); }
+
     /** What both ends work out from their own secret and the other's public key. */
     byte[] shared(byte[] them) throws GeneralSecurityException { synchronized (Curve.class) { return meet(them); } }
     private byte[] meet(byte[] them) throws GeneralSecurityException {

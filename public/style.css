@@ -351,6 +351,8 @@ dialog[data-chain]{--bg:#e8eaed;--mine:#0b5138;position:fixed;top:0;left:0;width
 .ring.pale,.bit.pale{filter:drop-shadow(0 0 1px #0009)}
 .seeChain{background:#0b5138}
 .testing{font:700 11px/1 system-ui,sans-serif;letter-spacing:.06em;background:var(--hot,#e5133f);color:#fff;border-radius:6px;padding:3px 6px;vertical-align:2px;white-space:nowrap}
-#netBox[hidden]{display:none}#netBox output{display:block;margin:12px 0 2px;font:700 19px/1.4 ui-monospace,Menlo,monospace;letter-spacing:.04em;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}#netBox small{display:block;margin-top:12px}#netBox b+small{margin:2px 0 14px}
-.codeRow{display:flex;gap:8px;margin-top:10px}.codeRow input{flex:1;min-width:0;margin:0}.codeRow button{flex:none}
-#codeStep output{display:block;margin:6px 0 14px;font:700 22px/1.4 ui-monospace,Menlo,monospace;letter-spacing:.04em;text-align:center;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}#codeStep small{display:block;margin:12px 0 2px;text-align:center}#codeStep .codeRow{width:100%;max-width:420px}#codeStep p{text-align:center;max-width:420px}
+#netBox[hidden]{display:none}.number{display:block;margin:12px 0 8px;font:700 19px/1.4 ui-monospace,Menlo,monospace;letter-spacing:.02em;white-space:nowrap;-webkit-user-select:text;user-select:text}#netBox small{display:block;margin-top:12px}#netBox b+small{margin:2px 0 14px}#netBox .addThem{display:block;margin-top:18px}#sheet p.number{text-align:center}
+.codeRow{display:flex;gap:8px;margin-top:10px}.codeRow input{flex:1;min-width:0;margin:0}.codeRow button{flex:none}#netBox .codeRow:not(:last-of-type) button{flex:1}
+.country{width:100%;min-height:46px;padding:0 12px;border:2.500px solid var(--ink);border-radius:14px;background:#fff;color:var(--ink);font:600 16px system-ui,sans-serif}
+#numberStep .number{margin:0;font-size:clamp(18px,5.800vw,23px)}#numberStep .country,#numberStep .codeRow{max-width:380px;width:100%}#numberStep p{max-width:380px}#numberStep small{display:block}
+.pics3{display:flex;justify-content:center;gap:10px;margin:10px 0}#sheet .pics3 .sticker{width:78px;height:78px;margin:0}
