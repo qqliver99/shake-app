@@ -44,6 +44,15 @@ When SHAKE!! isn't on the screen, `notice()` in `public/app.js` makes them: who 
 - To rebuild, on Linux: `python3 mac/build.py <work folder> <out folder>` (what goes in the work folder is written at the top of that file).
 - It isn't signed with an Apple developer account, so the first time: right-click the app and choose Open (up to macOS 14), or System Settings, Privacy & Security, Open Anyway. `mac/seal.py` finishes the unnamed signature and checks it, because macOS calls an app with a gap in it "damaged".
 
+## SHAKE ZERO!!
+
+`zero/` is a small separate app for Android 2.0 and newer that looks like Android 2.2. It was made once, as version 1.0, and isn't being continued. It swaps text, statuses, stickers, pictures, videos, sounds, replies and no-shake stuff with SHAKE!! 7.5+ on a phone or a Mac, over the same Wi-Fi. It has no Duals, Timeline, Bluetooth or translations.
+
+- It speaks the Mac's language (`Lan.java` in `zero/` does what `mac/app/lan.js` does), because phones with SHAKE!! already listen for Macs. Nothing in SHAKE!! had to change.
+- Android 2.0 has no elliptic curves or GCM, so `Curve.java` and `Gcm.java` bring them.
+- `zero/build.sh` builds it without Gradle; what it needs is written at the top. Everything is compiled against Android 2.0, except `New.java`. Its key (`zero/zero.keystore`, `zero/signing.properties`) is private and not in this repository.
+- The buttons, icons and Droid fonts in `zero/res/` and `zero/assets/` are from Android 2.2, under the Apache License 2.0 (`zero/NOTICE.txt`).
+
 ## Play on your own Wi-Fi
 1. Install Node.js from https://nodejs.org on a computer.
 2. Unzip this folder and open `start-windows.bat` (Windows), or run `sh start-mac.command` in Terminal (Mac, Linux).

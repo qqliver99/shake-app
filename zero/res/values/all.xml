@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="name">SHAKE ZERO!!</string>
+    <drawable name="background_dark">#ff000000</drawable>
+    <style name="Ask" parent="@android:style/Theme.Dialog"><item name="android:windowBackground">@android:color/transparent</item><item name="android:windowNoTitle">true</item><item name="android:windowFrame">@null</item><item name="android:windowContentOverlay">@null</item></style>
+    <style name="Menu"><item name="android:windowEnterAnimation">@anim/menu_in</item><item name="android:windowExitAnimation">@anim/menu_out</item></style>
+</resources>
