@@ -91,3 +91,12 @@ Then open the link on both phones. "Add to Home Screen" makes it a full-screen a
 
 ## The intro
 `public/intro.js` plays once after a big update, and again when the version on the home screen is tapped. Its music, `public/intro.mp3`, is not in this repository; without it the intro plays silently. Put your own 8-second file there to change it.
+
+## shake.html: for someone far away
+
+One file with all of SHAKE!! in it, for two people in different countries. Both open the same file (or the same link) in a browser, and both keep it open.
+
+- `node web/build.mjs <folder with node_modules for esbuild> shake.html <room code>` makes it. The code is 32 letters and numbers, 0-9 and a-f. Whoever has the file can join that room, so files with a code never go in the repository. Without a code, the page makes one and puts it after the `#` in its address; send that whole link.
+- `web/far.js` takes the place of the phone's radio. The two browsers find each other through free public MQTT relays (Eclipse, HiveMQ and EMQX) and then connect to each other with WebRTC. If that can't get through, things keep going over the relay, up to 12 MB a file. Everything on a relay is encrypted with AES-GCM using the room code.
+- Shakes up to 10 seconds apart count as together. Everything else is the same code as the app.
+- It only talks to other copies of shake.html, not to the Android or Mac app.

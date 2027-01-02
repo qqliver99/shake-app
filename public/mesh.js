@@ -16,6 +16,7 @@ export class Mesh {
   // gave(id, x): did thing x go from here to this friend? Then they may answer it without a shake.
   constructor({ native, me, secrets, emit, lets = () => false, gave = () => false, countdown = 3000 }) {
     Object.assign(this, { native, me, secrets, emit, lets, gave, countdown });
+    this.far = !!native.far; this.window = this.far ? 10000 : WINDOW; // shake.html reaches across the world: nobody is ‘too far’, and everything takes a little longer
     this.links = new Map(); this.sent = new Map(); this.files = new Map(); this.wants = new Map(); this.early = new Map();
     this.items = []; this.dualPick = null; this.shaking = false; this.pair = null; this.dual = null;
   }
@@ -104,6 +105,7 @@ export class Mesh {
   // ---------- matching two shakes ----------
   // My address sets how close the other phone must be. Both phones check, so the stricter address wins.
   inRange(l) {
+    if (this.far) return true;
     const need = ADDRESSES[cleanAddr(this.me().addr)].signal; if (need === null) return true;
     const now = Date.now(), reads = l.reads.filter(r => now - r.at < 6000).map(r => r.v);
     if (!reads.length) return this.me().addr !== 'hotlive'; // no reading: fine for the same room, not for short distance
@@ -113,20 +115,20 @@ export class Mesh {
   shake() {
     if (this.pair || this.dual) return;
     this.calm(); this.shaking = true;
-    this.shakeTimer = setTimeout(() => { this.shaking = false; this.emit({ t: 'miss', why: this.why() }); }, WINDOW);
+    this.shakeTimer = setTimeout(() => { this.shaking = false; this.emit({ t: 'miss', why: this.why() }); }, this.window);
     for (const l of this.links.values()) if (l.who) this.tell(l, { t: 'shake' });
     this.seek();
   }
   why() {
     const known = [...this.links.values()].filter(l => l.who);
-    return !known.length ? 'alone' : known.some(l => Date.now() - l.shookAt < WINDOW + 500 && !this.inRange(l)) ? 'far' : 'nobody';
+    return !known.length ? 'alone' : known.some(l => Date.now() - l.shookAt < this.window + 500 && !this.inRange(l)) ? 'far' : 'nobody';
   }
   seek() {
     if (!this.shaking || this.pair || this.dual) return;
-    const all = [...this.links.values()].filter(l => l.who && Date.now() - l.shookAt < WINDOW && this.inRange(l)), pals = all.filter(l => l.trusted), found = pals.length ? pals : all;
+    const all = [...this.links.values()].filter(l => l.who && Date.now() - l.shookAt < this.window && this.inRange(l)), pals = all.filter(l => l.trusted), found = pals.length ? pals : all;
     if (found.length > 1) { this.calm(); for (const l of found) { l.shookAt = 0; this.tell(l, { t: 'crowd' }); } return this.emit({ t: 'miss', why: 'crowd' }); }
     const l = found[0]; if (!l || this.id > l.who.id) return; // the lower id decides, so two phones never both decide
-    this.calm(); this.setPair(l, 1500, 'lost').asking = true; this.tell(l, { t: 'pair' });
+    this.calm(); this.setPair(l, this.far ? 8000 : 1500, 'lost').asking = true; this.tell(l, { t: 'pair' });
   }
   setPair(l, ms, why) {
     clearTimeout(this.pair?.timer); const p = this.pair = { l };
@@ -136,7 +138,7 @@ export class Mesh {
   endPair(why) { clearTimeout(this.pair?.timer); this.pair = null; if (why) this.emit({ t: 'nomeet', why }); }
   paired(l) {
     this.calm(); l.shookAt = 0;
-    if (l.trusted) return this.go(this.setPair(l, 5000, 'lost'));
+    if (l.trusted) return this.go(this.setPair(l, this.far ? 15000 : 5000, 'lost'));
     this.setPair(l, 30000, 'timeout'); this.emit({ t: 'meet', who: l.who });
   }
   answer(yes) {
@@ -212,11 +214,13 @@ export class Mesh {
   async fetchFile(id, type) {
     const ok = this.files.has(id) ? this.files.get(id) : await new Promise(r => this.wants.set(id, r));
     this.files.delete(id); if (!ok) throw new Error('lost');
+    if (this.native.take) return new Blob([this.native.take(id)], { type });
     const data = await (await fetch('/in/' + id)).arrayBuffer(); this.native.dropIncoming(id);
     return new Blob([data], { type });
   }
   // Hands a picked file to the Android side in pieces, ready for the shake.
   async stage(blob, progress, stopped = () => false) {
+    if (this.native.hold) { progress(1); return this.native.hold(blob); }
     const id = random(8), step = 384 * 1024;
     for (let at = 0; at < blob.size; at += step) {
       if (stopped()) { this.native.dropFile(id); return null; }

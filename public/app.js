@@ -18,6 +18,7 @@ import { madeOn, signed } from '/made.js';
 import { takeShot, editShot, markCopy, cameraBusy, closeCamera } from '/camera.js';
 
 const native = window.Native; // set only inside the Android and Mac apps: they talk directly, with no server
+const phone = native && !native.far; // shake.html has a radio too (web/far.js), but it runs in a browser, with a browser's rules
 const desk = window.Desk; // set only on a Mac (mac/page/desk.js): a big window, and a key to press instead of shaking
 
 const $ = id => document.getElementById(id);
@@ -126,6 +127,7 @@ function connect() {
       else if (a[0] === 'shown') { shown = a[1]; if (!shown) { closeCamera(); tl.rest(); } else { redrawBell(); if (!$('sheet').open) tl.wake(); } }
       else if (a[0] === 'open') follow(a[1]);
       else if (a[0] === 'back') back();
+      else if (a[0] === 'toobig') toast(T('Too big. The limit is {0} MB.', a[1]));
       else if (a[0] === 'inset') low(a[1]);
       else mesh.fromNative(...a);
     };
@@ -548,7 +550,7 @@ function media(rec, src, live) {
 }
 async function saveBlob(blob, name) {
   const ext = { 'image/jpeg': 'jpg', 'video/quicktime': 'mov', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a' }[blob.type] || blob.type.split('/')[1];
-  if (mesh) {
+  if (mesh && !native.far) {
     const id = await mesh.stage(blob, () => {}).catch(() => null);
     const ok = id && native.saveFile(id, blob.type, name); play(ok ? 'saved' : 'oops');
     return toast(ok ? T('Saved to your phone') : T('Couldn’t save it.'));
@@ -860,8 +862,8 @@ function shake() {
   if (cantLook) return native.allow();
   closeDrop(); home();
   if (!send({ t: 'shake' })) return toast(T('No connection yet.'));
-  $('stage').classList.add('on'); buzz(50); play('shake'); say(T('Shaking…'), 2500);
-  setTimeout(calmStage, 2500);
+  $('stage').classList.add('on'); buzz(50); play('shake'); say(T('Shaking…'), mesh?.window > 2500 ? mesh.window : 2500);
+  setTimeout(calmStage, mesh?.window > 2500 ? mesh.window : 2500);
 }
 // In a Dual every jolt counts; a rematch takes a proper shake, so putting the phone down won't start one.
 const FORCE = { light: 8, normal: 12, hard: 18 }; // how hard a jolt must be, in m/s²
@@ -871,11 +873,11 @@ $('tapShake').onclick = shake;
 
 async function start(quiet = false) {
   const t0 = performance.now(); wakeSound().then(() => { if (!quiet && performance.now() - t0 < 1500) play('hello'); });
-  if (!native && typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission) {
+  if (!phone && typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission) {
     const ok = await DeviceMotionEvent.requestPermission().catch(() => 'denied');
     if (ok !== 'granted') toast(T('Without motion, use the “Press here” button.'));
   }
-  if (!native) addEventListener('devicemotion', e => {
+  if (!phone) addEventListener('devicemotion', e => {
     const t = performance.now(), a = e.acceleration, g = e.accelerationIncludingGravity; shaker.reading(a, g, t);
     // iPhones count every direction the other way round. Gravity shows which kind this is, as the screen faces up or towards you.
     if (dual?.feet && a?.x != null) dual.feet.reading(sideways(a.x, a.y) * (g?.y != null && g.y - a.y + g.z - a.z < 0 ? -1 : 1), t);
@@ -890,7 +892,7 @@ async function start(quiet = false) {
 async function begin() {
   if (read('intro', '') === INTRO) return start();
   save('intro', INTRO); let going = false; const go = () => { if (!going) { going = true; start(true); } };
-  if (!native) go(); // browsers only allow motion right after a tap
+  if (!phone) go(); // browsers only allow motion right after a tap
   await playIntro({ loud: sounds, under: go }).catch(() => {}); go();
 }
 const replay = () => { closeSheet(); if (!dual) playIntro({ loud: sounds }).catch(() => {}); };
@@ -985,7 +987,7 @@ const drawNote = () => { if (native) $('hiNote').textContent = T('Your phone wil
 if (read('terms', 0) < TERMS) {
   $('terms').hidden = false; $('langBtn').onclick = () => languages(closeSheet);
   $('agree').onclick = () => { save('terms', TERMS); $('terms').hidden = true; $('termsText').replaceChildren(); if (me) begin(); else $('hi').hidden = false; };
-} else if (native && me) begin(); else $(me ? 'wake' : 'hi').hidden = false; // a tap is needed each time: phones only allow motion and sound after one
+} else if (phone && me) begin(); else $(me ? 'wake' : 'hi').hidden = false; // a tap is needed each time: phones only allow motion and sound after one
 relabel();
 if (!native) navigator.serviceWorker?.register('/sw.js').catch(() => {});
 // What the Mac's menus, keys and dropped files may use.

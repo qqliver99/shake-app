@@ -26,3 +26,6 @@ SHAKE-ZERO.apk
 zero/res/raw/intro.mp3
 zero/libs/
 zero/native/work/
+
+# shake.html can hold a private room code
+shake*.html
