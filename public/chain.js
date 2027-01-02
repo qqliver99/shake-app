@@ -1,7 +1,7 @@
 // Chains: when two people keep answering each other, all of it stays together on one card in Stuff.
-// A card is the first thing that came in, and links holds what was said after it: { id, mine, kind, text, font, color, ts }.
+// A card is the first thing that came in, and links holds what was said after it: { id, mine, kind, text, font, color, size, ts }.
 const WORDS = ['status', 'sticker'], MOST = 300;
-const link = ({ id, mine, kind, text, font, color, ts }) => ({ id, ...(mine && { mine: true }), kind, text, font, color, ts });
+const link = ({ id, mine, kind, text, font, color, size, ts }) => ({ id, ...(mine && { mine: true }), kind, text, font, color, ...(size && { size }), ts });
 export const links = r => r.links || (r.said ? [link({ ...r.said, mine: true })] : []); // said: the one answer that older versions kept
 // From the very first thing to the newest. What a card answers was mine, and only a little of it travelled along.
 export const history = r => [...(r.re ? [{ ...r.re, mine: true }] : []), { ...r, links: undefined, said: undefined, re: undefined }, ...links(r)];

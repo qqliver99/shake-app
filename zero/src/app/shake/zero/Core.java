@@ -155,7 +155,7 @@ class Core implements Mesh.On {
     }
     void reply(JSONObject rec, Thing t) {
         JSONObject f = rec.optJSONObject("from"); t.of = rec.optString("id"); t.re = Pics.re(rec); t.x = Util.hex(Curve.random(8));
-        for (JSONObject r : stuff) if (Chain.holds(r, t.of)) { Chain.grow(r, Mesh.o("id", t.x, "mine", true, "kind", t.kind, "text", t.text, "font", t.font, "color", t.color, "ts", System.currentTimeMillis())); stuff.remove(r); stuff.add(0, r); saveStuff(); break; } queue(f.optString("id"), f.optString("name"), true, Collections.singletonList(t)); redraw();
+        for (JSONObject r : stuff) if (Chain.holds(r, t.of)) { Chain.grow(r, Mesh.o("id", t.x, "mine", true, "kind", t.kind, "text", t.text, "font", t.font, "color", t.color, "size", t.size, "ts", System.currentTimeMillis())); stuff.remove(r); stuff.add(0, r); saveStuff(); break; } queue(f.optString("id"), f.optString("name"), true, Collections.singletonList(t)); redraw();
     }
     void sendDirect(String id) { List<Thing> l = new ArrayList<Thing>(mesh.items); if (l.isEmpty()) return; mesh.items.clear(); queue(id, pal(id).optString("name"), false, l); redraw(); }
     private void post(String id) {

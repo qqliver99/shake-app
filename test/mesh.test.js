@@ -106,6 +106,7 @@ test('a reply needs no shake, but only answers something you really sent', async
 test('limits: status 30, text 600', async () => {
   const { cleanWords } = await import('../public/names.js');
   assert.equal(cleanWords({ kind: 'status', text: 'x'.repeat(99) }).text.length, 30); assert.equal(cleanWords({ kind: 'text', text: 'x'.repeat(999) }).text.length, 600);
+  assert.equal(cleanWords({ kind: 'status', text: 'a', size: 'l' }).size, 'l'); assert.ok(!('size' in cleanWords({ kind: 'status', text: 'a', size: '900px' })));
   assert.equal(cleanWords({ kind: 'status', text: 'a', color: 'red;x', font: '__proto__' }).color, '#1a1208');
 });
 test('stickers: only real ones, also as a reply and as the thing replied to', async () => {

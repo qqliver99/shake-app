@@ -75,7 +75,7 @@ final class Look {
         }
         @Override public void setAlpha(int a) {} @Override public void setColorFilter(ColorFilter f) {} @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
-    static TextView bubble(Context c, JSONObject s, float size) { return size(bubble(c, text(c, s.optString("text"), size, 0, true), s.optString("font"), s.optString("color")), WRAP, WRAP, 0); }
+    static TextView bubble(Context c, JSONObject s, float size) { return size(bubble(c, text(c, s.optString("text"), size * Say.times(s.optString("size")), 0, true), s.optString("font"), s.optString("color")), WRAP, WRAP, 0); }
     static String kind(String k) { return k.equals("photo") ? "Picture" : k.equals("video") ? "Video" : k.equals("audio") ? "Sound" : k.equals("sticker") ? "Sticker" : k.equals("status") ? "Status" : "Text"; }
     static int icon(String k) { return k.equals("photo") ? R.drawable.ic_menu_gallery : k.equals("video") ? R.drawable.ic_menu_slideshow : k.equals("audio") ? R.drawable.ic_menu_play_clip : k.equals("sticker") ? R.drawable.ic_menu_emoticons : k.equals("status") ? R.drawable.ic_menu_start_conversation : R.drawable.ic_menu_compose; }
     /** What a reply answers. */

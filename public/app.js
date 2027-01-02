@@ -2,7 +2,7 @@ import { Shaker } from '/motion.js';
 import { Mesh } from '/mesh.js';
 import { Feed, newId } from '/feed.js';
 import { createTimeline } from '/timeline.js';
-import { VERSION, ADDRESSES, FONTS, MAX_THINGS, MAX_BUDDIES, MAX_POSTS, CAPTION_MAX, cleanCaption, TEXT_MAX, STATUS_MAX, cleanName, cleanAddr, cleanPic, cleanFont, cleanColor, cleanStatus } from '/names.js';
+import { VERSION, ADDRESSES, FONTS, MAX_THINGS, MAX_BUDDIES, MAX_POSTS, CAPTION_MAX, cleanCaption, TEXT_MAX, STATUS_MAX, cleanName, cleanAddr, cleanPic, cleanFont, cleanColor, cleanStatus, SIZES, cleanSize } from '/names.js';
 import { history, isChain, holds, cardFor, grow, newest, message, links } from '/chain.js';
 import { RING, SEVEN, machineGame, saysGame, can } from '/games.js';
 import { stickerUrl } from '/stickers.js';
@@ -28,6 +28,7 @@ const ICONS = {
   stickerFull: '<path fill="currentColor" d="M20 13V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h6z"/><path class="cut" d="M20 13h-4a3 3 0 0 0-3 3v4M8.500 9v.5M15 9v.5M8.500 12.800a4 4 0 0 0 3 1.400"/>',
   shakeFull: '<path fill="currentColor" d="M8 4h8v16H8z"/><path class="cut" d="M11 17h2"/><path d="M4 8v8M1.500 10v4M20 8v8M22.500 10v4"/>',
   link: '<path d="M10 14a4.500 4.500 0 0 1 0-6.400l3-3a4.500 4.500 0 0 1 6.400 6.400l-1.700 1.700M14 10a4.500 4.500 0 0 1 0 6.400l-3 3A4.500 4.500 0 0 1 4.600 13l1.700-1.700"/>',
+  plane: '<path d="M21 3 10.500 13.500M21 3l-6.500 18-4-7.500L3 9.500z"/>',
   gear: '<circle cx="12" cy="12" r="3.200"/><path d="M12 2.800v3M12 18.200v3M2.800 12h3M18.200 12h3M5.500 5.500l2.100 2.100M16.400 16.400l2.100 2.100M5.500 18.500l2.100-2.100M16.400 7.600l2.100-2.100"/><circle cx="12" cy="12" r="6.400"/>',
   sticker: '<path d="M20 13V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h6zM20 13h-4a3 3 0 0 0-3 3v4M8.500 9v.5M15 9v.5M8.500 13a4 4 0 0 0 3.500 1.500"/>',
   shake: '<path d="M8 4h8v16H8zM11 17h2M4 8v8M1.500 10v4M20 8v8M22.500 10v4"/>',
@@ -209,7 +210,7 @@ const on = {
     if (m.direct && (arrived.has(m.x) || await cardWith(m.x))) { if (i.blob) mesh.fetchFile(i.blob, i.type).catch(() => {}); return got(); } // sent twice after a dropped link
     arrived.add(m.x);
     remember(i.kind === 'status' && !i.re ? { ...m.from, status: i.text, font: i.font, color: i.color } : m.from);
-    const rec = { id: m.x, from: m.from, kind: i.kind, text: i.text, font: i.font, color: i.color, re: i.re, of: m.of, cap: i.cap, ts: Date.now() }; let chain;
+    const rec = { id: m.x, from: m.from, kind: i.kind, text: i.text, font: i.font, color: i.color, size: i.size, re: i.re, of: m.of, cap: i.cap, ts: Date.now() }; let chain;
     const show = shown && !dual && !cameraBusy() && !$('sheet').open && !tl?.watching();
     if (shown) { buzz([80, 40, 80]); if (!cameraBusy()) play('land'); }
     // Online it plays while the rest arrives; phone to phone, a small preview shows first.
@@ -406,7 +407,7 @@ async function keep() {
 }
 async function sendDirect(id) {
   const list = items; if (!list.length || readying()) return;
-  const entry = { id: newId(), to: id, ts: Date.now(), items: list.map(({ kind, text, font, color, re, x, of, type, thumb, cap, file }) => ({ of, x: x || newId(), kind, text, font, color, re, type, thumb, cap, file })) };
+  const entry = { id: newId(), to: id, ts: Date.now(), items: list.map(({ kind, text, font, color, size, re, x, of, type, thumb, cap, file }) => ({ of, x: x || newId(), kind, text, font, color, size, re, type, thumb, cap, file })) };
   try { await outbox('readwrite', s => s.put(entry)); } catch { return toast(T('Your phone is full.')); }
   items = []; load(); // out at once, so anything added next starts a new envelope
   $('env').classList.add('go'); play('whoosh'); setTimeout(() => { $('env').classList.remove('go'); list.forEach(forget); drawSlot(); say(mesh.linkTo(id) ? T('On its way to {0}…', pals[id]?.name) : T('Saved. It goes to {0} when your phones are near each other.', pals[id]?.name), 6000); }, 340);
@@ -542,7 +543,7 @@ function media(rec, src, live) {
   if (rec.kind === 'video') { const v = el('video', { src, controls: true, playsInline: true, loop: true }); if (live) v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); return v; }
   if (rec.kind === 'audio') { const a = el('audio', { src, controls: true }); if (live) a.play().catch(() => {}); return a; }
   if (rec.kind === 'sticker') return el('div', {}, rec.re && quote(rec.re, T('You')), sticker(rec.text));
-  if (rec.kind === 'status') return el('div', {}, rec.re && quote(rec.re, T('You')), paintStatus(el('p', { className: 'txt status' }, rec.text), rec));
+  if (rec.kind === 'status') return el('div', {}, rec.re && quote(rec.re, T('You')), inSize(paintStatus(el('p', { className: 'txt status' }, rec.text), rec), rec.size, 26));
   return el('p', { className: 'txt' }, rec.text);
 }
 async function saveBlob(blob, name) {
@@ -589,17 +590,52 @@ function addDrop(g, rec, src, waiting, solo) {
 function closeDrop() { if (dropped) soft('close'); dropped = null; $('drop').replaceChildren(); $('drop').hidden = true; }
 
 // ---------- chains ----------
-let chainUrl;
+let chainUrl, writing; // writing: the bar you're using, and whose chain it belongs to
 // Everything the two of you said, first to last, each thing hooked onto the one before.
 async function openChain(id) {
   const c = (await cards()).find(r => r.id === id); if (!c) return; if (chainUrl) URL.revokeObjectURL(chainUrl); chainUrl = c.blob && URL.createObjectURL(c.blob);
-  const words = m => { const p = el('p', {}, m.text); if (m.kind === 'status') p.style.fontFamily = FONTS[cleanFont(m.font)].css; return p; };
+  const words = m => { const p = el('p', {}, m.text); if (m.kind === 'status') { p.style.fontFamily = FONTS[cleanFont(m.font)].css; inSize(p, m.size); } return p; };
   const what = m => m.blob ? el('div', {}, media(m, chainUrl), m.cap && el('p', {}, m.cap)) : m.kind === 'sticker' ? sticker(m.text) : m.kind === 'status' || m.kind === 'text' ? words(m) : el('div', {}, m.thumb ? el('img', { src: m.thumb, alt: T(NAMES[m.kind]) }) : icon(m.kind), el('small', {}, T(NAMES[m.kind])));
-  const list = el('div', { className: 'chain', role: 'list', tabIndex: 0 }, ...history(c).map((m, i) => el('div', { role: 'listitem', ariaLabel: m.mine ? T('You') : c.from.name, className: m.mine ? 'mine' : 'theirs' }, !m.mine && face(c.from), rim(el('div', { className: 'ring' }, what(m)), m), i > 0 && el('i', { className: 'hook' })))), to = newest(c);
-  const again = $('sheet').open && $('sheet').dataset.chain === id; if (!again) sheet(); const d = $('sheet'); d.dataset.chain = id; d.onclose = () => d.querySelectorAll('video, audio').forEach(m => m.pause());
-  d.replaceChildren(el('div', { className: 'chainTop' }, el('button', { ariaLabel: T('Close'), onclick: closeSheet }, icon('next')), face(c.from), el('h2', {}, T('Chain with {0}', c.from.name))), list,
-    el('div', { className: 'chainLow' }, c.blob && saveBtn(c), pals[c.from.id] && el('button', { className: 'reply', onclick: () => compose('status', { ...to, inChain: true }) }, T('Reply'))));
-  list.scrollTop = list.scrollHeight; list.querySelectorAll('img').forEach(i => i.decode?.().then(() => list.scrollTop = list.scrollHeight).catch(() => {}));
+  const list = el('div', { className: 'chain', role: 'list', tabIndex: 0 }, ...history(c).map(m => el('div', { role: 'listitem', ariaLabel: m.mine ? T('You') : c.from.name, className: m.mine ? 'mine' : 'theirs' }, !m.mine && face(c.from), rim(el('div', { className: 'ring' }, what(m)), m)))), to = newest(c);
+  const again = $('sheet').open && $('sheet').dataset.chain === id; if (!again) sheet(); const d = $('sheet'), bar = pals[c.from.id] && (writing?.id === id ? writing.bar : writeBar()); writing = bar && { id, bar }; d.dataset.chain = id; if (bar) bar.to = to; // the bar stays as it is, so nothing you're writing gets lost d.onclose = () => d.querySelectorAll('video, audio').forEach(m => m.pause());
+  const top = el('div', { className: 'chainTop' }, el('button', { ariaLabel: T('Close'), onclick: closeSheet }, icon('next')), face(c.from), el('h2', {}, T('Chain with {0}', c.from.name)), c.blob && el('button', { className: 'keep', ariaLabel: T('Save'), title: T('Save'), onclick: () => saveBlob(c.blob, `shake-${c.id.slice(0, 6)}`) }, icon('save')));
+  if (!again) { bar?.shut(); d.replaceChildren(top, list, bar || ''); } else { const old = d.querySelector('.chain'); d.querySelector('.chainTop').replaceWith(top); old.replaceWith(list); }
+  let low = true; const end = () => { hookUp(list); if (low) list.scrollTop = list.scrollHeight; }; end(); list.querySelectorAll('img').forEach(i => i.decode?.().then(end).catch(() => {}));
+  list.onscroll = () => { low = list.scrollHeight - list.scrollTop - list.clientHeight < 60; }; new ResizeObserver(end).observe(list); // the keyboard and the panel push the newest link up, not out of sight
+  list.onpointerdown = () => bar?.shut(); document.fonts?.ready.then(end);
+}
+// A chain of paperclips from each bubble to the next, tucked in behind them where they come closest: the shorter the messages, the longer and more slanted it gets.
+function hookUp(list) {
+  list.querySelectorAll('.hook').forEach(h => h.remove()); const rings = [...list.querySelectorAll('.ring')], at = r => { const row = r.parentElement, l = row.offsetLeft + r.offsetLeft, t = row.offsetTop + r.offsetTop; return { l, t, r: l + r.offsetWidth, b: t + r.offsetHeight }; }; // where things are laid out, whatever is still moving
+  for (let i = 1; i < rings.length; i++) {
+    const [a, b] = [at(rings[i - 1]), at(rings[i])], right = (b.l + b.r) >= (a.l + a.r), from = Math.max(a.l, b.l), to = Math.min(a.r, b.r);
+    let x1, x2; if (to - from < 110) { x1 = right ? a.r - 20 : a.l + 20; x2 = right ? b.l + 20 : b.r - 20; } else { const mid = (from + to) / 2, k = right ? 34 : -34; x1 = mid - k; x2 = mid + k; }
+    const y1 = a.b - 8, y2 = b.t + 8, long = Math.hypot(x2 - x1, y2 - y1) + 24, h = el('i', { className: 'hook', ariaHidden: 'true' }), n = Math.max(2, Math.round((long - 54) / 43) + 1), step = (long - 54) / (n - 1);
+    let clips = ''; for (let k = 0; k < n; k++) clips += `<path transform="translate(${k * step} 0) rotate(${k % 2 ? 7 : -7} 27 10)" d="M39 14.500H17a4.500 4.500 0 0 1 0-9H45a6.500 6.500 0 0 1 0 13H11A8.500 8.500 0 0 1 11 1.500H40"/>`;
+    h.style.width = long + 'px'; h.style.left = (x1 + x2 - long) / 2 + 'px'; h.style.top = (y1 + y2) / 2 - 10 + 'px'; h.style.transform = `rotate(${Math.atan2(y2 - y1, x2 - x1)}rad)`;
+    h.innerHTML = `<svg width="${long}" height="20" viewBox="0 0 ${long} 20"><g class="dark">${clips}</g><g class="shine">${clips}</g></svg>`; list.append(h);
+  }
+}
+addEventListener('resize', () => document.querySelectorAll('.chain').forEach(hookUp));
+// Bigger or smaller letters, when that was picked for a reply.
+function inSize(e, size, base = 20) { if (size) e.style.fontSize = base * SIZES[size] + 'px'; return e; }
+// The bar under a chain: write and send. Fonts, sizes, colours and stickers only show up once it's in use.
+function writeBar() {
+  const style = { font: cleanFont(me.font), color: cleanColor(me.color), size: 'm' };
+  const reply = async item => { const to = { ...bar.to, inChain: true }; answer(to, { ...item, re: await reOf(to) }); };
+  const box = el('input', { id: 'say2', maxLength: STATUS_MAX, placeholder: T('Your reply'), ariaLabel: T('Your reply'), autocomplete: 'off', enterKeyHint: 'send' }), left = el('small', { ariaHidden: 'true' });
+  const show = () => { const n = STATUS_MAX - box.value.length; left.textContent = n <= 10 ? n : ''; box.style.fontFamily = box.value ? FONTS[style.font].css : ''; box.style.fontSize = ''; if (box.value) inSize(box, style.size, 18); pill.style.setProperty('--c', style.color); pill.classList.toggle('pale', style.color === '#ffffff'); };
+  const open = what => { bar.dataset.open = what; stick.ariaPressed = String(what === 'stickers'); looks.hidden = what !== 'looks'; picks.hidden = what !== 'stickers'; };
+  const go = () => { const text = box.value.trim(); if (!text) return box.focus(); reply({ kind: 'status', text, font: style.font, color: style.color, ...(cleanSize(style.size) && { size: style.size }) }); box.value = ''; show(); };
+  const sizes = el('div', { className: 'sizes' }, ...Object.keys(SIZES).map((k, i) => el('button', { type: 'button', id: 'size-' + k, ariaLabel: `${T('Text size')} ${i + 1}`, ariaPressed: String(k === 'm'), onclick: e => { style.size = k; for (const b of sizes.children) b.ariaPressed = String(b === e.currentTarget); show(); } }, 'A')));
+  const looks = el('div', { className: 'looks', hidden: true }, el('div', { className: 'looksTop' }, fontRow(style.font, f => { style.font = f; show(); }), sizes), colorRow(style.color, c => { style.color = c; show(); }));
+  const picks = el('div', { className: 'picks', hidden: true }, ...stickerBtns(id => { open('looks'); reply({ kind: 'sticker', text: id }); }));
+  const stick = el('button', { type: 'button', className: 'stick', ariaLabel: T('Stickers'), ariaPressed: 'false', onclick: () => open(bar.dataset.open === 'stickers' ? 'looks' : 'stickers') }, icon('sticker'));
+  const pill = el('div', { className: 'pill' }, box, left);
+  const bar = el('div', { className: 'chainLow' }, looks, picks, el('div', { className: 'sayRow' }, stick, pill, el('button', { type: 'button', className: 'sendIt', ariaLabel: T('Send'), onclick: go }, icon('plane'))));
+  box.oninput = show; box.onfocus = box.onclick = () => open('looks'); box.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); go(); } };
+  bar.onmousedown = e => { if (e.target !== box) e.preventDefault(); }; // pressing a colour doesn't put the keyboard away
+  bar.shut = () => { if (!bar.dataset.open) return false; box.blur(); open(''); return true; }; show(); return bar;
 }
 // A status gives its bubble an outline in the colour it was written in; a sticker has no bubble.
 const rim = (e, m) => { e.classList.toggle('bare', m.kind === 'sticker'); if (m.kind === 'status' && m.color) { e.style.setProperty('--c', cleanColor(m.color)); e.classList.toggle('pale', m.color === '#ffffff'); } return e; };
@@ -924,7 +960,7 @@ if (native?.inset) low(native.inset());
 // The phone's back button closes whatever is on top first.
 function back() {
   if (introOn()) return; // it can't be skipped
-  if (cameraBusy()) closeCamera(); else if ($('sheet').open) { if (!$('sheet').dataset.meet) closeSheet(); }
+  if (cameraBusy()) closeCamera(); else if ($('sheet').open) { if (!$('sheet').dataset.meet && !$('sheet').querySelector('.chainLow')?.shut()) closeSheet(); }
   else if (tl?.watching()) tl.closeReel(); else if (!$('drop').hidden) closeDrop(); else if (dual || at === 'shake' || $('app').hidden) native.leave(); else { play('tab'); tab('shake'); }
 }
 function tab(k) {

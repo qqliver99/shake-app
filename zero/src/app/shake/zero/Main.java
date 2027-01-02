@@ -19,7 +19,7 @@ import org.json.*;
 
 /** Everything you see. Five tabs, and pages that open over them. */
 public class Main extends Activity implements Core.Screen {
-    static final String VERSION = "1.2.2", AT = "@shake!!.apk"; private static final int PICK = 1, SHOT = 2, FACE = 3, CLIP = 4;
+    static final String VERSION = "1.2.3", AT = "@shake!!.apk"; private static final int PICK = 1, SHOT = 2, FACE = 3, CLIP = 4;
     Core core; private Shaker shaker; private FrameLayout body; private LinearLayout tabs; private TextView title; private int tab; private View page; private Runnable leave; private ScrollView[] scroll = new ScrollView[5]; private FrameLayout root; private Over over; private Line line; private boolean posting; // posting: what you make goes on the Timeline, not in the envelope
     private Dialog open, menu; private String wanted, showing; private final List<JSONObject> shown = new ArrayList<JSONObject>(); private MediaPlayer sound; private Bitmap newFace;
 
@@ -57,7 +57,7 @@ public class Main extends Activity implements Core.Screen {
     void keys(View v, boolean yes) { android.view.inputmethod.InputMethodManager m = (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE); if (yes) m.showSoftInput(v, 0); else m.hideSoftInputFromWindow(v.getWindowToken(), 0); }
     @Override public boolean onKeyDown(int k, KeyEvent e) {
         if (over != null && (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_MENU)) { if (k == KeyEvent.KEYCODE_BACK && e.getRepeatCount() == 0) over.back(); return true; }
-        if (k == KeyEvent.KEYCODE_BACK && e.getRepeatCount() == 0 && page != null) { Runnable l = leave; if (l != null) l.run(); else go(tab); return true; }
+        if (k == KeyEvent.KEYCODE_BACK && e.getRepeatCount() == 0 && page != null) { if (say != null && say.isShown() && say.open()) { say.open(false); return true; } Runnable l = leave; if (l != null) l.run(); else go(tab); return true; }
         if (k == KeyEvent.KEYCODE_MENU && e.getRepeatCount() == 0) { menu(); return true; } return super.onKeyDown(k, e);
     }
     Dialog ask(Look.Ask a) { if (open != null) open.dismiss(); return open = a.show(); }
@@ -234,23 +234,26 @@ public class Main extends Activity implements Core.Screen {
     }
     private void bin(final JSONObject r) { final Runnable back = leave; ask(new Look.Ask(this, R.drawable.ic_dialog_alert, Chain.is(r) ? "Delete this chain?" : "Delete this?").text("It will be gone from this phone.").button("Delete", () -> { core.delete(r); back.run(); }).button("Cancel", null)); }
     /** Everything the two of you said, first to last, each thing hooked onto the one before. */
+    private Say say;
     private void chain(FrameLayout at, final JSONObject r) {
-        JSONObject f = r.optJSONObject("from"); title.setText("Chain with " + f.optString("name")); LinearLayout l = Look.pad(Look.box(this, true), 6, 10, 6, 10); l.setClipChildren(false); List<JSONObject> all = Chain.history(r); int wide = getResources().getDisplayMetrics().widthPixels;
+        JSONObject f = r.optJSONObject("from"); title.setText("Chain with " + f.optString("name")); LinearLayout l = Look.pad(new Clips(this), 6, 10, 6, 10); List<JSONObject> all = Chain.history(r); int wide = getResources().getDisplayMetrics().widthPixels;
         for (JSONObject m : all) {
             boolean mine = m.optBoolean("mine"); String k = m.optString("kind"); View v; Bitmap p = k.equals("photo") && m.has("file") ? Pics.open(m.optString("file"), 480) : Pics.data(Thing.str(m, "thumb"));
-            if (k.equals("sticker")) v = Look.sticker(this, m.optString("text"), 104); else if (k.matches("status|text")) { TextView t = Look.text(this, m.optString("text"), 18, -1, k.equals("status")); if ("wide".equals(m.optString("font"))) t.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)); else if ("classic".equals(m.optString("font"))) t.setTextScaleX(.8f); v = Look.size(t, Look.WRAP, Look.WRAP, 0); }
+            if (k.equals("sticker")) v = Look.sticker(this, m.optString("text"), 104); else if (k.matches("status|text")) { TextView t = Look.text(this, m.optString("text"), 18 * Say.times(m.optString("size")), -1, k.equals("status")); if (k.equals("status")) Say.font(t, m.optString("font")); v = Look.size(t, Look.WRAP, Look.WRAP, 0); }
             else if (p != null) { ImageView i = new ImageView(this); i.setImageBitmap(p); i.setScaleType(ImageView.ScaleType.FIT_CENTER); int h = Look.dp(this, m.has("file") ? 170 : 96), w = Math.min(h * p.getWidth() / p.getHeight(), wide - Look.dp(this, 120)); i.setLayoutParams(Look.at(w, w * p.getHeight() / p.getWidth(), 0)); v = i; } else { ImageView i = Look.size(Look.image(this, Look.icon(k)), 48, 48, 0); v = i; }
             LinearLayout b = Look.box(this, true, v); b.setGravity(Gravity.CENTER); if (m.has("cap")) b.addView(Look.size(Look.text(this, m.optString("cap"), 14, -1, false), Look.WRAP, Look.WRAP, 0)); if (m.has("file") && !k.equals("photo")) b.addView(Look.size(Look.button(this, k.equals("video") ? "Play video" : "Play sound", () -> play(r)), 140, Look.WRAP, 0));
-            boolean bare = k.equals("sticker"); if (bare) b.setGravity(mine ? Gravity.LEFT : Gravity.RIGHT); else b.setBackgroundDrawable(new Look.Chat(this, mine, k.equals("status") && m.has("color") ? Color.parseColor(Mesh.color(m.optString("color"))) : Look.Chat.GREEN)); if (!bare) Look.pad(b, 14, 10, 14, 10); b.setMinimumWidth(wide * 58 / 100); Look.size(b, Look.WRAP, Look.WRAP, 0);
+            boolean bare = k.equals("sticker"); if (bare) b.setGravity(mine ? Gravity.LEFT : Gravity.RIGHT); else b.setBackgroundDrawable(new Look.Chat(this, mine, k.equals("status") && m.has("color") ? Color.parseColor(Mesh.color(m.optString("color"))) : Look.Chat.GREEN)); if (!bare) Look.pad(b, 14, 10, 14, 10); b.setMinimumWidth(Look.dp(this, 76)); b.setTag(Clips.BUBBLE); Look.size(b, Look.WRAP, Look.WRAP, 0);
             View face = mine ? null : Look.face(this, f, 32); LinearLayout row = Look.box(this, false, face, face == null ? b : Look.gap(b, 5, 0, 0, 0)); if (face != null) Look.gap(face, 0, 0, 0, bare ? 8 : 4); Look.pad(row, mine ? 30 : 0, 0, 0, 0); row.setGravity(Gravity.BOTTOM | (mine ? Gravity.RIGHT : Gravity.LEFT));
-            FrameLayout both = new FrameLayout(this); both.setClipChildren(false); both.addView(row, new FrameLayout.LayoutParams(Look.FILL, Look.WRAP)); boolean first = l.getChildCount() == 0; // each ring goes over the bubble above and the one below
-            if (!first) { FrameLayout.LayoutParams q = new FrameLayout.LayoutParams(Look.dp(this, 22), Look.dp(this, 48), Gravity.TOP | Gravity.CENTER_HORIZONTAL); q.topMargin = -Look.dp(this, 35); both.addView(Look.image(this, R.drawable.chain_link), q); } l.addView(Look.gap(Look.size(both, Look.FILL, Look.WRAP, 0), 0, first ? 0 : 22, 0, 0));
+            l.addView(Look.gap(Look.size(row, Look.FILL, Look.WRAP, 0), 0, l.getChildCount() == 0 ? 0 : 42, 0, 0));
         }
-        LinearLayout low = Look.box(this, false); if (core.pal(f.optString("id")) != null) low.addView(Look.button(this, "Reply", () -> write(Chain.newest(r), true)), Look.at(0, Look.WRAP, 1)); if (r.has("file")) low.addView(Look.button(this, "Save", () -> save(r)), Look.at(0, Look.WRAP, 1)); low.addView(Look.button(this, "Delete", () -> bin(r)), Look.at(0, Look.WRAP, 1)); low.setBackgroundResource(R.drawable.bottom_bar); Look.pad(low, 4, 5, 4, 1);
         final ScrollView s = scroll(-1, l); s.setBackgroundColor(0xff000000); s.setFillViewport(true); TextView who = Look.text(this, f.optString("name"), 18, -1, true), n = Look.text(this, "Chain of " + all.size(), 13, Look.GREY, false); for (TextView t : new TextView[]{who, n}) { t.setShadowLayer(1, 0, -1, 0xcc000000); Look.size(t, Look.WRAP, Look.WRAP, 0); }
-        LinearLayout top = Look.box(this, false, Look.face(this, f, 40), Look.gap(Look.size(Look.box(this, true, who, n), 0, Look.WRAP, 1), 9, 0, 0, 0), Look.size(Look.image(this, R.drawable.ic_chain), 36, 36, 0)); top.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout top = Look.box(this, false, Look.face(this, f, 40), Look.gap(Look.size(Look.box(this, true, who, n), 0, Look.WRAP, 1), 9, 0, 0, 0), r.has("file") ? Look.size(Say.icon(this, R.drawable.ic_menu_save, "Save", () -> save(r)), 44, 40, 0) : null, Look.size(Say.icon(this, R.drawable.ic_menu_delete, "Delete", () -> bin(r)), 44, 40, 0)); top.setGravity(Gravity.CENTER_VERTICAL);
         LayerDrawable bar = new LayerDrawable(new Drawable[]{new ColorDrawable(0xff5a5a5a), new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xff4c4c4c, 0xff303030, 0xff1c1c1c})}); bar.setLayerInset(1, 0, 0, 0, Look.dp(this, 1)); top.setBackgroundDrawable(bar); Look.pad(top, 7, 5, 9, 6);
-        at.removeAllViews(); at.addView(Look.box(this, true, Look.size(top, Look.FILL, Look.WRAP, 0), Look.size(s, Look.FILL, 0, 1), Look.size(low, Look.FILL, Look.WRAP, 0))); s.post(() -> s.scrollTo(0, l.getHeight()));
+        Look.size(top, Look.FILL, Look.WRAP, 0); Look.size(s, Look.FILL, 0, 1); final String id = r.optString("id"); final Runnable end = () -> s.post(() -> s.scrollTo(0, l.getHeight()));
+        LinearLayout whole = id.equals(at.getTag()) && at.getChildCount() > 0 ? (LinearLayout) at.getChildAt(0) : null; // the bar stays as it is, so nothing you're writing gets lost
+        if (whole != null) { whole.removeViews(0, 2); whole.addView(top, 0); whole.addView(s, 1); } else { at.removeAllViews(); at.setTag(id); at.addView(whole = Look.box(this, true, top, s)); say = null; if (core.pal(f.optString("id")) != null) whole.addView(say = new Say(this, t -> send(Chain.newest(shown.get(0)), t), () -> stickers(Chain.newest(shown.get(0)))), Look.at(Look.FILL, Look.WRAP, 0)); }
+        if (say != null) { final boolean tiny = getResources().getDisplayMetrics().heightPixels < Look.dp(this, 600); final Runnable fit = () -> { top.setVisibility(tiny && say.open() ? View.GONE : View.VISIBLE); end.run(); }; say.tell(fit); fit.run(); } end.run();
+        s.setOnTouchListener((v, e) -> { if (e.getAction() == MotionEvent.ACTION_DOWN && say != null) say.open(false); return false; });
     }
     private TextView center(String s) { TextView t = Look.pad(Look.text(this, s, 16, -1, false), 4, 6, 4, 4); t.setGravity(Gravity.CENTER); return t; }
     void save(JSONObject r) {

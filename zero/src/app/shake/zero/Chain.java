@@ -9,7 +9,7 @@ import org.json.JSONObject;
 /** When two people keep answering each other, all of it stays together on one line in Stuff. public/chain.js in SHAKE!! does the same: a card is the first thing that came in, and links holds what was said after it. */
 class Chain {
     private static final int MOST = 300;
-    private static JSONObject link(JSONObject l) { return Mesh.o("id", Thing.str(l, "id"), "mine", l.optBoolean("mine") ? true : null, "kind", l.optString("kind"), "text", l.optString("text"), "font", Thing.str(l, "font"), "color", Thing.str(l, "color"), "ts", l.optLong("ts")); }
+    private static JSONObject link(JSONObject l) { return Mesh.o("id", Thing.str(l, "id"), "mine", l.optBoolean("mine") ? true : null, "kind", l.optString("kind"), "text", l.optString("text"), "font", Thing.str(l, "font"), "color", Thing.str(l, "color"), "size", Thing.str(l, "size"), "ts", l.optLong("ts")); }
     static List<JSONObject> links(JSONObject r) {
         List<JSONObject> l = new ArrayList<JSONObject>(); JSONArray a = r.optJSONArray("links"); if (a != null) for (int i = 0; i < a.length(); i++) l.add(a.optJSONObject(i));
         else if (r.has("said")) { JSONObject s = link(r.optJSONObject("said")); Core.put(s, "mine", true); l.add(s); } return l; // said: the one answer that older versions kept

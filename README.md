@@ -48,7 +48,7 @@ When SHAKE!! isn't on the screen, `notice()` in `public/app.js` makes them: who 
 
 ## SHAKE ZERO!!
 
-`zero/` is a small separate app for Android 2.0 and newer that looks like Android 2.2. The latest version is 1.2.2. It swaps text, statuses, stickers, pictures, videos, sounds, replies and no-shake stuff with SHAKE!! 7.5.1+ on a phone or a Mac. It also has the Timeline with full-screen reels, all 8 Duals, the 3 games for one, an editor for pictures and videos (text, drawing, filters) and an audio recorder. It has no translations. Its hello says `zero: true`, so both apps show a tiny "a zero user" tag next to the name.
+`zero/` is a small separate app for Android 2.0 and newer that looks like Android 2.2. The latest version is 1.2.3. It swaps text, statuses, stickers, pictures, videos, sounds, replies and no-shake stuff with SHAKE!! 7.5.1+ on a phone or a Mac. It also has the Timeline with full-screen reels, all 8 Duals, the 3 games for one, an editor for pictures and videos (text, drawing, filters) and an audio recorder. It has no translations. Its hello says `zero: true`, so both apps show a tiny "a zero user" tag next to the name.
 
 Settings picks how it connects: Wi-Fi (`Lan.java`, the same as a Mac), Bluetooth, or both. Over Bluetooth, Android 4.3+ calls SHAKE!! phones the way a Mac does (`Call.java`), Android 5+ also answers Macs and other ZEROs (`Answer.java`), and older phones reach other ZEROs they're paired with (`Blue.java`). `Shooter.java` is its camera (press for a picture, hold for a video, swipe up to turn it, a zoom switch, and a little bar for flash, white balance and effects), and `Intro.java` is the update video. Its music is `public/intro.mp3`, which isn't in the repository; without it the video is silent.
 

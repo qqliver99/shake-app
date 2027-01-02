@@ -1,4 +1,4 @@
-export const VERSION = '7.5.2.1'; // keep the same as versionName in android/app/build.gradle
+export const VERSION = '7.5.2.2'; // keep the same as versionName in android/app/build.gradle
 // Usernames, addresses and profile pictures. Shared by the app, the phone-to-phone code and the server.
 export const ADDRESSES = {
   shake: { at: '@shake!!.apk', label: 'Normal distance', about: 'Same room', signal: -82 },
@@ -16,9 +16,11 @@ export const FONTS = {
   system: { label: 'System', css: 'system-ui, Roboto, sans-serif' },
 };
 export const COLORS = ['#ffffff', '#1a1208', '#e5133f', '#ff7a00', '#ffd400', '#19b35a', '#19c5d1', '#0a5bd6', '#8a3ffc', '#ff5fa8'];
+export const SIZES = { s: .8, m: 1, l: 1.5 }; // how big a reply is written; m isn't sent along
 export const MAX_THINGS = 3, MAX_BUDDIES = 3, TEXT_MAX = 600, STATUS_MAX = 30, MAX_POSTS = 20, COMMENT_MAX = 150, CAPTION_MAX = 150;
 export const STICKER_IDS = ['hi', 'haha', 'love', 'sad', 'angry', 'cool', 'sleepy', 'wow', 'party', 'nice', 'nope', 'brb', 'silly', 'sick', 'woohoo', 'freezing', 'sob', 'smirk'];
 export const cleanFont = f => Object.hasOwn(FONTS, f) ? f : 'system';
+export const cleanSize = s => s === 's' || s === 'l' ? s : undefined;
 export const cleanColor = (c, or = '#1a1208') => /^#[0-9a-f]{6}$/i.test(c) ? c : or;
 const cut = (s, n) => [...String(s ?? '').trim()].slice(0, n).join('');
 export const cleanStatus = s => cut(s, STATUS_MAX);
@@ -32,6 +34,7 @@ export function cleanWords(i) {
   const sticker = i?.kind === 'sticker'; if (!sticker && i?.kind !== 'status') return null;
   const text = sticker ? STICKER_IDS.find(s => s === i.text) : cleanStatus(i.text); if (!text) return null;
   const o = sticker ? { kind: 'sticker', text } : { kind: 'status', text, font: cleanFont(i.font), color: cleanColor(i.color) }, r = i.re;
+  if (!sticker && cleanSize(i.size)) o.size = i.size;
   if (r && ['text', 'status', 'photo', 'video', 'audio'].includes(r.kind)) o.re = { kind: r.kind, text: cut(r.text, 80), thumb: cleanThumb(r.thumb, 9000) };
   if (r?.kind === 'sticker' && STICKER_IDS.includes(r.text)) o.re = { kind: 'sticker', text: r.text };
   return o;

@@ -183,7 +183,7 @@ export class Mesh {
   deliver(l, things, at, direct = false) {
     const g = random(4);
     return things.map(it => {
-      const x = it.x || random(8), { kind, text, font, color, re, type, thumb, cap } = it, item = { kind, text, font, color, re, type, thumb, cap };
+      const x = it.x || random(8), { kind, text, font, color, size, re, type, thumb, cap } = it, item = { kind, text, font, color, size, re, type, thumb, cap };
       if (it.blob) item.file = this.native.sendFile(l.ep, it.blob);
       this.sent.set(x, { l, file: it.blob, at, direct });
       this.tell(l, { t: 'item', x, g, n: things.length, direct, of: it.of, item });
