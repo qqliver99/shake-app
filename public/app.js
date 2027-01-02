@@ -13,6 +13,7 @@ import { TERMS, termsText } from '/terms.js';
 import { INTRO, playIntro, introOn } from '/intro.js';
 import { glass } from '/glass.js';
 import { T, lang, LANGS, useLang, phoneLang, labels } from '/lang.js';
+import { madeOn, signed } from '/made.js';
 import { takeShot, editShot, markCopy, cameraBusy, closeCamera } from '/camera.js';
 
 const native = window.Native; // set only inside the Android and Mac apps: they talk directly, with no server
@@ -309,7 +310,7 @@ async function shrink(file) { // photos go out as ~1600px JPEGs so they land fas
     const k = Math.min(1, (mesh ? 1280 : 1600) / Math.max(img.naturalWidth, img.naturalHeight));
     const c = el('canvas', { width: Math.round(img.naturalWidth * k), height: Math.round(img.naturalHeight * k) });
     const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
-    return await new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(), 'image/jpeg', mesh ? .75 : .82));
+    return signed(await new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(), 'image/jpeg', mesh ? .75 : .82)), await madeOn(file));
   } finally { URL.revokeObjectURL(url); }
 }
 // The file goes up as soon as you pick it, so the shake itself has nothing to wait for.

@@ -35,6 +35,13 @@ final class Pics {
         float u = Math.min(w, h) / 100f; Bitmap i = BitmapFactory.decodeResource(c.getResources(), R.drawable.logo); Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG); p.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD)); p.setShadowLayer(u * .6f, 0, u * .3f, 0xcc000000); p.setColor(-1); p.setTextAlign(Paint.Align.RIGHT);
         float x = w - 3 * u, y = h - 3 * u; p.setTextSize(3.6f * u); v.drawText(who, x, y, p); p.setTextSize(6 * u); v.drawText("SHAKE ZERO!!", x, y - 5 * u, p); float l = x - p.measureText("SHAKE ZERO!!") - 11 * u; v.drawBitmap(i, null, new RectF(l, y - 12 * u, l + 10 * u, y - 2 * u), p);
     }
+    /** The label nobody sees at the end of everything with a mark: which app it was made on. made.js in SHAKE!! has the same. It keeps that app's mark and ending, and never gets a second one. */
+    private static final String SHAKE = "made on SHAKE!!", ZERO = "made on SHAKE ZERO!!";
+    static String made(File f) {
+        try { RandomAccessFile r = new RandomAccessFile(f, "r"); try { byte[] b = new byte[(int) Math.min(40, r.length())]; r.seek(r.length() - b.length); r.readFully(b); String s = new String(b, "ISO-8859-1"); return s.endsWith(ZERO) ? ZERO : s.endsWith(SHAKE) ? SHAKE : null; } finally { r.close(); } } catch (IOException e) { return null; }
+    }
+    static String label(boolean zero) { return zero ? ZERO : SHAKE; }
+    static void sign(File f, String label) { if (label == null) return; try { DataOutputStream o = new DataOutputStream(new FileOutputStream(f, true)); try { o.writeInt(8 + label.length()); o.writeBytes("free" + label); } finally { o.close(); } } catch (IOException e) { android.util.Log.w("zero", "label", e); } }
     /** As a file, with who made it in the corner if it leaves the app. */
     static void write(Context c, Bitmap b, File to, String who, boolean zero) throws IOException {
         if (who != null) { if (!b.isMutable()) b = b.copy(Bitmap.Config.RGB_565, true); stamp(c, new Canvas(b), b.getWidth(), b.getHeight(), who, zero); }

@@ -1,5 +1,6 @@
 // The camera, and the editor for drawing, text and filters.
 import { FILTERS, painter } from './filters.js';
+import { madeOn, signed } from './made.js';
 import { ZERO_END, zeroArt, zeroEnd } from './zeroend.js';
 import { el, fontRow, colorRow, stickerBtns } from './ui.js';
 import { STICKERS, stickerUrl } from './stickers.js';
@@ -166,17 +167,17 @@ async function film(src, W, H, paint, { end, sound, progress, stopped }) {
 }
 const artReady = () => Promise.all(['700 40px "Shake Classic"', '700 40px "Shake Wide"', '40px Bowlby'].map(f => document.fonts.load(f)).concat([badge, zeroLogo, ...Object.values(art)].map(i => i.decode().catch(() => {}))));
 const sized = (w, h, most) => { const k = Math.min(1, most / Math.max(w, h)); return [w, h].map(n => Math.max(2, Math.round(n * k / 2) * 2)); };
-// A copy of a clean photo or video with the mark of whoever made it. src: the <video> to play it in, while the person waits.
+// A copy of a clean photo or video with the mark of whoever made it. What already has a mark stays as it is. src: the <video> to play it in, while the person waits.
 export async function markCopy(blob, kind, who, { src, progress, stopped, zero } = {}) {
-  await artReady(); const url = URL.createObjectURL(blob);
+  if (await madeOn(blob)) return blob; await artReady(); const url = URL.createObjectURL(blob), app = zero ? 'zero' : 'shake';
   try {
     if (kind === 'photo') {
       const img = el('img', { src: url }); await img.decode(); const W = img.naturalWidth, H = img.naturalHeight, c = el('canvas', { width: W, height: H }), g = c.getContext('2d');
-      g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(img, 0, 0); stampMark(g, W, H, who, zero); return await toJpeg(c);
+      g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(img, 0, 0); stampMark(g, W, H, who, zero); return signed(await toJpeg(c), app);
     }
     await new Promise((ok, no) => { src.onloadeddata = ok; src.onerror = no; setTimeout(no, 10000); src.src = url; src.load(); });
     const [W, H] = sized(src.videoWidth, src.videoHeight, 1280), mark = el('canvas', { width: W, height: H }), sound = {}; stampMark(mark.getContext('2d'), W, H, who, zero);
-    try { return await film(src, W, H, c => { c.drawImage(src, 0, 0, W, H); c.drawImage(mark, 0, 0); }, { end: zero ? 'zero' : 'shake', sound, progress, stopped }); } finally { sound.ac?.close(); src.pause(); }
+    try { return signed(await film(src, W, H, c => { c.drawImage(src, 0, 0, W, H); c.drawImage(mark, 0, 0); }, { end: app, sound, progress, stopped }), app); } finally { sound.ac?.close(); src.pause(); }
   } finally { URL.revokeObjectURL(url); }
 }
 
@@ -195,7 +196,7 @@ const railBtn = (id, k, label, props) => el('button', { id, className: 'railBtn'
 // keep(blob, kind) saves a marked copy to the phone and says how that went.
 export function editShot({ kind, blob, secs }, who, say, keep, post = false) {
   return new Promise(async done => {
-    const url = URL.createObjectURL(blob), video = kind === 'video';
+    const url = URL.createObjectURL(blob), video = kind === 'video', before = await madeOn(blob).catch(() => null); // made with one of the apps before: it has its mark and ending already
     const src = video ? el('video', { src: url, muted: true, loop: true, playsInline: true, preload: 'auto' }) : el('img', { src: url, alt: '' });
     const fromCamera = video && !!secs, wire = {}, made = {}; let cap = '', over = false, paint = null, tool = null, filter = 0, cur = null, baking = false, box; const marks = [], texts = [];
     const finish = r => { if (over) return; over = true; closeNow = null; full(false); wire.ac?.close(); if (video) src.pause(); leave(box); setTimeout(() => { paint?.close(); if (video) { src.removeAttribute('src'); src.load(); } URL.revokeObjectURL(url); }, 400); done(r); };
@@ -314,11 +315,11 @@ export function editShot({ kind, blob, secs }, who, say, keep, post = false) {
     // Makes the finished file once; using it again without a change takes no time.
     const bar = el('i'), busyText = el('b', {}), busy = el('div', { id: 'baking', role: 'status' }, busyText, el('div', { className: 'track' }, bar));
     async function finished(mark, words) {
-      if (!mark && fromCamera && !filter && !marks.length && !texts.length) return blob; // nothing to add, so nothing to wait for
+      if (before) mark = false; if ((before || !mark && fromCamera) && !filter && !marks.length && !texts.length) return blob; // nothing to add, so nothing to wait for
       const now = JSON.stringify([filter, filter && strong, marks, texts]); if (made[mark]?.now === now) return made[mark].blob;
       const show = p => { busyText.textContent = `${words} ${Math.round(p * 100)}%`; bar.style.transform = `scaleX(${p})`; };
       baking = true; tool = null; panels(); show(0); if (video) box.classList.add('baking'); ok.disabled = keepIt.disabled = true;
-      try { const b = video ? await bake(mark, show) : await bakePhoto(mark); made[mark] = { now, blob: b }; return b; }
+      try { const b = signed(video ? await bake(mark, show) : await bakePhoto(mark), before || (mark && 'shake')); made[mark] = { now, blob: b }; return b; }
       finally {
         baking = false; ok.disabled = keepIt.disabled = false; box.classList.remove('baking'); redraw();
         if (video && !over) { src.muted = true; src.loop = true; src.play().catch(() => {}); }
