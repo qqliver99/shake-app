@@ -407,6 +407,11 @@ export default {
   "You’re using that code now.": "이제 그 코드를 써요.",
   "Online. Keep SHAKE!! open on both sides.": "온라인이에요. 양쪽 모두 SHAKE!!를 열어 두세요.",
   "Connecting…": "연결 중…",
+  "Connect with your friend": "친구와 연결하기",
+  "You both need the same code. Share yours, or enter the one your friend gave you.": "둘 다 같은 코드가 필요해요. 내 코드를 공유하거나 친구가 준 코드를 입력하세요.",
+  "Share my code": "내 코드 공유하기",
+  "or": "또는",
+  "Let’s use SHAKE!! together: {0}": "같이 SHAKE!! 하자: {0}",
   "TERMS": [
     ["짧게 말하면", "친절하게 쓰고, 폰을 꼭 잡고, 공유해도 되는 것만 공유하세요. 보내고 올린 것에 대한 책임은 본인에게 있어요. SHAKE!!는 무료이며, 아무 약속 없이 있는 그대로 제공돼요."],
     ["1. 동의", "“동의합니다”를 탭하거나 SHAKE!!를 사용하면 이 약관에 동의하는 거예요. 동의하지 않으면 사용하지 마세요. 13세 미만이면 먼저 부모님이나 보호자에게 읽고 대신 동의해 달라고 하세요. “우리”는 SHAKE!!를 만든 사람을 뜻해요."],

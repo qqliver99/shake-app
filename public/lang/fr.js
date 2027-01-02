@@ -407,6 +407,11 @@ export default {
   "You’re using that code now.": "Tu utilises ce code maintenant.",
   "Online. Keep SHAKE!! open on both sides.": "En ligne. Gardez SHAKE!! ouvert des deux côtés.",
   "Connecting…": "Connexion…",
+  "Connect with your friend": "Connecte-toi avec ton ami",
+  "You both need the same code. Share yours, or enter the one your friend gave you.": "Il vous faut le même code. Partage le tien, ou entre celui que ton ami t’a donné.",
+  "Share my code": "Partager mon code",
+  "or": "ou",
+  "Let’s use SHAKE!! together: {0}": "Utilisons SHAKE!! ensemble : {0}",
   "TERMS": [
     ["En bref", "Sois sympa, tiens bien ton téléphone et ne partage que ce que tu as le droit de partager. Tu es responsable de ce que tu envoies et publies. SHAKE!! est gratuit et fourni tel quel, sans promesses."],
     ["1. Accepter", "En touchant « J’accepte » ou en utilisant SHAKE!!, tu acceptes ces conditions. Si tu n’es pas d’accord, ne l’utilise pas. Si tu as moins de 13 ans, demande d’abord à un parent ou tuteur de lire ceci et d’accepter pour toi. « Nous » désigne les personnes qui ont fait SHAKE!!."],

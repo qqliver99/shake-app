@@ -91,9 +91,10 @@ export class Far {
     if (!p) { for (const o of [...this.peers.values()]) if (o.dev === m.dev) { this.dead.add(o.sid); this.lose(o); } p = { sid: m.sid, dev: m.dev, mine: rnd(8), theirs: null, up: false, tried: -99 }; this.peers.set(m.sid, p); } // the same person, back in a new tab
     p.heard = Date.now(); if (!p.via?.on) p.via = r;
     if (m.t === 'here') { if (!p.up) this.hi(p, r); return; }
-    p.theirs = m.mine; const first = !p.up && m.theirs === p.mine; if (first) this.ready(p); if (first || m.theirs !== p.mine) this.hi(p, r);
+    p.theirs = m.mine; const first = !p.up && m.theirs === p.mine; if (first || m.theirs !== p.mine || m.up === false && p.up) await this.hi(p, r, first); // also when they missed my last one; before anything else, or they'd ignore what comes next
+    if (first && !p.up && this.peers.get(p.sid) === p) this.ready(p);
   }
-  hi(p, r) { this.tell({ t: 'hi', mine: p.mine, theirs: p.theirs }, p.sid, r); }
+  hi(p, r, up = p.up) { return this.tell({ t: 'hi', mine: p.mine, theirs: p.theirs, up: up || p.up }, p.sid, r); }
   ready(p) {
     p.up = true; const put = b => this.put(p, b), fast = () => p.dc?.readyState === 'open';
     p.words = new Lane(0, put, a => this.heard(p, join(...a))); p.files = new Lane(1, put, a => this.arrived(p, a), (head, n) => { if (head.length > 12) this.emit('progress', hex(head.subarray(0, 8)), Math.min(.99, n / (at32(head, 8) + 12))); });

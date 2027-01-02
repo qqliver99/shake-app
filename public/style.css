@@ -351,5 +351,6 @@ dialog[data-chain]{--bg:#e8eaed;--mine:#0b5138;position:fixed;top:0;left:0;width
 .ring.pale,.bit.pale{filter:drop-shadow(0 0 1px #0009)}
 .seeChain{background:#0b5138}
 .testing{font:700 11px/1 system-ui,sans-serif;letter-spacing:.06em;background:var(--hot,#e5133f);color:#fff;border-radius:6px;padding:3px 6px;vertical-align:2px;white-space:nowrap}
-#netBox[hidden]{display:none}#netBox output{display:block;margin:12px 0 2px;font:700 19px/1.4 ui-monospace,Menlo,monospace;letter-spacing:.04em;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}#netBox small{display:block;margin-top:12px}
+#netBox[hidden]{display:none}#netBox output{display:block;margin:12px 0 2px;font:700 19px/1.4 ui-monospace,Menlo,monospace;letter-spacing:.04em;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}#netBox small{display:block;margin-top:12px}#netBox b+small{margin:2px 0 14px}
 .codeRow{display:flex;gap:8px;margin-top:10px}.codeRow input{flex:1;min-width:0;margin:0}.codeRow button{flex:none}
+#codeStep output{display:block;margin:6px 0 14px;font:700 22px/1.4 ui-monospace,Menlo,monospace;letter-spacing:.04em;text-align:center;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}#codeStep small{display:block;margin:12px 0 2px;text-align:center}#codeStep .codeRow{width:100%;max-width:420px}#codeStep p{text-align:center;max-width:420px}

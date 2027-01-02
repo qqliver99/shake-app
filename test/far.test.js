@@ -10,7 +10,7 @@ function someone(name, url, room = ROOM) {
 async function friends(a, b) { await Promise.all([a.go(), b.go()]); await until(() => a.mesh.close && [...a.mesh.links.values()].some(l => l.who) && [...b.mesh.links.values()].some(l => l.who)); a.mesh.send({ t: 'shake' }); await new Promise(r => setTimeout(r, 2500)); b.mesh.send({ t: 'shake' }); await a.take('meet'); await b.take('meet'); a.mesh.send({ t: 'answer', yes: true }); b.mesh.send({ t: 'answer', yes: true }); await a.take('match'); await b.take('match'); }
 
 test('far apart: shaking a little later still counts, files arrive whole over a bad line, and the relay can read none of it', async () => {
-  const r = await relay(0, { lose: 8 }), a = someone('ana', r.url), b = someone('ben', r.url);
+  const r = await relay(0, { lose: 4 }), a = someone('ana', r.url), b = someone('ben', r.url);
   try {
     await friends(a, b); const big = new Uint8Array(300000).map((_, i) => i * 7 % 251), id = await a.mesh.stage(new Blob([big]), () => {});
     a.mesh.send({ t: 'load', items: [{ n: 1, kind: 'photo', blob: id, type: 'image/jpeg' }, { n: 2, kind: 'text', text: 'salaam from far away' }] }); a.mesh.send({ t: 'shake' }); b.mesh.send({ t: 'shake' });

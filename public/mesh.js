@@ -70,7 +70,7 @@ export class Mesh {
       l.who = { id, name: cleanName(m.name) || 'Someone', addr: cleanAddr(m.addr), pic: cleanPic(m.pic), hue: Math.abs(Math.trunc(Number(m.hue) || 0)) % 6, status: cleanStatus(m.status), font: cleanFont(m.font), color: cleanColor(m.color), ...(m.zero === true && { zero: true }) };
       if (m.t === 'profile') return;
       l.salt = String(m.nonce); l.replies = m.replies === 1; // an older SHAKE!! only takes replies with a shake
-      this.near();
+      this.near(); if (this.shaking && Date.now() - this.shook < reach(l)) this.tell(l, { t: 'shake' }); // they turned up halfway through my shake
       const s = this.secrets.get(id);
       if (s) this.tell(l, { t: 'proof', mac: await mac(s, String(m.nonce) + this.id) });
       return;

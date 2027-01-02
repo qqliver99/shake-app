@@ -57,6 +57,7 @@ class Mesh {
         if (t.equals("hello") || t.equals("profile")) {
             String who = t.equals("hello") ? m.optString("id") : l.id; if (who == null || !who.matches("[0-9a-f]{16}") || who.equals(id)) return;
             l.id = who; l.who = clean(m, who); on.near(); if (t.equals("profile")) return; l.salt = m.optString("nonce"); l.replies = m.optInt("replies") == 1;
+            if (shaking && System.currentTimeMillis() - shook < l.reach()) tell(l, o("t", "shake")); // they turned up halfway through my shake
             String s = on.secret(who); if (s != null) tell(l, o("t", "proof", "mac", Util.mac(s, m.optString("nonce") + id))); return;
         }
         if (l.who == null) return;

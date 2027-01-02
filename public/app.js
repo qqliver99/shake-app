@@ -125,12 +125,27 @@ const old = desk?.old && { relays: ['ws://broker.hivemq.com:8000/mqtt', 'ws://br
 function internet() { if (native.far) return; online = false; let dev = read('dev', ''); if (!dev) save('dev', dev = newId()); radio.reach(read('internet', false) && myCode(), { dev, ...old, ...(window.RELAYS && { relays: window.RELAYS }) }); drawOnline(); }
 function netBox() {
   const box = el('div', { className: 'setBox', id: 'netBox' }), state = el('small', { role: 'status' }), code = el('output', { id: 'code' }), field = el('input', { id: 'newCode', placeholder: T('A friend’s code'), ariaLabel: T('A friend’s code'), autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, maxLength: 60 });
-  const copy = async () => { const s = showCode(myCode()); try { await navigator.clipboard.writeText(s); } catch { const t = el('textarea', { value: s }); box.append(t); t.select(); const ok = document.execCommand('copy'); t.remove(); if (!ok) return toast(T('Couldn’t copy it. Write it down instead.')); } toast(T('Copied. Only give it to your friend.')); };
+  const copy = async () => { toast(await copyText(showCode(myCode())) ? T('Copied. Only give it to your friend.') : T('Couldn’t copy it. Write it down instead.')); };
   const use = () => { const c = cleanCode(field.value); if (!c) return toast(T('That code doesn’t look right.')); save('room', c); field.value = ''; field.blur(); if (native.far) return native.move(c); internet(); play('ready'); draw(); toast(T('You’re using that code now.')); };
-  const draw = () => { code.textContent = showCode(myCode()); state.textContent = native.far || online ? T('Online. Keep SHAKE!! open on both sides.') : T('Connecting…'); box.hidden = !native.far && !read('internet', false); };
-  box.append(el('b', {}, T('Your code')), T('Give it to one friend, or use theirs. Whoever has the same code can find you, and nobody else can read what you send.'), code, el('div', { className: 'codeRow' }, el('button', { type: 'button', id: 'copyCode', onclick: copy }, T('Copy'))), el('div', { className: 'codeRow' }, field, el('button', { type: 'button', id: 'useCode', onclick: use }, T('Use it'))), state);
+  const draw = () => { code.textContent = showCode(myCode()); state.textContent = (native.far ? native.ok : online) ? T('Online. Keep SHAKE!! open on both sides.') : T('Connecting…'); box.hidden = !native.far && !read('internet', false); };
+  if (native.far) box.append(el('b', {}, T('Internet'), ' ', el('em', { className: 'testing' }, 'TESTING')), state); // always on in shake.html
+  box.append(el('b', {}, T('Your code')), T('Give it to one friend, or use theirs. Whoever has the same code can find you, and nobody else can read what you send.'), code, el('div', { className: 'codeRow' }, el('button', { type: 'button', id: 'copyCode', onclick: copy }, T('Copy'))), el('div', { className: 'codeRow' }, field, el('button', { type: 'button', id: 'useCode', onclick: use }, T('Use it')))); if (!native.far) box.append(state);
   drawOnline = draw; draw(); return box;
 }
+// In shake.html nobody can find you without the same code, so after your profile you share yours or put in your friend's.
+const needsCode = () => !!native?.far && !read('codeDone', false);
+function codeStep(then) {
+  $('hi').hidden = $('wake').hidden = true; const go = () => { save('codeDone', true); page.remove(); then(); };
+  const field = el('input', { id: 'theirCode', value: native.given ? showCode(myCode()) : '', placeholder: T('A friend’s code'), ariaLabel: T('A friend’s code'), autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, maxLength: 60 });
+  const share = el('button', { className: 'big', id: 'shareCode', onclick: async () => {
+    const c = showCode(myCode()), web = /^https?:$/.test(location.protocol), text = T('Let’s use SHAKE!! together: {0}', web ? location.href.split('#')[0] + '#' + myCode() : c);
+    try { if (!navigator.share) throw 0; await navigator.share({ text }); } catch (e) { if (e?.name === 'AbortError') return; if (!await copyText(web ? text : c)) return toast(T('Couldn’t copy it. Write it down instead.')); toast(T('Copied. Only give it to your friend.')); }
+    share.textContent = T('Start shaking'); share.onclick = go; // a new press, as phones only allow motion right after one
+  } }, T('Share my code'));
+  const use = el('button', { id: 'useTheirs', onclick: () => { const c = cleanCode(field.value); if (!c) return toast(T('That code doesn’t look right.')); if (c !== myCode()) native.move(c); go(); } }, T('Use it'));
+  const page = el('section', { className: 'full', id: 'codeStep' }, el('h2', {}, T('Connect with your friend')), el('p', {}, T('You both need the same code. Share yours, or enter the one your friend gave you.')), el('output', {}, showCode(myCode())), share, el('small', {}, T('or')), el('div', { className: 'codeRow' }, field, use)); $('hi').after(page);
+}
+async function copyText(s) { try { await navigator.clipboard.writeText(s); return true; } catch { const t = el('textarea', { value: s }); ($('sheet').open ? $('sheet') : document.body).append(t); t.select(); const ok = document.execCommand('copy'); t.remove(); return ok; } }
 function connect() {
   if (native) {
     radio = native.far ? native : new Both(native, (...a) => window.fromNative(...a)); mesh = new Mesh({ native: radio, me: () => me, emit: m => on[m.t]?.(m),
@@ -168,7 +183,7 @@ let lastRadio = null, someone = false, cantLook = false, radioOff = false, shown
 const remember = w => { pals[w.id] = { ...pals[w.id], name: w.name, hue: w.hue, status: w.status, font: w.font, color: w.color, addr: w.addr, pic: w.pic, zero: w.zero, ts: Date.now() }; save('pals', pals); drawPeople(); };
 const on = {
   near(m) { desk?.near([...mesh.links.values()].filter(l => l.who).map(l => l.who)); for (const { who } of mesh.links.values()) if (who?.zero && pals[who.id] && !pals[who.id].zero) { pals[who.id].zero = true; changedPals(); } if (radioOff && !m.n) { if (someone) { someone = false; on.radio(lastRadio); } return; } if (m.n > 0 && !someone) soft('link'); someone = m.n > 0; $('net').hidden = m.n > 0; $('net').textContent = T('Looking for phones nearby…'); },
-  radio(m) { lastRadio = m; radioOff = !m.ok; cantLook = m.fix === 'allow'; $('net').hidden = m.ok || someone; if (m.ok) mesh.near(); else if (someone) return; else if (m.fix === 'allow') $('net').hidden = true; // no message for this: the phone's own pop-up asks, and shaking asks again
+  radio(m) { drawOnline(); lastRadio = m; radioOff = !m.ok; cantLook = m.fix === 'allow'; $('net').hidden = m.ok || someone; if (m.ok) mesh.near(); else if (someone) return; else if (m.fix === 'allow') $('net').hidden = true; // no message for this: the phone's own pop-up asks, and shaking asks again
     else if (m.fix !== 'location') $('net').textContent = T(m.text);
     else if (!$('locate')) $('net').replaceChildren(el('button', { id: 'locate', onclick: () => native.locate() }, T(m.text))); },
   arriving(m) { const b = $('arr-' + m.file); if (b) b.textContent = T('Arriving… {0}%', Math.round(m.part * 100)); },
@@ -758,7 +773,7 @@ function fit(e) {
   e.style.width = 'min-content'; const k = room / e.offsetWidth; e.style.width = ''; if (k < 1) e.style.fontSize = Math.floor(parseFloat(getComputedStyle(e).fontSize) * k) + 'px';
 }
 const huge = s => el('div', { className: 'huge' }, s);
-if (read('glass', false)) glass(true);
+if (read('glass', !!native?.far)) glass(true);
 let gameButtons = read('gameButtons', false); // Settings can turn these on, for anyone who can't shake
 const tapJolt = s => gameButtons && el('button', { className: 'big', id: 'tapJolt', onclick: () => jolt() }, s);
 const restDual = () => { clearInterval(dual?.tick); dual?.stop?.(); if (dual) dual.stop = dual.feet = dual.step = dual.jolt = null; };
@@ -905,6 +920,7 @@ async function start(quiet = false) {
 
 // The first time after a big update, the intro comes first. Someone brand new has nothing to be welcomed back to, so they don't get it.
 async function begin() {
+  if (needsCode()) return codeStep(begin);
   if (read('intro', '') === INTRO) return start();
   save('intro', INTRO); let going = false; const go = () => { if (!going) { going = true; start(true); } };
   if (!phone) go(); // browsers only allow motion right after a tap
@@ -931,7 +947,7 @@ function settings() {
     !desk && row('buzz', T('Vibration'), T('Buzz when things happen'), 'buzz', read('buzz', true), v => { buzzOn(v); buzz(60); }),
     row('gameButtons', T('Buttons in games'), T('Tap instead of shaking in Duals'), 'gameButtons', gameButtons, v => { gameButtons = v; }),
     native && !native.far && row('internet', [T('Internet'), ' ', el('em', { className: 'testing' }, 'TESTING')], T('Reach friends far away. You both need this on, with the same code.'), 'internet', read('internet', false), () => internet()), native && netBox(),
-    !desk?.old && row('glass', T('Liquid glass'), T('See-through, shiny buttons and bars'), 'glass', read('glass', false), glass),
+    !desk?.old && row('glass', T('Liquid glass'), T('See-through, shiny buttons and bars'), 'glass', read('glass', !!native?.far), glass),
     el('div', { className: 'setBox' }, el('b', {}, T('How hard to shake')), T('Light if it misses your shakes, Hard if it goes off by itself.'), how), ...desk?.keys() ?? [],
     el('button', { id: 'pickLang', className: 'setBtn', onclick: () => languages(settings) }, '🌐 ', T('Language'), ': ', LANGS[lang()]),
     el('button', { id: 'watchIntro', className: 'setBtn', onclick: replay }, T('Watch the update video again')),
@@ -995,7 +1011,7 @@ drawKinds(); drawGames();
 
 const hello = { name: '', addr: 'shake', pic: '', hue: Math.floor(Math.random() * 5) };
 const drawHi = () => profileForm($('hiForm'), 'name', hello, d => {  const key = [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('');
-  me = { ...d, key, status: '' }; save('me', me); save('intro', INTRO); start();
+  me = { ...d, key, status: '' }; save('me', me); save('intro', INTRO); if (needsCode()) codeStep(start); else start();
 }, T('Start shaking'), true);
 $('wakeBtn').onclick = begin;
 const drawNote = () => { if (native) $('hiNote').textContent = T('Your phone will ask to find nearby devices. SHAKE!! needs no internet: your stuff goes straight to your friend’s phone.'); }; drawNote();

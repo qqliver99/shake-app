@@ -86,7 +86,7 @@ final class Far {
         }
         byte[] seal(byte[] b) { try { byte[] iv = Curve.random(12); return join(iv, key.seal(iv, b)); } catch (GeneralSecurityException e) { throw new IllegalStateException(e); } }
         void tell(String t, String to, Relay only, Peer p) {
-            byte[] d = seal(join(new byte[1], Util.bytes(Mesh.o("t", t, "mine", p == null ? null : p.mine, "theirs", p == null ? null : p.theirs, "sid", sid, "dev", dev).toString())));
+            byte[] d = seal(join(new byte[1], Util.bytes(Mesh.o("t", t, "mine", p == null ? null : p.mine, "theirs", p == null ? null : p.theirs, "up", p == null ? null : p.up, "sid", sid, "dev", dev).toString())));
             for (Relay r : relays) if (r.on && (only == null || r == only)) r.say(to == null ? topic : topic + "/" + to, d);
         }
         void opened(byte[] d, Relay r) {
@@ -97,7 +97,7 @@ final class Far {
             if (t.equals("hi") && !mine.matches("[0-9a-f]{16}")) return; if (p != null && t.equals("hi") && p.theirs != null && !p.theirs.equals(mine)) { lose(p); p = null; } // they started over
             if (p == null) { for (Peer o : new ArrayList<Peer>(peers.values())) if (o.dev.equals(m.optString("dev"))) { dead.add(o.sid); lose(o); } p = new Peer(); p.sid = s; p.dev = m.optString("dev"); peers.put(s, p); }
             p.heard = System.currentTimeMillis(); if (p.via == null || !p.via.on) p.via = r; if (t.equals("here")) { if (!p.up) tell("hi", s, r, p); return; }
-            p.theirs = mine; boolean same = p.mine.equals(m.optString("theirs")), first = !p.up && same; if (first) ready(p); if (first || !same) tell("hi", s, r, p);
+            p.theirs = mine; boolean same = p.mine.equals(m.optString("theirs")), first = !p.up && same; boolean deaf = p.up && m.has("up") && !m.optBoolean("up"); if (first) ready(p); if (first || !same || deaf) tell("hi", s, r, p); // also when they missed my last one
         }
         void ready(final Peer p) {
             p.up = true;

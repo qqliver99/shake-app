@@ -407,6 +407,11 @@ export default {
   "You’re using that code now.": "现在使用这个代码。",
   "Online. Keep SHAKE!! open on both sides.": "已联网。两边都要开着 SHAKE!!。",
   "Connecting…": "正在连接…",
+  "Connect with your friend": "和朋友连接",
+  "You both need the same code. Share yours, or enter the one your friend gave you.": "两个人需要同一个代码。分享你的,或输入朋友给你的。",
+  "Share my code": "分享我的代码",
+  "or": "或者",
+  "Let’s use SHAKE!! together: {0}": "一起玩 SHAKE!! 吧:{0}",
   "TERMS": [
     ["简单来说", "友善待人，握紧手机，只分享你可以分享的东西。你要对自己发送和发布的内容负责。SHAKE!! 免费，按现状提供，不作任何承诺。"],
     ["1. 同意", "点“我同意”或使用 SHAKE!!，即表示你同意这些条款。如果不同意，请不要使用。如果你未满 13 岁，请先让父母或监护人阅读并代你同意。“我们”指 SHAKE!! 的制作者。"],
