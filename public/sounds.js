@@ -51,6 +51,12 @@ export const SOUNDS = {
     tone(131, 131, .3, { at: .12, vol: .16, type: 'sine' }); tone(131, 131, .9, { at: .62, vol: .18, type: 'sine' });
     [0, 2, 3, 5].forEach((n, i) => tone(NOTE[n], NOTE[n], 1.1, { at: .62 + i * .012, vol: i === 3 ? .13 : .065 })); tone(2093, 2093, .7, { at: .78, vol: .04, type: 'sine' });
   },
+  // the same, for videos made on SHAKE ZERO!!: a phone buzzing on a table, then a ringtone from 2009 with an echo.
+  zeroJingle: ({ tone, hiss }) => {
+    for (let b = 0; b < 2; b++) for (let i = 0; i < 5; i++) { tone(150, 138, .03, { at: b * .2 + i * .03, vol: .13, type: 'sawtooth' }); hiss(900, 700, .025, { at: b * .2 + i * .03, vol: .1, q: 2 }); }
+    [2, 4, 3, 5, 4].forEach((n, i) => { const at = .44 + i * .095; tone(NOTE[n], NOTE[n], .11, { at, vol: .075, type: 'square' }); tone(NOTE[n], NOTE[n], .1, { at: at + .19, vol: .022, type: 'square' }); if (i % 2 === 0) tone(NOTE[0] / 2, NOTE[0] / 2, .09, { at, vol: .13 }); });
+    [[NOTE[5], .07], [NOTE[2] * 2, .05], [NOTE[3], .05]].forEach(([f, vol]) => tone(f, f, .75, { at: .94, vol, type: 'square' })); tone(NOTE[0] / 2, NOTE[0] / 2, .8, { at: .94, vol: .17 }); tone(NOTE[5] * 2, NOTE[5] * 2, .8, { at: 1.06, vol: .05, type: 'sine' });
+  },
   // the Duals
   count: ({ tone }) => tone(440, 440, .1, { vol: .28 }),
   start: ({ tone }) => { tone(880, 880, .32, { vol: .28 }); tone(1320, 1320, .32, { vol: .12 }); },

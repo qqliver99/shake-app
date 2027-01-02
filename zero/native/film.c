@@ -29,15 +29,15 @@ typedef struct { AVFormatContext *in; AVCodecContext *dec; int vs, as, W, H, tur
 static void shut(Video *v) { avcodec_free_context(&v->dec); avformat_close_input(&v->in); sws_freeContext(v->sws); av_freep(&v->flat); }
 static int cores(void) { long n = sysconf(_SC_NPROCESSORS_ONLN); return n < 1 ? 1 : n > 4 ? 4 : (int) n; }
 static AVCodecContext *decoder(AVStream *s, int threads) { AVCodec *c = avcodec_find_decoder(s->codecpar->codec_id); AVCodecContext *x = c ? avcodec_alloc_context3(c) : 0; if (!x) return 0; if (avcodec_parameters_to_context(x, s->codecpar) < 0) { avcodec_free_context(&x); return 0; } x->thread_count = threads; x->pkt_timebase = s->time_base; if (avcodec_open2(x, c, 0) < 0) avcodec_free_context(&x); return x; }
-/* most: the longest side of what comes out. */
-static int open_video(Video *v, const char *path, int most) {
+/* most: the longest side of what comes out. up: a smaller one gets bigger. */
+static int open_video(Video *v, const char *path, int most, int up) {
   memset(v, 0, sizeof *v); if (!(v->in = avformat_alloc_context())) return -1; v->in->interrupt_callback.callback = stopped;
   if (avformat_open_input(&v->in, path, 0, 0) < 0 || avformat_find_stream_info(v->in, 0) < 0) return -1;
   v->vs = av_find_best_stream(v->in, AVMEDIA_TYPE_VIDEO, -1, -1, 0, 0); if (v->vs < 0) return -1; v->as = av_find_best_stream(v->in, AVMEDIA_TYPE_AUDIO, -1, v->vs, 0, 0);
   AVStream *s = v->in->streams[v->vs]; if (!(v->dec = decoder(s, cores()))) return -2;
   int w = s->codecpar->width, h = s->codecpar->height; if (w < 16 || h < 16 || w > 8192 || h > 8192) return -2; AVRational a = s->sample_aspect_ratio.num > 0 ? s->sample_aspect_ratio : s->codecpar->sample_aspect_ratio; double dw = w, dh = h; if (a.num > 0 && a.den > 0) dw = dw * a.num / a.den;
   uint8_t *m = av_stream_get_side_data(s, AV_PKT_DATA_DISPLAYMATRIX, 0); if (m) { double t = -av_display_rotation_get((int32_t *) m); if (t == t) v->turn = (((int) (t / 90 + (t < 0 ? -.5 : .5)) % 4) + 4) % 4; }
-  double k = most / (dw > dh ? dw : dh); if (k > 1) k = 1; v->sw = (int) (dw * k / 16 + .5) * 16; v->sh = (int) (dh * k / 16 + .5) * 16; /* old players scramble anything that isn't in sixteens */ if (v->sw < 16) v->sw = 16; if (v->sh < 16) v->sh = 16; v->W = v->turn & 1 ? v->sh : v->sw; v->H = v->turn & 1 ? v->sw : v->sh;
+  double k = most / (dw > dh ? dw : dh); if (k > 1 && !up) k = 1; v->sw = (int) (dw * k / 16 + .5) * 16; v->sh = (int) (dh * k / 16 + .5) * 16; /* old players scramble anything that isn't in sixteens */ if (v->sw < 16) v->sw = 16; if (v->sh < 16) v->sh = 16; v->W = v->turn & 1 ? v->sh : v->sw; v->H = v->turn & 1 ? v->sw : v->sh;
   v->start = v->in->start_time == AV_NOPTS_VALUE ? 0 : v->in->start_time; v->length = v->in->duration > 0 ? v->in->duration : 0; return 0;
 }
 /* One frame as pixels, the right way up, W by H. */
@@ -54,23 +54,27 @@ static void put(uint32_t *d, const uint32_t *o, int n) { int i; for (i = 0; i < 
 
 typedef struct { AVCodecContext *dec, *enc; SwrContext *swr; AVStream *out; AVFrame *f; int have; int64_t next; int copy, began; } Sound;
 static int drain(AVFormatContext *o, AVCodecContext *e, AVStream *s) { AVPacket p; av_init_packet(&p); p.data = 0; p.size = 0; int r; while ((r = avcodec_receive_packet(e, &p)) >= 0) { av_packet_rescale_ts(&p, e->time_base, s->time_base); p.stream_index = s->index; if ((r = av_interleaved_write_frame(o, &p)) < 0) return r; } return r == AVERROR(EAGAIN) || r == AVERROR_EOF ? 0 : r; }
-static int sound_out(AVFormatContext *o, Sound *a, AVFrame *in, int last) { // pieces of 1024, which is what AAC wants
+static int sound_full(AVFormatContext *o, Sound *a) { a->f->pts = a->next; a->next += a->enc->frame_size; a->f->nb_samples = a->enc->frame_size; if (avcodec_send_frame(a->enc, a->f) < 0 || drain(o, a->enc, a->out) < 0) return -1; a->have = 0; return av_frame_make_writable(a->f); }
+/* Sound through s, in the pieces of 1024 that AAC wants. What doesn't fill one waits for the next. in: 0 to get what s still holds. */
+static int sound_out(AVFormatContext *o, Sound *a, SwrContext *s, AVFrame *in) {
   const uint8_t **d = in ? (const uint8_t **) in->extended_data : 0; int n = in ? in->nb_samples : 0;
-  for (;;) {
-    uint8_t *to[8]; int i, c = a->enc->channels; for (i = 0; i < c; i++) to[i] = a->f->data[i] + a->have * 4; int got = swr_convert(a->swr, to, a->enc->frame_size - a->have, d, n); if (got < 0) return got; d = 0; n = 0; a->have += got;
-    if (a->have < a->enc->frame_size) { if (!last || !a->have) break; for (i = 0; i < c; i++) memset(a->f->data[i] + a->have * 4, 0, (a->enc->frame_size - a->have) * 4); last = 0; }
-    a->f->pts = a->next; a->next += a->enc->frame_size; a->f->nb_samples = a->enc->frame_size; if (avcodec_send_frame(a->enc, a->f) < 0 || drain(o, a->enc, a->out) < 0) return -1; a->have = 0; if (av_frame_make_writable(a->f) < 0) return -1;
-  }
-  return 0;
+  for (;;) { uint8_t *to[8]; int i, c = a->enc->channels; for (i = 0; i < c; i++) to[i] = a->f->data[i] + a->have * 4; int got = swr_convert(s, to, a->enc->frame_size - a->have, d, n); if (got < 0) return got; d = 0; n = 0; a->have += got; if (a->have < a->enc->frame_size) return 0; if (sound_full(o, a) < 0) return -1; }
 }
+static int silence(AVFormatContext *o, Sound *a, int64_t n) { int i; while (n > 0) { int k = a->enc->frame_size - a->have; if (k > n) k = (int) n; for (i = 0; i < a->enc->channels; i++) memset(a->f->data[i] + a->have * 4, 0, k * 4); a->have += k; n -= k; if (a->have == a->enc->frame_size && sound_full(o, a) < 0) return -1; } return 0; }
+static int sound_end(AVFormatContext *o, Sound *a) { if (a->have && silence(o, a, a->enc->frame_size - a->have) < 0) return -1; avcodec_send_frame(a->enc, 0); return drain(o, a->enc, a->out); }
 static void sound_shut(Sound *a) { avcodec_free_context(&a->dec); avcodec_free_context(&a->enc); swr_free(&a->swr); av_frame_free(&a->f); }
-static int sound_open(Sound *a, AVFormatContext *o, AVStream *s) {
-  AVCodecParameters *p = s->codecpar; if (p->codec_id == AV_CODEC_ID_AAC && p->extradata_size >= 2) { a->out = avformat_new_stream(o, 0); if (!a->out || avcodec_parameters_copy(a->out->codecpar, p) < 0) return -1; a->out->codecpar->codec_tag = 0; a->out->time_base = (AVRational) {1, p->sample_rate}; a->copy = 1; return 0; }
-  if (!(a->dec = decoder(s, 1))) return 1; int i, ch = a->dec->channels > 1 ? 2 : 1, rate = a->dec->sample_rate, rates[] = {8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 0}; for (i = 0; rates[i] && rates[i] < rate; i++); rate = rates[i] ? rates[i] : 48000;
+static int maker_of_sound(Sound *a, int rate, int ch) {
   AVCodec *c = avcodec_find_encoder(AV_CODEC_ID_AAC); if (!(a->enc = avcodec_alloc_context3(c))) return 1; a->enc->channels = ch; a->enc->channel_layout = av_get_default_channel_layout(ch); a->enc->sample_rate = rate; a->enc->sample_fmt = AV_SAMPLE_FMT_FLTP; a->enc->bit_rate = ch * (rate < 16000 ? 24000 : rate < 32000 ? 40000 : 64000); a->enc->time_base = (AVRational) {1, rate}; a->enc->flags |= AV_CODEC_FLAG_GLOBAL_HEADER; av_opt_set(a->enc->priv_data, "aac_coder", "fast", 0); if (avcodec_open2(a->enc, c, 0) < 0) return 1;
-  a->swr = swr_alloc_set_opts(0, a->enc->channel_layout, AV_SAMPLE_FMT_FLTP, rate, a->dec->channel_layout ? a->dec->channel_layout : av_get_default_channel_layout(a->dec->channels), a->dec->sample_fmt, a->dec->sample_rate, 0, 0); if (!a->swr || swr_init(a->swr) < 0) return 1;
-  a->f = av_frame_alloc(); if (!a->f) return 1; a->f->format = AV_SAMPLE_FMT_FLTP; a->f->channel_layout = a->enc->channel_layout; a->f->sample_rate = rate; a->f->nb_samples = a->enc->frame_size; if (av_frame_get_buffer(a->f, 0) < 0) return 1;
-  if (!(a->out = avformat_new_stream(o, 0)) || avcodec_parameters_from_context(a->out->codecpar, a->enc) < 0) return -1; a->out->time_base = a->enc->time_base; return 0;
+  a->f = av_frame_alloc(); if (!a->f) return 1; a->f->format = AV_SAMPLE_FMT_FLTP; a->f->channel_layout = a->enc->channel_layout; a->f->sample_rate = rate; a->f->nb_samples = a->enc->frame_size; return av_frame_get_buffer(a->f, 0) < 0;
+}
+static SwrContext *to_sound(Sound *a, AVCodecContext *from) { SwrContext *s = swr_alloc_set_opts(0, a->enc->channel_layout, AV_SAMPLE_FMT_FLTP, a->enc->sample_rate, from->channel_layout ? from->channel_layout : av_get_default_channel_layout(from->channels), from->sample_fmt, from->sample_rate, 0, 0); if (s && swr_init(s) < 0) swr_free(&s); return s; }
+static int sound_stream(Sound *a, AVFormatContext *o) { if (!(a->out = avformat_new_stream(o, 0)) || avcodec_parameters_from_context(a->out->codecpar, a->enc) < 0) return -1; a->out->time_base = a->enc->time_base; return 0; }
+/* more: something gets joined onto the end, so it has to be plain AAC like ours to be kept as it is. */
+static int sound_open(Sound *a, AVFormatContext *o, AVStream *s, int more) {
+  AVCodecParameters *p = s->codecpar; int i, rates[] = {8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 0}; for (i = 0; rates[i] && rates[i] != p->sample_rate; i++);
+  if (p->codec_id == AV_CODEC_ID_AAC && p->extradata_size >= 2 && (!more || (p->extradata[0] >> 3 == 2 && p->profile == FF_PROFILE_AAC_LOW && rates[i] && (p->channels == 1 || p->channels == 2) && !maker_of_sound(a, p->sample_rate, p->channels)))) { a->out = avformat_new_stream(o, 0); if (!a->out || avcodec_parameters_copy(a->out->codecpar, p) < 0) return -1; a->out->codecpar->codec_tag = 0; a->out->time_base = (AVRational) {1, p->sample_rate}; a->copy = 1; return 0; }
+  sound_shut(a); if (!(a->dec = decoder(s, 1))) return 1; int ch = a->dec->channels > 1 ? 2 : 1, rate = a->dec->sample_rate; for (i = 0; rates[i] && rates[i] < rate; i++); rate = rates[i] ? rates[i] : 48000;
+  return maker_of_sound(a, rate, ch) || !(a->swr = to_sound(a, a->dec)) ? 1 : sound_stream(a, o);
 }
 
 typedef struct { ISVCEncoder *e; SFrameBSInfo b; SSourcePicture p; uint8_t *yuv; AVStream *out; int64_t last; int hz; } Maker;
@@ -95,13 +99,33 @@ static int make(Maker *m, AVFormatContext *o, const uint32_t *rgb, int w, int h,
   k.pts = k.dts = av_rescale(us, m->out->time_base.den, 1000000LL * m->out->time_base.num); if (k.dts <= m->last) k.pts = k.dts = m->last + 1; m->last = k.dts; k.duration = av_rescale(lasts, m->out->time_base.den, 1000000LL * m->out->time_base.num); k.stream_index = m->out->index; if (m->b.eFrameType == videoFrameTypeIDR) k.flags |= AV_PKT_FLAG_KEY; return av_interleaved_write_frame(o, &k);
 }
 
+/* The clip at the end, with its jingle, from `at` on. Its edges are all one colour, which goes on around it. */
+static int ending(AVFormatContext *o, Video *e, Sound *a, Maker *m, uint32_t *s, uint32_t *d, int W, int H, int64_t at, int64_t step, int64_t before) {
+  AVPacket p; AVFrame *f = av_frame_alloc(); AVCodecContext *dec = e->as >= 0 ? decoder(e->in->streams[e->as], 1) : 0; SwrContext *swr = dec ? to_sound(a, dec) : 0; int r = -1, last = 0; int64_t next = 0; if (!f) goto end; av_init_packet(&p); p.data = 0; p.size = 0;
+  while (!last) {
+    if (halt) goto end; last = av_read_frame(e->in, &p) < 0;
+    if (last || p.stream_index == e->vs) {
+      avcodec_send_packet(e->dec, last ? 0 : &p); if (!last) av_packet_unref(&p);
+      while (avcodec_receive_frame(e->dec, f) >= 0) {
+        int64_t t = av_rescale_q(f->best_effort_timestamp, e->in->streams[e->vs]->time_base, AV_TIME_BASE_Q) - e->start; if (t < next - step / 3) { av_frame_unref(f); continue; } next += step;
+        int ok = pixels(e, f, s), x, y, l = (W - e->W) / 2, u = (H - e->H) / 2; av_frame_unref(f); if (ok < 0) goto end; for (x = 0; x < W * H; x++) d[x] = s[0]; for (y = 0; y < e->H; y++) memcpy(d + (u + y) * W + l, s + y * e->W, e->W * 4); if (make(m, o, d, W, H, at + t, step) < 0) goto end; if (before + e->length > 0) { int64_t q = (before + t) * 1000 / (before + e->length); if (q > done) done = q > 999 ? 999 : (int) q; }
+      }
+    } else if (swr && p.stream_index == e->as) { int w = avcodec_send_packet(dec, &p); av_packet_unref(&p); while (w >= 0 && avcodec_receive_frame(dec, f) >= 0) { w = sound_out(o, a, swr, f); av_frame_unref(f); if (w < 0) goto end; } }
+    else av_packet_unref(&p);
+  }
+  r = swr ? sound_out(o, a, swr, 0) : 0;
+end: av_frame_free(&f); swr_free(&swr); avcodec_free_context(&dec); return r;
+}
+
 /* 0 when it worked, 1 when it was stopped, below 0 when it couldn't. over: W*H pixels to put on top, or 0. fps: the most frames a second to keep. */
-static int film(const char *from, const char *to, int most, int fps, int filter, int amount, const uint32_t *over, int oW, int oH, int fancy) {
-  Video v; Sound a; Maker m; AVFormatContext *o = 0; AVPacket p; AVFrame *f = 0; Look *l = 0; uint32_t *s = 0, *d = 0; int r = -1, frames = 0, threads = fancy ? cores() : 1, last = 0; int64_t next = INT64_MIN; memset(&a, 0, sizeof a); memset(&m, 0, sizeof m); done = 0; halt = 0;
-  if (open_video(&v, from, most) < 0) goto end; if (over && (oW != v.W || oH != v.H)) goto end;
+static int film(const char *from, const char *to, int most, int fps, int filter, int amount, const uint32_t *over, int oW, int oH, int fancy, const char *clip) {
+  Video v, tail; Sound a; Maker m; int64_t seen = 0; int fin = 0; AVFormatContext *o = 0; AVPacket p; AVFrame *f = 0; Look *l = 0; uint32_t *s = 0, *d = 0; int r = -1, frames = 0, threads = fancy ? cores() : 1, last = 0; int64_t next = INT64_MIN; memset(&a, 0, sizeof a); memset(&m, 0, sizeof m); memset(&tail, 0, sizeof tail); done = 0; halt = 0;
+  if (open_video(&v, from, most, 0) < 0) goto end; if (over && (oW != v.W || oH != v.H)) goto end;
   AVStream *vs = v.in->streams[v.vs]; double rate = av_q2d(vs->avg_frame_rate); if (!(rate > 1 && rate < 121)) rate = av_q2d(vs->r_frame_rate); if (!(rate > 1 && rate < 121)) rate = 30; if (rate > fps) rate = fps; int64_t step = (int64_t) (1000000 / rate);
   if (avformat_alloc_output_context2(&o, 0, "mp4", to) < 0 || maker_open(&m, o, v.W, v.H, (int) (rate + .5), threads) < 0) goto end;
-  if (v.as >= 0) { int q = sound_open(&a, o, v.in->streams[v.as]); if (q < 0) goto end; if (q > 0) { sound_shut(&a); memset(&a, 0, sizeof a); v.as = -1; } }
+  if (clip) { fin = open_video(&tail, clip, v.W < v.H ? v.W : v.H, 1) >= 0; if (!fin) goto end; }
+  if (v.as >= 0) { int q = sound_open(&a, o, v.in->streams[v.as], fin); if (q < 0) goto end; if (q > 0) { sound_shut(&a); memset(&a, 0, sizeof a); v.as = -1; } }
+  if (v.as < 0 && fin && (maker_of_sound(&a, 44100, 1) || sound_stream(&a, o) < 0)) goto end;
   AVDictionary *opt = 0; av_dict_set(&opt, "movflags", "+faststart", 0); if (avio_open(&o->pb, to, AVIO_FLAG_WRITE) < 0) goto end; int hq = avformat_write_header(o, &opt); av_dict_free(&opt); if (hq < 0) goto end;
   size_t size = (size_t) v.W * v.H * 4 + 64; s = av_malloc(size); d = av_malloc(size); f = av_frame_alloc(); l = fx_open(v.W, v.H, filter, amount, threads); if (!s || !d || !f || !l) goto end; av_init_packet(&p); p.data = 0; p.size = 0;
   if (rate + 2 < av_q2d(vs->avg_frame_rate)) v.dec->skip_frame = AVDISCARD_NONREF; // a slow phone doesn't even look at frames it won't keep
@@ -113,23 +137,28 @@ static int film(const char *from, const char *to, int most, int fps, int filter,
         int64_t t = f->best_effort_timestamp == AV_NOPTS_VALUE ? (next == INT64_MIN ? 0 : next) : av_rescale_q(f->best_effort_timestamp, vs->time_base, AV_TIME_BASE_Q) - v.start; if (t < 0) { av_frame_unref(f); continue; }
         if (next != INT64_MIN && t < next - step / 3) { av_frame_unref(f); continue; } next = next == INT64_MIN || t > next + step ? t + step : next + step;
         int ok = pixels(&v, f, s); av_frame_unref(f); if (ok < 0) goto end; uint32_t *z = s; if (filter) { fx_run(l, s, d, (int) (t / 1000)); z = d; } if (over) put(z, over, v.W * v.H);
-        if (make(&m, o, z, v.W, v.H, t, step) < 0) goto end; frames++; if (v.length) { int64_t q = t * 1000 / v.length; done = q > 999 ? 999 : (int) q; }
+        if (make(&m, o, z, v.W, v.H, t, step) < 0) goto end; frames++; seen = t + step; if (v.as < 0 && fin && silence(o, &a, av_rescale(t, a.enc->sample_rate, 1000000) - a.next - a.have) < 0) goto end; if (v.length) { int64_t q = t * 1000 / (v.length + tail.length); done = q > 999 ? 999 : (int) q; }
       }
       if (last) break;
     } else if (p.stream_index == v.as) {
       AVStream *as = v.in->streams[v.as];
       if (a.copy) { int64_t off = av_rescale_q(v.start, AV_TIME_BASE_Q, as->time_base); if (p.pts != AV_NOPTS_VALUE) p.pts -= off; if (p.dts != AV_NOPTS_VALUE) p.dts -= off; av_packet_rescale_ts(&p, as->time_base, a.out->time_base); if (p.dts != AV_NOPTS_VALUE && a.began && p.dts <= a.next) p.pts = p.dts = a.next + 1; a.next = p.dts; a.began = 1; p.stream_index = a.out->index; p.pos = -1; int w = av_interleaved_write_frame(o, &p); av_packet_unref(&p); if (w < 0) goto end; }
-      else { int w = avcodec_send_packet(a.dec, &p); av_packet_unref(&p); while (w >= 0 && avcodec_receive_frame(a.dec, f) >= 0) { if (!a.began) { a.began = 1; if (f->best_effort_timestamp != AV_NOPTS_VALUE) { int64_t q = av_rescale_q(f->best_effort_timestamp, as->time_base, AV_TIME_BASE_Q) - v.start; if (q > 0) a.next = av_rescale(q, a.enc->sample_rate, 1000000); } } w = sound_out(o, &a, f, 0); av_frame_unref(f); if (w < 0) goto end; } }
+      else { int w = avcodec_send_packet(a.dec, &p); av_packet_unref(&p); while (w >= 0 && avcodec_receive_frame(a.dec, f) >= 0) { if (!a.began) { a.began = 1; if (f->best_effort_timestamp != AV_NOPTS_VALUE) { int64_t q = av_rescale_q(f->best_effort_timestamp, as->time_base, AV_TIME_BASE_Q) - v.start; if (q > 0) a.next = av_rescale(q, a.enc->sample_rate, 1000000); } } w = sound_out(o, &a, a.swr, f); av_frame_unref(f); if (w < 0) goto end; } }
     } else av_packet_unref(&p);
   }
-  if (halt) { r = 1; goto end; } if (!frames) goto end; if (a.enc) { if (sound_out(o, &a, 0, 1) < 0) goto end; avcodec_send_frame(a.enc, 0); if (drain(o, a.enc, a.out) < 0) goto end; }
+  if (halt) { r = 1; goto end; } if (!frames) goto end; if (a.swr && sound_out(o, &a, a.swr, 0) < 0) goto end;
+  if (fin) { // it starts when both the picture and the sound are over
+    int64_t heard = a.next + a.have, want; if (a.copy) { heard = a.began ? av_rescale_q(a.next, a.out->time_base, a.enc->time_base) + a.enc->frame_size : 0; a.next = heard + a.enc->initial_padding; } want = av_rescale(heard, 1000000, a.enc->sample_rate); if (want > seen) seen = want;
+    if (silence(o, &a, av_rescale(seen, a.enc->sample_rate, 1000000) - heard) < 0 || ending(o, &tail, &a, &m, s, d, v.W, v.H, seen, step, v.length) < 0) { r = halt ? 1 : -1; goto end; }
+  }
+  if (a.enc && sound_end(o, &a) < 0) goto end;
   if (av_write_trailer(o) < 0) goto end; r = 0; done = 1000;
 end:
-  if (f) av_frame_free(&f); fx_close(l); av_free(s); av_free(d); maker_shut(&m); sound_shut(&a); if (o) { if (o->pb) { if (avio_closep(&o->pb) < 0) r = r ? r : -1; } avformat_free_context(o); } shut(&v); return r;
+  if (f) av_frame_free(&f); fx_close(l); av_free(s); av_free(d); maker_shut(&m); sound_shut(&a); if (o) { if (o->pb) { if (avio_closep(&o->pb) < 0) r = r ? r : -1; } avformat_free_context(o); } shut(&tail); shut(&v); return r;
 }
 /* The first frame. Gives pixels to free with av_free. */
 static uint32_t *first(const char *path, int most, int *w, int *h, int *ms) {
-  Video v; AVPacket p; AVFrame *f = av_frame_alloc(); uint32_t *o = 0; int last = 0, tries = 0; halt = 0; if (open_video(&v, path, most) < 0 || !f) goto end; *w = v.W; *h = v.H; *ms = (int) (v.length / 1000); av_init_packet(&p); p.data = 0; p.size = 0;
+  Video v; AVPacket p; AVFrame *f = av_frame_alloc(); uint32_t *o = 0; int last = 0, tries = 0; halt = 0; if (open_video(&v, path, most, 0) < 0 || !f) goto end; *w = v.W; *h = v.H; *ms = (int) (v.length / 1000); av_init_packet(&p); p.data = 0; p.size = 0;
   while (!o && tries++ < 4000) { if (!last && av_read_frame(v.in, &p) < 0) last = 1; if (!last && p.stream_index != v.vs) { av_packet_unref(&p); continue; } avcodec_send_packet(v.dec, last ? 0 : &p); if (!last) av_packet_unref(&p); if (avcodec_receive_frame(v.dec, f) >= 0) { o = av_malloc((size_t) v.W * v.H * 4 + 64); if (o && pixels(&v, f, o) < 0) av_freep(&o); break; } if (last) break; }
 end: av_frame_free(&f); shut(&v); return o;
 }
@@ -148,8 +177,8 @@ J(jboolean, look)(JNIEnv *e, jclass c, jintArray px, jint w, jint h, jint filter
 J(jintArray, first)(JNIEnv *e, jclass c, jstring path, jint most) {
   const char *p = (*e)->GetStringUTFChars(e, path, 0); int n[3]; uint32_t *o = p ? first(p, most, n, n + 1, n + 2) : 0; if (p) (*e)->ReleaseStringUTFChars(e, path, p); if (!o) return 0; jintArray a = (*e)->NewIntArray(e, 3 + n[0] * n[1]); if (a) { (*e)->SetIntArrayRegion(e, a, 0, 3, n); (*e)->SetIntArrayRegion(e, a, 3, n[0] * n[1], (jint *) o); } av_free(o); return a;
 }
-J(jint, film)(JNIEnv *e, jclass c, jstring from, jstring to, jint most, jint fps, jint filter, jint amount, jintArray over, jint w, jint h, jboolean fancy) {
+J(jint, film)(JNIEnv *e, jclass c, jstring from, jstring to, jint most, jint fps, jint filter, jint amount, jintArray over, jint w, jint h, jboolean fancy, jstring clip) {
   if (over && (w < 1 || h < 1 || (*e)->GetArrayLength(e, over) < w * h)) return -1; uint32_t *o = 0; if (over) { if (!(o = malloc((size_t) w * h * 4))) return -1; (*e)->GetIntArrayRegion(e, over, 0, w * h, (jint *) o); }
-  const char *a = (*e)->GetStringUTFChars(e, from, 0), *b = (*e)->GetStringUTFChars(e, to, 0); int r = a && b ? film(a, b, most, fps, filter, amount, o, w, h, fancy) : -1; if (a) (*e)->ReleaseStringUTFChars(e, from, a); if (b) (*e)->ReleaseStringUTFChars(e, to, b); free(o); return r;
+  const char *a = (*e)->GetStringUTFChars(e, from, 0), *b = (*e)->GetStringUTFChars(e, to, 0), *z = clip ? (*e)->GetStringUTFChars(e, clip, 0) : 0; int r = a && b ? film(a, b, most, fps, filter, amount, o, w, h, fancy, z) : -1; if (z) (*e)->ReleaseStringUTFChars(e, clip, z); if (a) (*e)->ReleaseStringUTFChars(e, from, a); if (b) (*e)->ReleaseStringUTFChars(e, to, b); free(o); return r;
 }
 #endif

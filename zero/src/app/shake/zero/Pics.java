@@ -27,13 +27,17 @@ final class Pics {
         Bitmap b = open(from.getPath(), Runtime.getRuntime().maxMemory() < 20L * 1048576 ? 1024 : 1280); if (b == null) return null; int turn = turn(from), w = b.getWidth(), h = b.getHeight(); boolean side = turn % 180 != 0; if (turn == 0 && !b.hasAlpha()) return b; Bitmap o = Bitmap.createBitmap(side ? h : w, side ? w : h, Bitmap.Config.RGB_565); Canvas v = new Canvas(o); v.drawColor(-1); v.translate(o.getWidth() / 2f, o.getHeight() / 2f); v.rotate(turn); v.drawBitmap(b, -w / 2f, -h / 2f, new Paint(Paint.FILTER_BITMAP_FLAG)); b.recycle(); return o;
     }
     /** Who made it, in the corner. */
-    static void stamp(Context c, Canvas v, int w, int h, String who) {
+    static void stamp(Context c, Canvas v, int w, int h, String who, boolean zero) {
+        if (!zero) { // SHAKE!!'s own mark, the way camera.js there draws it
+            float u = Math.min(w, h) / 100f; Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG); v.drawBitmap(BitmapFactory.decodeResource(c.getResources(), R.drawable.mark_shake), null, new RectF(w - 72 * u, h - 22.5f * u, w - 2 * u, h - 7.5f * u), p);
+            p.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD)); p.setTextAlign(Paint.Align.RIGHT); p.setTextSize(4 * u); p.setTextSize(4 * u * Math.min(1, (w - 8 * u) / p.measureText(who))); p.setStyle(Paint.Style.STROKE); p.setStrokeJoin(Paint.Join.ROUND); p.setStrokeWidth(p.getTextSize() * .22f); p.setColor(0xff1a1208); v.drawText(who, w - 4 * u, h - 4 * u, p); p.setStyle(Paint.Style.FILL); p.setColor(-1); v.drawText(who, w - 4 * u, h - 4 * u, p); return;
+        }
         float u = Math.min(w, h) / 100f; Bitmap i = BitmapFactory.decodeResource(c.getResources(), R.drawable.logo); Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG); p.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD)); p.setShadowLayer(u * .6f, 0, u * .3f, 0xcc000000); p.setColor(-1); p.setTextAlign(Paint.Align.RIGHT);
         float x = w - 3 * u, y = h - 3 * u; p.setTextSize(3.6f * u); v.drawText(who, x, y, p); p.setTextSize(6 * u); v.drawText("SHAKE ZERO!!", x, y - 5 * u, p); float l = x - p.measureText("SHAKE ZERO!!") - 11 * u; v.drawBitmap(i, null, new RectF(l, y - 12 * u, l + 10 * u, y - 2 * u), p);
     }
     /** As a file, with who made it in the corner if it leaves the app. */
-    static void write(Context c, Bitmap b, File to, String who) throws IOException {
-        if (who != null) { if (!b.isMutable()) b = b.copy(Bitmap.Config.RGB_565, true); stamp(c, new Canvas(b), b.getWidth(), b.getHeight(), who); }
+    static void write(Context c, Bitmap b, File to, String who, boolean zero) throws IOException {
+        if (who != null) { if (!b.isMutable()) b = b.copy(Bitmap.Config.RGB_565, true); stamp(c, new Canvas(b), b.getWidth(), b.getHeight(), who, zero); }
         OutputStream s = new FileOutputStream(to); try { b.compress(Bitmap.CompressFormat.JPEG, 82, s); } finally { s.close(); }
     }
 }

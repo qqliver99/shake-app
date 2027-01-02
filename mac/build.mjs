@@ -52,7 +52,7 @@ const older = () => ({ postcssPlugin: 'older', Once(root) {
 } });
 older.postcss = true;
 
-function files(dir) { mkdirSync(path.join(dir, 'intro'), { recursive: true }); for (const f of ['bowlby.woff2', 'classic.woff2', 'wide.woff2', 'icon-192.png', 'icon-512.png', 'intro.mp3']) if (existsSync(path.join(pub, f))) copyFileSync(path.join(pub, f), path.join(dir, f)); for (const f of readdirSync(path.join(pub, 'intro'))) copyFileSync(path.join(pub, 'intro', f), path.join(dir, 'intro', f)); }
+function files(dir) { mkdirSync(path.join(dir, 'intro'), { recursive: true }); for (const f of ['bowlby.woff2', 'classic.woff2', 'wide.woff2', 'icon-192.png', 'icon-512.png', 'zero-logo.png', 'zero-icon.webp', 'zero-words.webp', 'intro.mp3']) if (existsSync(path.join(pub, f))) copyFileSync(path.join(pub, f), path.join(dir, f)); for (const f of readdirSync(path.join(pub, 'intro'))) copyFileSync(path.join(pub, 'intro', f), path.join(dir, 'intro', f)); }
 const rooted = { name: 'rooted', setup(b) {
   b.onResolve({ filter: /^\// }, a => a.kind === 'entry-point' ? undefined : { path: path.join(pub, a.path) });
   // app.js waits for the language before anything else. Old engines can't wait at the top of a file, so the rest of it moves inside a function.

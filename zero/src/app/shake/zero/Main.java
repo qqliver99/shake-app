@@ -18,7 +18,7 @@ import org.json.*;
 
 /** Everything you see. Five tabs, and pages that open over them. */
 public class Main extends Activity implements Core.Screen {
-    static final String VERSION = "1.1.2", AT = "@shake!!.apk"; private static final int PICK = 1, SHOT = 2, FACE = 3, CLIP = 4;
+    static final String VERSION = "1.1.3", AT = "@shake!!.apk"; private static final int PICK = 1, SHOT = 2, FACE = 3, CLIP = 4;
     Core core; private Shaker shaker; private FrameLayout body; private LinearLayout tabs; private TextView title; private int tab; private View page; private Runnable leave; private ScrollView[] scroll = new ScrollView[5]; private FrameLayout root; private Over over; private Line line; private boolean posting; // posting: what you make goes on the Timeline, not in the envelope
     private Dialog open, menu; private String wanted, showing; private final List<JSONObject> shown = new ArrayList<JSONObject>(); private MediaPlayer sound; private Bitmap newFace;
 
@@ -179,13 +179,13 @@ public class Main extends Activity implements Core.Screen {
     }
     private void film(final Thing t, final Edit e, Bitmap little) {
         final boolean mark = !posting, some = e != null && e.some(); if (!mark && !some) { caption(t, false); return; } if (little != null) t.thumb = Pics.url(little, 320, 24000);
-        final String who = core.me.optString("name") + AT; final File to = new File(core.out, Util.hex(Curve.random(8))); Film.make(this, t.file, to, e == null ? 0 : e.filter, e == null ? 0 : e.amount, (c, w, h) -> { if (e != null) { c.save(); c.scale((float) w / e.pic.getWidth(), (float) h / e.pic.getHeight()); e.top(c); c.restore(); } if (mark) Pics.stamp(this, c, w, h, who); }, "Making your video", some ? "Cancel" : "Skip", (made, skipped) -> {
+        final String who = core.me.optString("name") + AT; final File to = new File(core.out, Util.hex(Curve.random(8))); Film.make(this, t.file, to, e == null ? 0 : e.filter, e == null ? 0 : e.amount, (c, w, h) -> { if (e != null) { c.save(); c.scale((float) w / e.pic.getWidth(), (float) h / e.pic.getHeight()); e.top(c); c.restore(); } if (mark) Pics.stamp(this, c, w, h, who, true); }, mark ? R.raw.end_zero : 0, "Making your video", some ? "Cancel" : "Skip", (made, skipped) -> {
             if (made) { t.file.delete(); t.file = to; t.type = "video/mp4"; } else if (some && skipped) { t.file.delete(); return; } else if (!skipped) say(some ? "This phone can't edit that video, so it goes as it was." : "Couldn't put the watermark on this one."); caption(t, false);
         });
     }
     /** The edited picture becomes a file. In the envelope it has the watermark; a post only gets one when somebody saves it. */
     private void bake(final Bitmap b, final File to, final boolean shot) {
-        final boolean mark = !posting; final String who = core.me.optString("name") + AT; new Thread(() -> { Thing t = null; if (b != null) try { Pics.write(this, b, to, mark ? who : null); t = new Thing("photo", null); t.type = "image/jpeg"; t.thumb = Pics.url(Pics.open(to.getPath(), 320), 320, 24000); t.file = to; } catch (IOException e) { t = null; } catch (OutOfMemoryError e) { t = null; } final Thing got = t; runOnUiThread(() -> { close(); if (got != null) caption(got, shot); else { to.delete(); say("That's too much for this phone's memory."); } }); }).start();
+        final boolean mark = !posting; final String who = core.me.optString("name") + AT; new Thread(() -> { Thing t = null; if (b != null) try { Pics.write(this, b, to, mark ? who : null, true); t = new Thing("photo", null); t.type = "image/jpeg"; t.thumb = Pics.url(Pics.open(to.getPath(), 320), 320, 24000); t.file = to; } catch (IOException e) { t = null; } catch (OutOfMemoryError e) { t = null; } final Thing got = t; runOnUiThread(() -> { close(); if (got != null) caption(got, shot); else { to.delete(); say("That's too much for this phone's memory."); } }); }).start();
     }
     private void caption(final Thing t, boolean shot) {
         final EditText e = Look.edit(this, "", "Add a caption (if you want)", 150, false); Bitmap b = Pics.data(t.thumb); ImageView i = b == null ? Look.image(this, Look.icon(t.kind)) : new ImageView(this); if (b != null) { i.setImageBitmap(b); i.setScaleType(ImageView.ScaleType.FIT_CENTER); }
@@ -232,13 +232,15 @@ public class Main extends Activity implements Core.Screen {
     private TextView center(String s) { TextView t = Look.pad(Look.text(this, s, 16, -1, false), 4, 6, 4, 4); t.setGravity(Gravity.CENTER); return t; }
     void save(JSONObject r) {
         if (!New.maySave(this)) return; if (r.optBoolean("clean") && r.optString("kind").equals("video") && Film.OK) {
-            final JSONObject p = r; final File f = new File(core.out, "mark" + Util.hex(Curve.random(2))); final String who = maker(r); if (over != null) over.rest(true); Film.make(this, new File(r.optString("file")), f, 0, 0, (c, w, h) -> Pics.stamp(this, c, w, h, who), "Saving with the watermark", "Cancel", (made, skipped) -> { if (made) keep(Mesh.o("id", p.optString("id"), "type", "video/mp4", "file", f.getPath())); else if (!skipped) say("Couldn't save it."); f.delete(); if (over != null) over.rest(false); }); return;
+            final JSONObject p = r; final File f = new File(core.out, "mark" + Util.hex(Curve.random(2))); final String who = maker(r); final boolean zero = onZero(r); if (over != null) over.rest(true); Film.make(this, new File(r.optString("file")), f, 0, 0, (c, w, h) -> Pics.stamp(this, c, w, h, who, zero), zero ? R.raw.end_zero : R.raw.end_shake, "Saving with the watermark", "Cancel", (made, skipped) -> { if (made) keep(Mesh.o("id", p.optString("id"), "type", "video/mp4", "file", f.getPath())); else if (!skipped) say("Couldn't save it."); f.delete(); if (over != null) over.rest(false); }); return;
         }
         if (r.optBoolean("clean") && r.optString("kind").equals("photo")) { // a post has no watermark until somebody saves it
-            final JSONObject p = r; final File f = new File(core.out, "mark"); final String who = maker(r); say("Saving...");
-            new Thread(() -> { boolean ok = false; try { Bitmap b = Pics.open(p.optString("file"), 1280); if (b != null) { Pics.write(this, b, f, who); ok = true; } } catch (IOException e) {} catch (OutOfMemoryError e) {} final boolean y = ok; runOnUiThread(() -> { if (y) keep(Mesh.o("id", p.optString("id"), "type", "image/jpeg", "file", f.getPath())); else say("Couldn't save it."); f.delete(); }); }).start(); return;
+            final JSONObject p = r; final File f = new File(core.out, "mark"); final String who = maker(r); final boolean zero = onZero(r); say("Saving...");
+            new Thread(() -> { boolean ok = false; try { Bitmap b = Pics.open(p.optString("file"), 1280); if (b != null) { Pics.write(this, b, f, who, zero); ok = true; } } catch (IOException e) {} catch (OutOfMemoryError e) {} final boolean y = ok; runOnUiThread(() -> { if (y) keep(Mesh.o("id", p.optString("id"), "type", "image/jpeg", "file", f.getPath())); else say("Couldn't save it."); f.delete(); }); }).start(); return;
         } keep(r);
     }
+    /** What's saved gets the mark, the ending and the jingle of the app it was made on. */
+    private boolean onZero(JSONObject p) { JSONObject w = core.feed.person(p); return w == core.me || w.optBoolean("zero"); }
     private String maker(JSONObject p) { JSONObject w = core.feed.person(p); return w.optString("name") + "@" + (w.optString("addr").matches("hotlive|experience") ? w.optString("addr") : "shake!!") + ".apk"; }
     private void keep(JSONObject r) { String t = r.optString("type"), e = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(t); say(New.save(this, new File(r.optString("file")), t, "shake-" + r.optString("id").substring(0, 6) + (t.equals("image/jpeg") ? ".jpg" : e == null ? "" : "." + e)) ? "Saved to your phone" : "Couldn't save it. Is there an SD card in?"); }
     private void hush() { if (sound != null) { sound.release(); sound = null; } }

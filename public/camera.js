@@ -1,5 +1,6 @@
 // The camera, and the editor for drawing, text and filters.
 import { FILTERS, painter } from './filters.js';
+import { ZERO_END, zeroArt, zeroEnd } from './zeroend.js';
 import { el, fontRow, colorRow, stickerBtns } from './ui.js';
 import { STICKERS, stickerUrl } from './stickers.js';
 import { FONTS, CAPTION_MAX } from './names.js';
@@ -96,8 +97,16 @@ function logo(c, x, y, px, shade) {
 }
 const art = {}; for (const id in STICKERS) { art[id] = new Image(); art[id].src = stickerUrl(id); }
 const badge = new Image(); badge.src = '/icon-192.png';
+const zeroLogo = new Image(); zeroLogo.src = '/zero-logo.png';
+// The mark on what was made with SHAKE ZERO!!, the way that app draws it (Pics.java).
+function stampZero(c, w, h, who) {
+  const u = Math.min(w, h) / 100, x = w - 3 * u, y = h - 3 * u; c.save(); c.textAlign = 'right'; c.textBaseline = 'alphabetic'; c.fillStyle = '#fff'; c.shadowColor = '#000c'; c.shadowBlur = 1.2 * u; c.shadowOffsetY = .3 * u;
+  c.font = `700 ${3.6 * u}px system-ui, sans-serif`; c.fillText(who, x, y); c.font = `700 ${6 * u}px system-ui, sans-serif`; c.fillText('SHAKE ZERO!!', x, y - 5 * u);
+  if (zeroLogo.naturalWidth) c.drawImage(zeroLogo, x - c.measureText('SHAKE ZERO!!').width - 11 * u, y - 12 * u, 10 * u, 10 * u); c.restore();
+}
 // Bottom right corner: the app icon and the logo, with the sender's username and address under it.
-function stampMark(c, w, h, who) {
+function stampMark(c, w, h, who, zero) {
+  if (zero) return stampZero(c, w, h, who);
   const u = Math.min(w, h) / 100; let px = 4 * u;
   c.save(); c.font = `700 ${px}px system-ui, sans-serif`; const wide = c.measureText(who).width;
   if (wide > w - 8 * u) { px *= (w - 8 * u) / wide; c.font = `700 ${px}px system-ui, sans-serif`; }
@@ -113,17 +122,22 @@ function stampMark(c, w, h, who) {
   c.font = `700 ${px}px system-ui, sans-serif`; c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round';
   c.strokeStyle = '#1a1208'; c.lineWidth = px * .22; c.strokeText(who, right - tw, base); c.fillStyle = '#fff'; c.fillText(who, right - tw, base); c.restore();
 }
-const END = 2200;
-function endClip(c, w, h, ms) {
+// A video ends with the clip and the jingle of the app that made it: 'shake' or 'zero'. endLength also gets what the clip needs.
+let zeroPics = null; export async function endLength(app) { if (app !== 'zero') { await artReady(); return 2200; } zeroPics = await zeroArt(); return ZERO_END; }
+export function endClip(c, w, h, ms, app) {
+  if (app === 'zero') return zeroEnd(c, w, h, ms, zeroPics);
   const u = Math.min(w, h) / 100, pop = Math.min(1, ms / 220), shake = ms < 1100 ? Math.sin(ms / 28) * 3 * u * (1 - ms / 1100) : 0;
   c.save(); c.fillStyle = '#ffd400'; c.fillRect(0, 0, w, h); c.translate(w / 2 + shake, h / 2); c.scale(.7 + .3 * pop, .7 + .3 * pop);
   c.fillStyle = '#1a1208'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `${7 * u}px Bowlby, Impact, sans-serif`; c.fillText('Viewed on', 0, -14 * u);
   logo(c, 0, 0, 17 * u, '#1a1208'); c.restore();
 }
+// The mark as a picture, for SHAKE ZERO!! (zero/ending.cjs).
+export async function shakeMark() { await artReady(); const all = el('canvas', { width: 600, height: 600 }), mark = el('canvas', { width: 420, height: 90 }); stampMark(all.getContext('2d'), 600, 600, ''); mark.getContext('2d').drawImage(all, -168, -465); return mark; }
 
 // Plays a video through once and records it again with whatever paint() puts on top, then the end clip.
 // sound: { dest, ac }, kept between goes, because a video can only be wired up for sound once.
 async function film(src, W, H, paint, { end, sound, progress, stopped }) {
+  const long = end && await endLength(end);
   src.pause(); src.loop = false; src.muted = false; src.currentTime = 0;
   const c = el('canvas', { width: W, height: H }), cg = c.getContext('2d', { alpha: false }); paint(cg);
   const out = c.captureStream(30);
@@ -143,26 +157,26 @@ async function film(src, W, H, paint, { end, sound, progress, stopped }) {
       src.play().then(step, no);
     });
     if (end) await new Promise((ok, no) => {
-      let ms = 0, last = performance.now(); try { if (sound.dest) render(sound.ac, 'jingle', 0, sound.dest); } catch {} // into the video, not the speaker
-      const step = now => { if (stopped()) return no(new Error('stopped')); ms += Math.min(100, Math.max(0, now - last)); last = now; endClip(cg, W, H, ms); if (ms >= END) return ok(); requestAnimationFrame(step); };
+      let ms = 0, last = performance.now(); try { if (sound.dest) render(sound.ac, end === 'zero' ? 'zeroJingle' : 'jingle', 0, sound.dest); } catch {} // into the video, not the speaker
+      const step = now => { if (stopped()) return no(new Error('stopped')); ms += Math.min(100, Math.max(0, now - last)); last = now; endClip(cg, W, H, ms, end); if (ms >= long) return ok(); requestAnimationFrame(step); };
       requestAnimationFrame(step);
     });
   } finally { document.removeEventListener('visibilitychange', away); src.onended = src.onerror = null; await new Promise(r => { rec.onstop = r; rec.state === 'inactive' ? r() : rec.stop(); }); out.getTracks().forEach(t => t.stop()); }
   const b = new Blob(parts, { type: plain(rec.mimeType || type) }); if (!b.size) throw new Error('empty'); return b;
 }
-const artReady = () => Promise.all(['700 40px "Shake Classic"', '700 40px "Shake Wide"', '40px Bowlby'].map(f => document.fonts.load(f)).concat([badge, ...Object.values(art)].map(i => i.decode().catch(() => {}))));
+const artReady = () => Promise.all(['700 40px "Shake Classic"', '700 40px "Shake Wide"', '40px Bowlby'].map(f => document.fonts.load(f)).concat([badge, zeroLogo, ...Object.values(art)].map(i => i.decode().catch(() => {}))));
 const sized = (w, h, most) => { const k = Math.min(1, most / Math.max(w, h)); return [w, h].map(n => Math.max(2, Math.round(n * k / 2) * 2)); };
 // A copy of a clean photo or video with the mark of whoever made it. src: the <video> to play it in, while the person waits.
-export async function markCopy(blob, kind, who, { src, progress, stopped } = {}) {
+export async function markCopy(blob, kind, who, { src, progress, stopped, zero } = {}) {
   await artReady(); const url = URL.createObjectURL(blob);
   try {
     if (kind === 'photo') {
       const img = el('img', { src: url }); await img.decode(); const W = img.naturalWidth, H = img.naturalHeight, c = el('canvas', { width: W, height: H }), g = c.getContext('2d');
-      g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(img, 0, 0); stampMark(g, W, H, who); return await toJpeg(c);
+      g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(img, 0, 0); stampMark(g, W, H, who, zero); return await toJpeg(c);
     }
     await new Promise((ok, no) => { src.onloadeddata = ok; src.onerror = no; setTimeout(no, 10000); src.src = url; src.load(); });
-    const [W, H] = sized(src.videoWidth, src.videoHeight, 1280), mark = el('canvas', { width: W, height: H }), sound = {}; stampMark(mark.getContext('2d'), W, H, who);
-    try { return await film(src, W, H, c => { c.drawImage(src, 0, 0, W, H); c.drawImage(mark, 0, 0); }, { end: true, sound, progress, stopped }); } finally { sound.ac?.close(); src.pause(); }
+    const [W, H] = sized(src.videoWidth, src.videoHeight, 1280), mark = el('canvas', { width: W, height: H }), sound = {}; stampMark(mark.getContext('2d'), W, H, who, zero);
+    try { return await film(src, W, H, c => { c.drawImage(src, 0, 0, W, H); c.drawImage(mark, 0, 0); }, { end: zero ? 'zero' : 'shake', sound, progress, stopped }); } finally { sound.ac?.close(); src.pause(); }
   } finally { URL.revokeObjectURL(url); }
 }
 
@@ -294,7 +308,7 @@ export function editShot({ kind, blob, secs }, who, say, keep, post = false) {
     const top = mark => { const c = el('canvas', { width: W, height: H }), tg = c.getContext('2d'); extras(tg); if (mark) stampMark(tg, W, H, who); return c; };
     async function bake(mark, progress) {
       const over2 = top(mark);
-      return film(src, W, H, c => { c.drawImage(look(), 0, 0, W, H); c.drawImage(over2, 0, 0); }, { end: mark, sound: wire, progress: t => progress(Math.min(.99, t / secs)), stopped: () => over });
+      return film(src, W, H, c => { c.drawImage(look(), 0, 0, W, H); c.drawImage(over2, 0, 0); }, { end: mark && 'shake', sound: wire, progress: t => progress(Math.min(.99, t / secs)), stopped: () => over });
     }
     async function bakePhoto(mark) { const c = el('canvas', { width: W, height: H }), cg = c.getContext('2d'); cg.fillStyle = '#fff'; cg.fillRect(0, 0, W, H); cg.drawImage(look(), 0, 0, W, H); cg.drawImage(top(mark), 0, 0); return toJpeg(c); }
     // Makes the finished file once; using it again without a change takes no time.

@@ -13,7 +13,7 @@ Needs Android 7+ with Google Play services. The screens are the same files as th
 
 No-shake buddies (`Stay.java`, and "no-shake buddies" in `public/app.js`): the friend has to allow it first. Things wait in an
 outbox on the sender's phone until the two phones are in radio range. The background service only runs for people who use it.
-`public/camera.js` is the camera and editor. The filters are in `public/filters.js`, painted with WebGL; SHAKE ZERO!! has the same ones (run `node zero/native/table.mjs` after changing the numbers). It also puts the SHAKE!! mark with the sender's address on photos and videos, and the "Viewed on SHAKE!!" clip, with its jingle, at the end of videos. Timeline posts stay clean (`clean: true`); `markCopy` adds the mark when somebody saves one. Fonts: Archivo Narrow stands in for Arial Condensed (which can't be bundled freely), and Courier Prime. Both are under the SIL Open Font License.
+`public/camera.js` is the camera and editor. The filters are in `public/filters.js`, painted with WebGL; SHAKE ZERO!! has the same ones (run `node zero/native/table.mjs` after changing the numbers). It also puts the SHAKE!! mark with the sender's address on photos and videos, and the "Viewed on SHAKE!!" clip, with its jingle, at the end of videos. What was made on SHAKE ZERO!! gets that app's mark, clip and jingle instead (`public/zeroend.js`; `node zero/ending.cjs` makes its 3D pictures, and both clips for SHAKE ZERO!!). Timeline posts stay clean (`clean: true`); `markCopy` adds the mark when somebody saves one. Fonts: Archivo Narrow stands in for Arial Condensed (which can't be bundled freely), and Courier Prime. Both are under the SIL Open Font License.
 
 The Timeline (`public/feed.js` and `public/timeline.js`) is Android only: posts copy between phones that have shaken before, whenever they are close.
 
@@ -46,7 +46,7 @@ When SHAKE!! isn't on the screen, `notice()` in `public/app.js` makes them: who 
 
 ## SHAKE ZERO!!
 
-`zero/` is a small separate app for Android 2.0 and newer that looks like Android 2.2. The latest version is 1.1.2. It swaps text, statuses, stickers, pictures, videos, sounds, replies and no-shake stuff with SHAKE!! 7.5.1+ on a phone or a Mac. It also has the Timeline with full-screen reels, all 8 Duals, the 3 games for one, an editor for pictures and videos (text, drawing, filters) and an audio recorder. It has no translations. Its hello says `zero: true`, so both apps show a tiny "a zero user" tag next to the name.
+`zero/` is a small separate app for Android 2.0 and newer that looks like Android 2.2. The latest version is 1.1.3. It swaps text, statuses, stickers, pictures, videos, sounds, replies and no-shake stuff with SHAKE!! 7.5.1+ on a phone or a Mac. It also has the Timeline with full-screen reels, all 8 Duals, the 3 games for one, an editor for pictures and videos (text, drawing, filters) and an audio recorder. It has no translations. Its hello says `zero: true`, so both apps show a tiny "a zero user" tag next to the name.
 
 Settings picks how it connects: Wi-Fi (`Lan.java`, the same as a Mac), Bluetooth, or both. Over Bluetooth, Android 4.3+ calls SHAKE!! phones the way a Mac does (`Call.java`), Android 5+ also answers Macs and other ZEROs (`Answer.java`), and older phones reach other ZEROs they're paired with (`Blue.java`). `Shooter.java` is its camera (shutter and flash; swiping up on the shutter turns it), and `Intro.java` is the update video. Its music is `public/intro.mp3`, which isn't in the repository; without it the video is silent.
 

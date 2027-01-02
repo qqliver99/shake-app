@@ -476,13 +476,13 @@ const person = p => p.mine || p.by === mesh?.id ? me : { ...p.from, ...pals[p.by
 const tl = feed && createTimeline({ feed, icon, face, tag, address, sheet, closeSheet, toast, paintStatus, buzz, newPost, keepFile, person });
 // Posts have no watermark; the copy that gets saved does. A video is recorded again for that, so it takes as long as it plays.
 async function keepFile(p) {
-  const name = `shake-${p.id.slice(0, 6)}`, who = address(person(p)); if (!p.clean) return saveBlob(p.blob, name);
-  if (p.kind === 'photo') try { return await saveBlob(await markCopy(p.blob, 'photo', who), name); } catch { play('oops'); return toast(T('Couldn’t save it.')); }
+  const name = `shake-${p.id.slice(0, 6)}`, who = address(person(p)), zero = !!person(p).zero; if (!p.clean) return saveBlob(p.blob, name);
+  if (p.kind === 'photo') try { return await saveBlob(await markCopy(p.blob, 'photo', who, { zero }), name); } catch { play('oops'); return toast(T('Couldn’t save it.')); }
   let stop = false; const src = el('video', { playsInline: true }), bar = el('i'), words = el('p', { role: 'status' }, T('Adding the watermark…'));
   tl.rest(); sheet(el('h2', {}, T('Saving video')), el('div', { className: 'saving' }, src), el('div', { className: 'raceway' }, bar), words, el('button', { className: 'plain', style: 'width:100%', onclick: closeSheet }, T('Cancel')));
   $('sheet').onclose = () => { stop = true; };
   try {
-    const b = await markCopy(p.blob, 'video', who, { src, stopped: () => stop || !src.isConnected, progress: t => { const all = Number.isFinite(src.duration) ? src.duration : p.secs, k = Math.min(1, t / (all || 30)); bar.style.transform = `scaleX(${k})`; words.textContent = `${T('Adding the watermark…')} ${Math.round(k * 100)}%`; } });
+    const b = await markCopy(p.blob, 'video', who, { src, zero, stopped: () => stop || !src.isConnected, progress: t => { const all = Number.isFinite(src.duration) ? src.duration : p.secs, k = Math.min(1, t / (all || 30)); bar.style.transform = `scaleX(${k})`; words.textContent = `${T('Adding the watermark…')} ${Math.round(k * 100)}%`; } });
     if (stop || !src.isConnected) return; closeSheet(); await saveBlob(b, name);
   } catch { if (!stop && src.isConnected) { closeSheet(); play('oops'); toast(T('Couldn’t save it.')); } }
   finally { tl.wake(); }

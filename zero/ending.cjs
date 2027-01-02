@@ -1,0 +1,30 @@
+// Makes the endings: the pictures public/zeroend.js draws with, and both apps' whole clips, with their jingles, for SHAKE ZERO!! (res/raw). Run after changing either: node zero/ending.cjs (needs Playwright and ffmpeg).
+const { chromium } = require('playwright'), fs = require('fs'), os = require('os'), http = require('http'), path = require('path'), { execFileSync } = require('child_process'), root = path.join(__dirname, '../public'), res = path.join(__dirname, 'res'), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'end'));
+const TYPE = { js: 'text/javascript', css: 'text/css', webp: 'image/webp' }, srv = http.createServer((q, r) => { if (q.url === '/') { r.writeHead(200, { 'content-type': 'text/html' }); return r.end('<!doctype html><link rel=stylesheet href=/style.css>'); } const f = q.url.startsWith('/z/') ? path.join(__dirname, q.url.slice(3)) : path.join(root, q.url); fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': TYPE[f.split('.').pop()] || 'application/octet-stream' }); r.end(d); }); }).listen(8141, async () => {
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), p = await b.newPage(); p.on('pageerror', e => console.log(e.message)); await p.goto('http://localhost:8141/');
+  const save = (f, s) => fs.writeFileSync(f, Buffer.from(s, 'base64'));
+  const art = await p.evaluate(async () => {
+    const { icon3d } = await import('/z/icon3d.js'), { LOOP, DRIFT, CELL, ACROSS } = await import('/zeroend.js'), can = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }), url = c => c.toDataURL('image/webp', .9).split(',')[1];
+    const all = can(ACROSS * CELL, Math.ceil((LOOP + DRIFT) / ACROSS) * CELL), a = all.getContext('2d'), icon = icon3d(CELL), SIDE = .5;
+    for (let i = 0; i < LOOP + DRIFT; i++) { const k = i < LOOP ? i / LOOP : (i - LOOP) / (DRIFT - 1); icon.draw({ turn: i < LOOP ? -SIDE - k * (Math.PI * 2 - 2 * SIDE) : SIDE - 2 * SIDE * k, tilt: .05 }); a.drawImage(icon.canvas, i % ACROSS * CELL, Math.floor(i / ACROSS) * CELL); }
+    // the words: "Viewed on", then the name as shiny metal with its reflection, then the name in plain white for the shine that goes over it
+    document.fonts.add(await new FontFace('Droid', 'url(/z/assets/DroidSans-Bold.ttf)').load()); const w = can(900, 540), g = w.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#dfe7f0'; g.shadowColor = '#4aa0ff'; g.shadowBlur = 16; g.font = '46px Droid'; g.fillText('Viewed on', 450, 45); g.shadowBlur = 0;
+    const name = (c, y, fill) => { c.font = '122px Droid'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = fill; c.fillText('SHAKE ZERO!!', 450, y); }, one = can(900, 180), o = one.getContext('2d');
+    for (let d = 7; d > 0; d--) name(o, 90 + d, d > 5 ? '#3a2400' : '#a86400'); const m = o.createLinearGradient(0, 40, 0, 138); [[0, '#fffbe0'], [.47, '#ffd91f'], [.5, '#f0a000'], [1, '#ffe14a']].forEach(x => m.addColorStop(...x)); name(o, 90, m); o.lineWidth = 2; o.strokeStyle = '#fff8c8'; o.globalAlpha = .55; o.strokeText('SHAKE ZERO!!', 450, 90);
+    g.drawImage(one, 0, 90); const back = can(900, 180), k = back.getContext('2d'); k.translate(0, 180); k.scale(1, -1); k.drawImage(one, 0, 0); k.setTransform(1, 0, 0, 1, 0, 0); k.globalCompositeOperation = 'destination-in'; const fade = k.createLinearGradient(0, 30, 0, 110); fade.addColorStop(0, '#0007'); fade.addColorStop(1, '#0000'); k.fillStyle = fade; k.fillRect(0, 0, 900, 180);
+    g.save(); g.beginPath(); g.rect(0, 238, 900, 122); g.clip(); g.drawImage(back, 0, 90 + 110); g.restore(); name(g, 450, '#fff'); return { icon: url(all), words: url(w) };
+  });
+  save(root + '/zero-icon.webp', art.icon); save(root + '/zero-words.webp', art.words);
+  const mark = await p.evaluate(async () => { const i = new Image(); i.src = '/z/res/drawable-nodpi/logo.png'; await i.decode(); const c = Object.assign(document.createElement('canvas'), { width: 128, height: 128 }), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(i, 0, 0, 128, 128); return { logo: c.toDataURL().split(',')[1], mark: (await (await import('/camera.js')).shakeMark()).toDataURL().split(',')[1] }; });
+  save(root + '/zero-logo.png', mark.logo); save(res + '/drawable-nodpi/mark_shake.png', mark.mark);
+  for (const [name, song] of [['shake', 'jingle'], ['zero', 'zeroJingle']]) {
+    const N = 576, FPS = 30, r = await p.evaluate(async ([name, song, N, FPS]) => {
+      const { endClip, endLength } = await import('/camera.js'), { render } = await import('/sounds.js'), ms = await endLength(name), c = Object.assign(document.createElement('canvas'), { width: N, height: N }), g = c.getContext('2d'), pics = [];
+      for (let i = 0; i < ms * FPS / 1000; i++) { endClip(g, N, N, i * 1000 / FPS, name); pics.push(c.toDataURL('image/png').split(',')[1]); }
+      const ac = new OfflineAudioContext(1, 44100 * ms / 1000, 44100); render(ac, song, 0, ac.destination); const d = (await ac.startRendering()).getChannelData(0), o = new Int16Array(d.length); d.forEach((x, k) => { o[k] = Math.max(-1, Math.min(1, x)) * 32767; }); let s = ''; const by = new Uint8Array(o.buffer); for (let i = 0; i < by.length; i += 8190) s += String.fromCharCode(...by.subarray(i, i + 8190)); return { pics, pcm: btoa(s), top: Math.max(...d) };
+    }, [name, song, N, FPS]);
+    r.pics.forEach((s, i) => save(`${tmp}/${name}${String(i).padStart(3, '0')}.png`, s)); save(`${tmp}/${name}.pcm`, r.pcm);
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', FPS, '-i', `${tmp}/${name}%03d.png`, '-f', 's16le', '-ar', 44100, '-ac', 1, '-i', `${tmp}/${name}.pcm`, '-c:v', 'libx264', '-profile:v', 'baseline', '-crf', 17, '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-fflags', '+bitexact', `${res}/raw/end_${name}.mp4`].map(String)); console.log(name, r.pics.length, 'frames, loudest', r.top.toFixed(2), fs.statSync(`${res}/raw/end_${name}.mp4`).size);
+  }
+  fs.rmSync(tmp, { recursive: true }); await b.close(); srv.close();
+});
