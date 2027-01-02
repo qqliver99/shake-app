@@ -104,3 +104,5 @@ One file with all of SHAKE!! in it, for two people in different countries. Both 
 ### Internet (TESTING) in the apps
 
 Off until someone switches it on in Settings. Each app makes a code of 16 letters and numbers; two people who use the same one find each other. `Both` in `public/far.js` runs it next to the radio for people close by, and close by wins when a friend is reachable both ways. ZERO has its own version in `zero/src/app/shake/zero/Far.java`, which always goes through the relays, as do files up to 12 MB when two browsers can't connect directly. `test/relay.js` is a small relay for the tests.
+
+The same page without a code is in `docs/index.html`, for GitHub Pages (Settings, Pages, branch `main`, folder `/docs`). iPhones need that, as they don't run html files: send the page's address with `#` and the code after it. Build it again after changing `public/` or `web/`: `node web/build.mjs <modules> docs/index.html`.
