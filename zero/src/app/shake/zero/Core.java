@@ -18,7 +18,7 @@ class Core implements Mesh.On {
 
     final Context app; final SharedPreferences prefs; private final Handler main = new Handler(Looper.getMainLooper());
     final File out, in, kept; private Lan lan; Mesh mesh; Screen screen; private boolean shown;
-    JSONObject me, pals, gave; final List<JSONObject> stuff = new ArrayList<JSONObject>(), outbox = new ArrayList<JSONObject>(); String say; boolean wifi = true, offline; int unseen;
+    JSONObject me, pals, gave; final List<JSONObject> stuff = new ArrayList<JSONObject>(), outbox = new ArrayList<JSONObject>(); String say; boolean wifi = true, offline; String blue = ""; int unseen;
     private final Map<String, String> posting = new HashMap<String, String>(); // thing -> the waiting entry it belongs to, while it's on its way
     private final Map<String, Boolean> files = new HashMap<String, Boolean>(); private final Map<String, JSONObject> wants = new HashMap<String, JSONObject>(); private final Set<String> flight = new HashSet<String>(); private long slowest;
 
@@ -38,7 +38,7 @@ class Core implements Mesh.On {
     boolean ready() { return me.has("key") && me.optString("name").length() > 0; }
     void setMe(JSONObject changes) {
         try { if (!me.has("key")) { me.put("key", Util.hex(Curve.random(24))); me.put("hue", Curve.random(1)[0] & 3); } for (Iterator<?> i = changes.keys(); i.hasNext(); ) { String k = (String) i.next(); me.put(k, changes.get(k)); } } catch (JSONException ignored) {}
-        prefs.edit().putString("me", me.toString()).commit(); if (mesh == null) { join(); if (shown) lan.start(); } else mesh.profile(); redraw();
+        prefs.edit().putString("me", me.toString()).commit(); if (mesh == null) { join(); if (shown) lan.start(how()); } else mesh.profile(); redraw();
     }
     private void join() { mesh = new Mesh(lan, Util.sha(me.optString("key")).substring(0, 16), this); }
 
@@ -47,15 +47,26 @@ class Core implements Mesh.On {
     boolean shown() { return shown; }
     void shown(Screen s, boolean yes) {
         if (!yes && screen != s) return; shown = yes; if (yes) screen = s; main.removeCallbacks(sleep);
-        if (yes) { if (mesh != null) lan.start(); New.unnote(app); } else main.postDelayed(sleep, 60000); // picking a photo also leaves the screen, so it stays connected for a minute
+        if (yes) { if (mesh != null) lan.start(how()); New.unnote(app); } else main.postDelayed(sleep, 60000); // picking a photo also leaves the screen, so it stays connected for a minute
     }
+    /** "wifi", "blue" or "both". */
+    String how() { return prefs.getString("how", "wifi"); }
+    void how(String s) { if (s.equals(how())) return; prefs.edit().putString("how", s).commit(); lan.stop(); wifi = true; offline = false; blue = ""; if (shown && mesh != null) lan.start(s); redraw(); }
+    /** What finding people is up to, and after a line break what touching it should fix, if anything. */
+    String looking() {
+        String h = how(), w = offline ? "Can't use the network right now" : wifi ? "" : "Turn on Wi-Fi to find friends\nwifi", b = blue.length() == 0 || blue.equals("ok") ? "" : blue.equals("none") ? "This phone has no Bluetooth" : blue.equals("off") ? "Turn on Bluetooth to find friends\noff" : blue.equals("ask") ? "Bluetooth needs Location allowed. Touch here\nask" : "Turn on Location for Bluetooth\nplace";
+        if (h.equals("wifi")) return w.length() > 0 ? w : "Looking on your Wi-Fi..."; if (h.equals("blue")) return b.length() > 0 ? b : "Looking with Bluetooth...";
+        if (w.length() == 0 && b.length() == 0) return "Looking with Wi-Fi and Bluetooth..."; if (w.length() == 0) return "On Wi-Fi only. " + b; return b.length() == 0 ? "Looking with Bluetooth. Wi-Fi is off.\nwifi" : b;
+    }
+    /** The camera is another screen, but it's still us: stay connected. */
+    void away(boolean yes) { main.removeCallbacks(sleep); if (yes) main.postDelayed(sleep, 60000); }
     private void redraw() { if (screen != null) screen.redraw(); }
     void tell(String s) { say = s; if (screen != null) screen.redraw(); }
     void buzz(int ms) { if (prefs.getBoolean("buzz", true)) try { ((Vibrator) app.getSystemService(Context.VIBRATOR_SERVICE)).vibrate(ms); } catch (RuntimeException ignored) {} }
 
     private void radio(String what, String a, String b, double n) {
         if (what.equals("up")) mesh.up(a); else if (what.equals("down")) mesh.down(a); else if (what.equals("msg")) mesh.hear(a, b);
-        else if (what.equals("wifi")) { boolean w = a != null; if (w != wifi || offline) { wifi = w; offline = false; redraw(); } } else if (what.equals("offline")) { offline = true; redraw(); }
+        else if (what.equals("wifi")) { boolean w = a != null; if (w != wifi || offline) { wifi = w; offline = false; redraw(); } } else if (what.equals("blue")) { blue = a; redraw(); } else if (what.equals("offline")) { offline = true; redraw(); }
         else if (what.equals("progress")) { JSONObject r = wants.get(a); if (r != null) { put(r, "part", n); redraw(); } }
         else if (what.equals("file")) { JSONObject r = wants.remove(a); if (r != null) arrived(r, a, n == 1); else files.put(a, n == 1); }
     }
@@ -72,7 +83,7 @@ class Core implements Mesh.On {
     private void remember(JSONObject w) { JSONObject p = pal(w.optString("id")); if (p == null) put(pals, w.optString("id"), p = new JSONObject()); for (Iterator<?> i = w.keys(); i.hasNext(); ) { String k = (String) i.next(); put(p, k, w.opt(k)); } put(p, "ts", System.currentTimeMillis()); savePals(); }
     public void meet(JSONObject who) { buzz(200); if (screen != null) screen.meet(who); else mesh.answer(false); }
     public void nomeet(String why) { if (screen != null) screen.close(); tell(why.equals("timeout") ? "Took too long. Shake again." : "Not connected."); }
-    public void miss(String why) { tell(why.equals("alone") ? "Nobody found yet. Open SHAKE!! on their phone, on the same Wi-Fi." : why.equals("crowd") ? "Too many people shaking! Try again, just you two." : why.equals("far") ? "Too far apart for one of your addresses. Move closer!" : "Nobody shook back. Shake together!"); }
+    public void miss(String why) { tell(why.equals("alone") ? how().equals("wifi") ? "Nobody found yet. Open SHAKE!! on their phone, on the same Wi-Fi." : how().equals("blue") ? "Nobody found yet. Bluetooth can take a moment. Try Wi-Fi in Settings if it stays like this." : "Nobody found yet. Open SHAKE!! on their phone and stay close." : why.equals("crowd") ? "Too many people shaking! Try again, just you two." : why.equals("far") ? "Too far apart for one of your addresses. Move closer!" : "Nobody shook back. Shake together!"); }
     public void match(JSONObject who, int sending, int getting, boolean held) {
         if (screen != null) screen.close(); remember(who); buzz(60); String n = who.optString("name");
         if (sending > 0) tell("Sending to " + n + "..."); else if (getting > 0) tell("Getting something from " + n + "..."); else if (held) tell("That reply is for someone else, so it stayed in your envelope."); else tell("You're connected with " + n + "!");
@@ -126,7 +137,7 @@ class Core implements Mesh.On {
     private void queue(String to, String name, boolean reply, List<Thing> things) {
         JSONArray a = new JSONArray(); for (Thing t : things) { t.x = Util.hex(Curve.random(8)); a.put(t.keep()); }
         outbox.add(Mesh.o("id", Util.hex(Curve.random(8)), "to", to, "toName", name, "reply", reply, "items", a)); store(outbox, "outbox.json");
-        if (screen != null) screen.say(mesh.linkTo(to) != null ? "On its way to " + name + "..." : "Saved. It goes to " + name + " when you're on the same Wi-Fi."); post(to);
+        if (screen != null) screen.say(mesh.linkTo(to) != null ? "On its way to " + name + "..." : "Saved. It goes to " + name + (how().equals("wifi") ? " when you're on the same Wi-Fi." : " when you're close by.")); post(to);
     }
     void reply(JSONObject rec, Thing t) {
         JSONObject f = rec.optJSONObject("from"); t.of = rec.optString("id"); t.re = Pics.re(rec); put(rec, "said", Mesh.o("kind", t.kind, "text", t.text, "font", t.font, "color", t.color)); saveStuff(); queue(f.optString("id"), f.optString("name"), true, Collections.singletonList(t)); redraw();

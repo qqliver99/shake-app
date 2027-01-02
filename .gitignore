@@ -23,3 +23,4 @@ ad/remake.py
 # python leftovers
 __pycache__
 SHAKE-ZERO.apk
+zero/res/raw/intro.mp3

@@ -22,7 +22,7 @@ You can't take back something that landed on another phone. The other person can
 Hold your phone tight and make sure there's space around you. Don't shake while driving, cycling, crossing a road or anywhere it could hurt someone. You are responsible for dropped or broken phones, damage and injuries that come from shaking.
 
 7. Your information
-There is no account and no server. Your things are kept on your phone and go straight to the other phone over your Wi-Fi, encrypted. Anyone on the same Wi-Fi with SHAKE!! or SHAKE ZERO!! open can see your username, address, profile picture and status, so don't put anything private there. SHAKE ZERO!! doesn't use your location, show ads or sell your information.
+There is no account and no server. Your things are kept on your phone and go straight to the other phone over your Wi-Fi or Bluetooth, encrypted. Anyone on the same Wi-Fi, or close by if you use Bluetooth, with SHAKE!! or SHAKE ZERO!! open can see your username, address, profile picture and status, so don't put anything private there. Android asks for Location before an app may look around with Bluetooth, but SHAKE ZERO!! doesn't use or keep your location, show ads or sell your information.
 
 8. Things can go wrong
 SHAKE!! may have mistakes, stop working, lose things or send them slowly. Keep your own copies of anything important. Removing the app deletes what it kept. Don't use it for emergencies.

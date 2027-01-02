@@ -46,7 +46,9 @@ When SHAKE!! isn't on the screen, `notice()` in `public/app.js` makes them: who 
 
 ## SHAKE ZERO!!
 
-`zero/` is a small separate app for Android 2.0 and newer that looks like Android 2.2. It was made once, as version 1.0, and isn't being continued. It swaps text, statuses, stickers, pictures, videos, sounds, replies and no-shake stuff with SHAKE!! 7.5+ on a phone or a Mac, over the same Wi-Fi. It has no Duals, Timeline, Bluetooth or translations.
+`zero/` is a small separate app for Android 2.0 and newer that looks like Android 2.2. It had one update, version 1.1, and isn't being continued. It swaps text, statuses, stickers, pictures, videos, sounds, replies and no-shake stuff with SHAKE!! 7.5.1+ on a phone or a Mac. It has no Duals, Timeline or translations.
+
+Settings picks how it connects: Wi-Fi (`Lan.java`, the same as a Mac), Bluetooth, or both. Over Bluetooth, Android 4.3+ calls SHAKE!! phones the way a Mac does (`Call.java`), Android 5+ also answers Macs and other ZEROs (`Answer.java`), and older phones reach other ZEROs they're paired with (`Blue.java`). `Shooter.java` is its camera (shutter and flash; swiping up on the shutter turns it), and `Intro.java` is the update video. Its music is `public/intro.mp3`, which isn't in the repository; without it the video is silent.
 
 - It speaks the Mac's language (`Lan.java` in `zero/` does what `mac/app/lan.js` does), because phones with SHAKE!! already listen for Macs. Nothing in SHAKE!! had to change.
 - Android 2.0 has no elliptic curves or GCM, so `Curve.java` and `Gcm.java` bring them.

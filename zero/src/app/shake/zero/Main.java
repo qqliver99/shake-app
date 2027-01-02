@@ -18,7 +18,7 @@ import org.json.*;
 
 /** Everything you see. Three tabs, and pages that open over them. */
 public class Main extends Activity implements Core.Screen {
-    static final String VERSION = "1.0", AT = "@shake!!.apk"; private static final int PICK = 1, SHOT = 2, FACE = 3, CLIP = 4;
+    static final String VERSION = "1.1", AT = "@shake!!.apk"; private static final int PICK = 1, SHOT = 2, FACE = 3, CLIP = 4;
     private Core core; private Shaker shaker; private FrameLayout body; private LinearLayout tabs; private TextView title; private int tab; private View page; private Runnable leave; private ScrollView[] scroll = new ScrollView[3];
     private Dialog open, menu; private String wanted, showing; private final List<JSONObject> shown = new ArrayList<JSONObject>(); private MediaPlayer sound; private Bitmap newFace;
 
@@ -29,6 +29,7 @@ public class Main extends Activity implements Core.Screen {
         tabs = Look.box(this, false); body = new FrameLayout(this); LinearLayout all = Look.box(this, true, Look.size(top, Look.FILL, New.menuKey(this) ? 25 : 40, 0), Look.size(tabs, Look.FILL, 64, 0), Look.size(body, Look.FILL, 0, 1)); all.setBackgroundResource(R.drawable.background_dark); setContentView(all);
         for (int i = 0; i < 3; i++) { final int n = i; FrameLayout t = new FrameLayout(this); t.setBackgroundResource(R.drawable.tab_indicator); t.setFocusable(true); t.setClickable(true); t.setOnClickListener(v -> go(n)); tabs.addView(t, Look.at(0, Look.FILL, 1)); }
         shaker = new Shaker(() -> { if (core.ready() && (open == null || !open.isShowing())) core.shake(); }); force(); came(getIntent());
+        if (b == null && !Intro.NUMBER.equals(core.prefs.getString("intro", ""))) startActivity(new Intent(this, Intro.class)); // once after an update, over whatever is next
         if (core.prefs.getInt("terms", 0) < 1) terms(true); else if (!core.ready()) hello(); else { if (shown.isEmpty()) go(tab); }
     }
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putInt("tab", tab); b.putString("wanted", wanted); }
@@ -93,8 +94,8 @@ public class Main extends Activity implements Core.Screen {
     // ---------- Shake ----------
     private View shake() {
         List<JSONObject> near = core.mesh.near(); StringBuilder who = new StringBuilder(); for (JSONObject w : near) who.append(who.length() > 0 ? ", " : "").append(w.optString("name")); List<Thing> items = core.mesh.items;
-        String s = !near.isEmpty() ? "Nearby: " + who : core.offline ? "Can't use the network right now" : !core.wifi ? "Turn on Wi-Fi to find friends" : "Looking on your Wi-Fi..."; TextView t = Look.gap(Look.size(Look.text(this, s, 14, -1, false), 0, Look.WRAP, 1), 6, 0, 0, 0); t.setSingleLine(); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        LinearLayout top = Look.pad(Look.size(Look.box(this, false, Look.image(this, near.isEmpty() ? R.drawable.presence_offline : R.drawable.presence_online), t), Look.FILL, 32, 0), 8, 0, 8, 0); if (near.isEmpty() && !core.wifi) top.setOnClickListener(v -> { try { startActivity(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)); } catch (ActivityNotFoundException ignored) {} });
+        String s = near.isEmpty() ? core.looking() : "Nearby: " + who; int cut = near.isEmpty() ? s.indexOf('\n') : -1; final String fix = cut < 0 ? null : s.substring(cut + 1); if (cut >= 0) s = s.substring(0, cut); TextView t = Look.gap(Look.size(Look.text(this, s, 14, -1, false), 0, Look.WRAP, 1), 6, 0, 0, 0); t.setSingleLine(); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout top = Look.pad(Look.size(Look.box(this, false, Look.image(this, near.isEmpty() ? R.drawable.presence_offline : R.drawable.presence_online), t), Look.FILL, 32, 0), 8, 0, 8, 0); if (fix != null) top.setOnClickListener(v -> fix(fix));
         ImageView env = new ImageView(this); env.setImageBitmap(Look.art(this, items.isEmpty() ? R.drawable.envelope : R.drawable.envelope_full, 260, items.isEmpty() ? 132 : 92)); env.setScaleType(ImageView.ScaleType.FIT_CENTER); env.setOnClickListener(v -> core.shake()); env.setFocusable(true); env.setContentDescription("Shake");
         String hint = core.say != null ? core.say : items.isEmpty() ? "Put something in the envelope, or just shake to receive." : "Loaded! Now shake both phones."; TextView say = Look.pad(Look.text(this, hint, 16, -1, false), 14, 2, 14, 8); say.setGravity(Gravity.CENTER); say.setMinLines(items.isEmpty() ? 2 : 1);
         LinearLayout l = Look.box(this, true, top, Look.line(this), Look.gap(Look.size(env, Look.FILL, items.isEmpty() ? 132 : 92, 0), 0, 10, 0, 4), say);
@@ -108,7 +109,7 @@ public class Main extends Activity implements Core.Screen {
     private View small(String kind, String text, String thumb) { if (kind.equals("sticker")) return Look.sticker(this, text, 48); Bitmap b = Pics.data(thumb); ImageView i; if (b != null) { i = new ImageView(this); i.setImageBitmap(b); i.setScaleType(ImageView.ScaleType.CENTER_CROP); } else { i = Look.image(this, Look.icon(kind)); i.setScaleType(ImageView.ScaleType.CENTER); } return Look.size(i, 48, 48, 0); }
     private void put() {
         ask(new Look.Ask(this, R.drawable.ic_dialog_menu_generic, "Put in the envelope").item(Look.icon("text"), "Text", () -> write(null, false)).item(Look.icon("status"), "Status", () -> write(null, true)).item(Look.icon("sticker"), "Sticker", () -> stickers(null))
-            .item(R.drawable.ic_menu_camera, "Take a picture", () -> shoot()).item(Look.icon("photo"), "Picture", () -> pick("image/*", PICK)).item(Look.icon("video"), "Video", () -> pick("video/*", PICK)).item(Look.icon("audio"), "Sound", () -> pick("audio/*", PICK)));
+            .item(R.drawable.ic_menu_camera, "Camera", () -> shoot()).item(Look.icon("photo"), "Picture", () -> pick("image/*", PICK)).item(Look.icon("video"), "Video", () -> pick("video/*", PICK)).item(Look.icon("audio"), "Sound", () -> pick("audio/*", PICK)));
     }
     private void send(JSONObject rec, Thing t) { if (rec != null) { core.reply(rec, t); return; } core.putIn(t); }
     private void write(final JSONObject rec, final boolean status) {
@@ -132,8 +133,8 @@ public class Main extends Activity implements Core.Screen {
 
     // ---------- pictures, videos and sounds ----------
     private void pick(String type, int why) { wanted = type; try { startActivityForResult(Intent.createChooser(new Intent(Intent.ACTION_GET_CONTENT).setType(type).addCategory(Intent.CATEGORY_OPENABLE), null), why); } catch (ActivityNotFoundException e) { say("There's no app to pick that with."); } }
-    private File shot() { return Build.VERSION.SDK_INT < 24 ? new File(Environment.getExternalStorageDirectory(), "shake-zero-shot.jpg") : new File(getFilesDir(), "shot"); }
-    private void shoot() { shot().delete(); Uri u = Build.VERSION.SDK_INT < 24 ? Uri.fromFile(shot()) : Files.of("shot", "image/jpeg"); try { startActivityForResult(new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, u).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION), SHOT); } catch (ActivityNotFoundException e) { say("There's no camera app on this phone."); } catch (SecurityException e) { say("The camera didn't open."); } }
+    private File shot() { return new File(getFilesDir(), "shot"); }
+    private void shoot() { shot().delete(); startActivityForResult(new Intent(this, Shooter.class), SHOT); }
     @Override protected void onActivityResult(final int why, int ok, Intent i) {
         super.onActivityResult(why, ok, i); if (ok != RESULT_OK) return; final Uri u = why == SHOT ? null : i == null ? null : i.getData(); if (u == null && why != SHOT) return; final String kind = wanted != null && why == PICK ? wanted.startsWith("video") ? "video" : wanted.startsWith("audio") ? "audio" : "photo" : "photo", who = core.me.optString("name") + AT;
         final Dialog wait = ask(asking("One moment...").text("Getting it ready.").firm());
@@ -146,12 +147,12 @@ public class Main extends Activity implements Core.Screen {
                 else if (bad == null) { if (type == null || !type.startsWith(kind + "/")) type = type != null && type.equals("application/ogg") ? "audio/ogg" : kind.equals("video") ? "video/3gpp" : "audio/mpeg"; if (!raw.renameTo(to)) throw new IOException(); t = new Thing(kind, null); t.type = type; if (kind.equals("video")) { Bitmap f = New.frame(to.getPath()); if (f == null) try { f = MediaStore.Video.Thumbnails.getThumbnail(getContentResolver(), ContentUris.parseId(u), MediaStore.Video.Thumbnails.MINI_KIND, null); } catch (RuntimeException none) {} t.thumb = Pics.url(f, 320, 24000); } }
                 if (t != null) t.file = to;
             } catch (Exception e) { bad = "Couldn't open that one."; } catch (OutOfMemoryError e) { bad = "That's too much for this phone's memory."; } finally { raw.delete(); }
-            final String b = bad; final Thing got = t; final Bitmap f = face; runOnUiThread(() -> { wait.dismiss(); if (b != null) { to.delete(); say(b); } else if (why == FACE) { newFace = f; profile(); } else caption(got); });
+            final String b = bad; final Thing got = t; final Bitmap f = face; runOnUiThread(() -> { wait.dismiss(); if (b != null) { to.delete(); say(b); } else if (why == FACE) { newFace = f; profile(); } else caption(got, u == null); });
         }).start();
     }
-    private void caption(final Thing t) {
+    private void caption(final Thing t, boolean shot) {
         final EditText e = Look.edit(this, "", "Add a caption (if you want)", 150, false); Bitmap b = Pics.data(t.thumb); ImageView i = b == null ? Look.image(this, Look.icon(t.kind)) : new ImageView(this); if (b != null) { i.setImageBitmap(b); i.setScaleType(ImageView.ScaleType.FIT_CENTER); }
-        ask(new Look.Ask(this, R.drawable.ic_dialog_email, Look.kind(t.kind)).view(Look.pad(Look.box(this, true, Look.gap(Look.size(i, Look.FILL, 130, 0), 0, 0, 0, 8), e), 10, 6, 10, 10)).button("Put in", () -> { String c = e.getText().toString().trim(); t.cap = c.length() == 0 ? null : c; keys(e, false); if (!core.putIn(t)) t.file.delete(); }).button("Cancel", () -> t.file.delete()).firm());
+        Look.Ask a = new Look.Ask(this, R.drawable.ic_dialog_email, Look.kind(t.kind)).view(Look.pad(Look.box(this, true, Look.gap(Look.size(i, Look.FILL, 130, 0), 0, 0, 0, 8), e), 10, 6, 10, 10)).button("Put in", () -> { String c = e.getText().toString().trim(); t.cap = c.length() == 0 ? null : c; keys(e, false); if (!core.putIn(t)) t.file.delete(); }); if (shot) a.button("Retake", () -> { t.file.delete(); shoot(); }); ask(a.button("Cancel", () -> t.file.delete()).firm());
     }
 
     // ---------- Stuff ----------
@@ -231,13 +232,30 @@ public class Main extends Activity implements Core.Screen {
         return Look.box(this, true, Look.size(scroll(-1, l), Look.FILL, 0, 1), Look.size(low, Look.FILL, Look.WRAP, 0));
     }
     private void settings() {
-        final boolean buzz = core.prefs.getBoolean("buzz", true); final float f = core.prefs.getFloat("force", 12); LinearLayout l = Look.box(this, true, Look.header(this, "Shaking"), Look.row(this, null, "How hard to shake", f < 12 ? "Light" : f > 12 ? "Hard" : "Normal", Look.image(this, R.drawable.ic_btn_round_more), () -> hard(f)), Look.line(this),
-            Look.row(this, null, "Vibration", "Buzz when things happen", Look.check(this, buzz), () -> { core.prefs.edit().putBoolean("buzz", !buzz).commit(); settings(); }), Look.header(this, "About"), Look.row(this, null, "Terms and conditions", "Read them again", null, () -> terms(false)), Look.line(this), Look.row(this, null, "SHAKE ZERO!!", "Version " + VERSION, null, () -> about()));
+        final boolean buzz = core.prefs.getBoolean("buzz", true); final float f = core.prefs.getFloat("force", 12); final String how = core.how(); LinearLayout l = Look.box(this, true, Look.header(this, "Connection"), Look.row(this, null, "Connect with", how.equals("wifi") ? "Wi-Fi" : how.equals("blue") ? "Bluetooth" : "Wi-Fi and Bluetooth", Look.image(this, R.drawable.ic_btn_round_more), () -> connect()), how.equals("wifi") ? null : Look.line(this), how.equals("wifi") ? null : Look.row(this, null, "Pair a phone", New.calls(this) ? "Only for friends whose phone is older than Android 4.3" : "For friends with SHAKE ZERO!!", Look.image(this, R.drawable.ic_btn_round_more), () -> open(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)), Look.header(this, "Shaking"), Look.row(this, null, "How hard to shake", f < 12 ? "Light" : f > 12 ? "Hard" : "Normal", Look.image(this, R.drawable.ic_btn_round_more), () -> hard(f)), Look.line(this),
+            Look.row(this, null, "Vibration", "Buzz when things happen", Look.check(this, buzz), () -> { core.prefs.edit().putBoolean("buzz", !buzz).commit(); settings(); }), Look.header(this, "About"), Look.row(this, null, "Update video", "Watch it again", null, () -> startActivity(new Intent(this, Intro.class))), Look.line(this), Look.row(this, null, "Terms and conditions", "Read them again", null, () -> terms(false)), Look.line(this), Look.row(this, null, "SHAKE ZERO!!", "Version " + VERSION, null, () -> about()));
         page("Settings", scroll(-1, l), null);
     }
+    private void connect() {
+        final String now = core.how(); Look.Ask a = asking("Connect with"); String[][] all = {{"wifi", "Wi-Fi"}, {"blue", "Bluetooth"}, {"both", "Wi-Fi and Bluetooth"}};
+        for (final String[] o : all) a.item(Look.image(this, o[0].equals(now) ? R.drawable.btn_radio_on : R.drawable.btn_radio_off), o[1], () -> { if (o[0].equals("wifi")) { core.how("wifi"); settings(); } else blue(o[0]); }); ask(a);
+    }
+    /** What Bluetooth needs on this phone before it can work. */
+    private void blue(String how) {
+        android.bluetooth.BluetoothAdapter r = android.bluetooth.BluetoothAdapter.getDefaultAdapter(); if (r == null) { ask(asking("Bluetooth").text("This phone has no Bluetooth, so it stays on Wi-Fi.").button("OK", null)); return; }
+        core.how(how); settings();
+        final Runnable on = () -> { boolean off = false; try { off = !r.isEnabled(); } catch (RuntimeException ignored) {} if (off) fix("off"); else if (New.look(this).equals("ask")) fix("ask"); };
+        if (New.calls(this)) { if (New.look(this).equals("ask")) ask(asking("Bluetooth").text("Android only lets apps look around with Bluetooth if Location is allowed. SHAKE ZERO!! never uses or keeps where you are.").button("OK", on)); else on.run(); }
+        else ask(asking("Bluetooth").text("This phone is too old to find SHAKE!! with Bluetooth. Use Wi-Fi for that.\n\nBluetooth does work with friends who have SHAKE ZERO!! too. Pair your phones once, then pick Bluetooth on both.").button("Pair a phone", () -> open(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)).button("OK", on));
+    }
+    private void open(String page) { try { startActivity(new Intent(page)); } catch (RuntimeException e) { say("Open your phone's settings to do that."); } }
+    private void fix(String what) {
+        if (what.equals("wifi")) open(android.provider.Settings.ACTION_WIFI_SETTINGS); else if (what.equals("off")) open(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE); else if (what.equals("place")) open(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS);
+        else { boolean before = core.prefs.getBoolean("askedLook", false); core.prefs.edit().putBoolean("askedLook", true).commit(); New.askLook(this, before); }
+    }
     private void hard(float now) { Look.Ask a = asking("How hard to shake"); Object[][] all = {{"Light", 8f}, {"Normal", 12f}, {"Hard", 18f}}; for (final Object[] o : all) a.item(Look.image(this, now == (Float) o[1] ? R.drawable.btn_radio_on : R.drawable.btn_radio_off), (String) o[0], () -> { core.prefs.edit().putFloat("force", (Float) o[1]).commit(); force(); settings(); }); ask(a); }
-    private void help() { ask(new Look.Ask(this, R.drawable.ic_dialog_info, "Help").text("1. Both phones join the same Wi-Fi. No Wi-Fi? One phone can share its own.\n\n2. Both open SHAKE!! or SHAKE ZERO!!. You'll see your friend's name under Nearby.\n\n3. Put something in the envelope and shake both phones.\n\nReplies need no shake. To skip shaking for a friend, open People, touch their name, and make them your no-shake buddy.").button("OK", null)); }
-    private void about() { ask(new Look.Ask(this, R.drawable.icon, "SHAKE ZERO!! " + VERSION).text("SHAKE!! for phones from 2009 and up. It sends and receives with everyone who has SHAKE!! on a phone or a Mac.\n\nDuals, the Timeline and Bluetooth are only in SHAKE!!.\n\nButtons, icons and letters from Android 2.2 (Apache License 2.0).").button("OK", null)); }
+    private void help() { ask(new Look.Ask(this, R.drawable.ic_dialog_info, "Help").text("1. Both phones join the same Wi-Fi. No Wi-Fi? One phone can share its own, or pick Bluetooth in Settings.\n\n2. Both open SHAKE!! or SHAKE ZERO!!. You'll see your friend's name under Nearby.\n\n3. Put something in the envelope and shake both phones.\n\nReplies need no shake. To skip shaking for a friend, open People, touch their name, and make them your no-shake buddy.").button("OK", null)); }
+    private void about() { ask(new Look.Ask(this, R.drawable.icon, "SHAKE ZERO!! " + VERSION).text("SHAKE!! for phones from 2009 and up. It sends and receives with everyone who has SHAKE!! on a phone or a Mac.\n\nDuals and the Timeline are only in SHAKE!!.\n\nButtons, icons and letters from Android 2.2 (Apache License 2.0).").button("OK", null)); }
     private void terms(final boolean first) {
         String s; try { InputStream i = getAssets().open("terms.txt"); s = Util.read(i); i.close(); } catch (IOException e) { throw new IllegalStateException(e); } Look.Ask a = asking("Terms and conditions"); ScrollView v = new ScrollView(this); v.addView(Look.pad(Look.text(this, s, 14, -1, false), 14, 8, 14, 12)); v.setLayoutParams(Look.at(Look.FILL, Look.WRAP, 0)); a.view(v);
         if (first) ask(a.button("I agree", () -> { core.prefs.edit().putInt("terms", 1).commit(); if (core.ready()) go(tab); else hello(); }).button("No, close", () -> finish()).firm()); else ask(a.button("OK", null));
