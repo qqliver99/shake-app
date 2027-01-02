@@ -16,40 +16,50 @@ import java.text.DateFormat;
 import java.util.*;
 import org.json.*;
 
-/** Everything you see. Three tabs, and pages that open over them. */
+/** Everything you see. Five tabs, and pages that open over them. */
 public class Main extends Activity implements Core.Screen {
-    static final String VERSION = "1.1", AT = "@shake!!.apk"; private static final int PICK = 1, SHOT = 2, FACE = 3, CLIP = 4;
-    private Core core; private Shaker shaker; private FrameLayout body; private LinearLayout tabs; private TextView title; private int tab; private View page; private Runnable leave; private ScrollView[] scroll = new ScrollView[3];
+    static final String VERSION = "1.1.1", AT = "@shake!!.apk"; private static final int PICK = 1, SHOT = 2, FACE = 3, CLIP = 4;
+    Core core; private Shaker shaker; private FrameLayout body; private LinearLayout tabs; private TextView title; private int tab; private View page; private Runnable leave; private ScrollView[] scroll = new ScrollView[5]; private FrameLayout root; private Over over; private Line line; private boolean posting; // posting: what you make goes on the Timeline, not in the envelope
     private Dialog open, menu; private String wanted, showing; private final List<JSONObject> shown = new ArrayList<JSONObject>(); private MediaPlayer sound; private Bitmap newFace;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b); core = Core.get(this); if (b != null) { tab = b.getInt("tab"); wanted = b.getString("wanted"); }
         title = Look.pad(Look.text(this, "SHAKE ZERO!!", 14, -1, true), 6, 0, 6, 1); title.setShadowLayer(3, 0, 0, 0xbb000000); title.setGravity(Gravity.CENTER_VERTICAL); Look.size(title, 0, Look.FILL, 1); LinearLayout top = Look.box(this, false, title); top.setBackgroundResource(R.drawable.title_bar);
         if (!New.menuKey(this)) { TextView m = Look.pad(Look.text(this, "Menu", 14, -1, true), 14, 0, 14, 1); m.setGravity(Gravity.CENTER); m.setBackgroundResource(R.drawable.list_selector_background); m.setOnClickListener(v -> menu()); top.addView(m, Look.at(Look.WRAP, Look.FILL, 0)); }
-        tabs = Look.box(this, false); body = new FrameLayout(this); LinearLayout all = Look.box(this, true, Look.size(top, Look.FILL, New.menuKey(this) ? 25 : 40, 0), Look.size(tabs, Look.FILL, 64, 0), Look.size(body, Look.FILL, 0, 1)); all.setBackgroundResource(R.drawable.background_dark); setContentView(all);
-        for (int i = 0; i < 3; i++) { final int n = i; FrameLayout t = new FrameLayout(this); t.setBackgroundResource(R.drawable.tab_indicator); t.setFocusable(true); t.setClickable(true); t.setOnClickListener(v -> go(n)); tabs.addView(t, Look.at(0, Look.FILL, 1)); }
-        shaker = new Shaker(() -> { if (core.ready() && (open == null || !open.isShowing())) core.shake(); }); force(); came(getIntent());
+        tabs = Look.box(this, false); body = new FrameLayout(this); LinearLayout all = Look.box(this, true, Look.size(top, Look.FILL, New.menuKey(this) ? 25 : 40, 0), Look.size(tabs, Look.FILL, 64, 0), Look.size(body, Look.FILL, 0, 1)); all.setBackgroundResource(R.drawable.background_dark); root = new FrameLayout(this); root.addView(all); setContentView(root); if (b != null) posting = b.getBoolean("posting");
+        for (int i = 0; i < 5; i++) { final int n = i; FrameLayout t = new FrameLayout(this); t.setBackgroundResource(R.drawable.tab_indicator); t.setFocusable(true); t.setClickable(true); t.setOnClickListener(v -> go(n)); tabs.addView(t, Look.at(0, Look.FILL, 1)); }
+        shaker = new Shaker(() -> { if (over != null) over.jolt(); }, () -> { if (!core.ready()) return; boolean asks = open != null && open.isShowing(); if (asks) { if (line != null && line.liking != null) line.like(line.liking); } else if (over != null) over.shake(); else core.shake(); }); force(); came(getIntent());
         if (b == null && !Intro.NUMBER.equals(core.prefs.getString("intro", ""))) startActivity(new Intent(this, Intro.class)); // once after an update, over whatever is next
         if (core.prefs.getInt("terms", 0) < 1) terms(true); else if (!core.ready()) hello(); else { if (shown.isEmpty()) go(tab); }
     }
-    @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putInt("tab", tab); b.putString("wanted", wanted); }
+    @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putInt("tab", tab); b.putString("wanted", wanted); b.putBoolean("posting", posting); }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); came(i); if (core.ready()) go(tab); }
-    private void came(Intent i) { if (i != null && i.getBooleanExtra("stuff", false)) { tab = 1; i.removeExtra("stuff"); } }
-    @Override protected void onResume() { super.onResume(); core.shown(this, true); SensorManager s = (SensorManager) getSystemService(SENSOR_SERVICE); Sensor a = s.getDefaultSensor(Sensor.TYPE_ACCELEROMETER); if (a != null) s.registerListener(shaker, a, SensorManager.SENSOR_DELAY_GAME); redraw(); }
-    @Override protected void onPause() { super.onPause(); core.shown(this, false); ((SensorManager) getSystemService(SENSOR_SERVICE)).unregisterListener(shaker); hush(); }
-    @Override protected void onDestroy() { super.onDestroy(); if (open != null) open.dismiss(); if (menu != null) menu.dismiss(); if (core.screen == this) core.screen = null; }
+    private void came(Intent i) { if (i != null && i.hasExtra("tab")) { tab = i.getIntExtra("tab", 1); i.removeExtra("tab"); } }
+    @Override protected void onResume() { super.onResume(); core.shown(this, true); SensorManager s = (SensorManager) getSystemService(SENSOR_SERVICE); Sensor a = s.getDefaultSensor(Sensor.TYPE_ACCELEROMETER); if (a != null) s.registerListener(shaker, a, SensorManager.SENSOR_DELAY_GAME); if (over != null) over.rest(false); redraw(); }
+    @Override protected void onPause() { super.onPause(); core.shown(this, false); ((SensorManager) getSystemService(SENSOR_SERVICE)).unregisterListener(shaker); hush(); if (over != null) over.rest(true); }
+    @Override protected void onDestroy() { super.onDestroy(); if (over instanceof Play) over.back(); else if (over != null) over.stop(); if (open != null) open.dismiss(); if (menu != null) menu.dismiss(); if (core.screen == this) core.screen = null; }
     private void force() { shaker.force = core.prefs.getFloat("force", 12); }
 
     // ---------- finding your way ----------
-    private void go(int n) { tab = n; drop(); if (n == 1) core.unseen(0); redraw(); }
+    private void go(int n) { tab = n; drop(); if (n == 1) core.unseen(0); if (n == 2) core.posts(0); redraw(); }
+    /** Puts something over the whole screen, or takes it away. */
+    void over(Over o) {
+        if (over != null) { root.removeView(over); Over was = over; over = null; was.stop(); } int f = WindowManager.LayoutParams.FLAG_FULLSCREEN | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON; getWindow().setFlags(o == null ? 0 : f, f); if (o != null) { over = o; root.addView(o, new FrameLayout.LayoutParams(Look.FILL, Look.FILL)); } else redraw();
+    }
+    /** Something that jumps up and is gone again. x and y are on the screen; -1 is the middle. */
+    void pop(final View v, int side, float x, float y) {
+        int n = Look.dp(this, side); int[] at = new int[2]; root.getLocationOnScreen(at); if (x < 0) { x = at[0] + root.getWidth() / 2f; y = at[1] + root.getHeight() / 2f; } FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(n, n, Gravity.TOP | Gravity.LEFT); p.leftMargin = Math.round(x - at[0] - n / 2f); p.topMargin = Math.max(0, Math.round(y - at[1] - n / 2f)); final FrameLayout f = new FrameLayout(this); f.addView(v, p); root.addView(f);
+        android.view.animation.AnimationSet s = new android.view.animation.AnimationSet(false); android.view.animation.Animation a = new android.view.animation.ScaleAnimation(.2f, 1, .2f, 1, n / 2f, n / 2f), b = new android.view.animation.TranslateAnimation(0, 0, 0, -n * .7f), c = new android.view.animation.AlphaAnimation(1, 0); a.setDuration(260); a.setInterpolator(new android.view.animation.OvershootInterpolator(3)); b.setStartOffset(420); b.setDuration(380); c.setStartOffset(480); c.setDuration(300); s.addAnimation(a); s.addAnimation(b); s.addAnimation(c); s.setFillAfter(true); v.startAnimation(s); root.postDelayed(() -> root.removeView(f), 820);
+    }
     private void drop() { if (page == null) return; hush(); body.removeView(page); page = null; showing = null; shown.clear(); tabs.setVisibility(View.VISIBLE); title.setText("SHAKE ZERO!!"); Runnable l = leave; leave = null; View f = getCurrentFocus(); if (f != null) keys(f, false); }
     private void page(String name, View v, Runnable back) { drop(); page = v; leave = back; title.setText(name); tabs.setVisibility(View.GONE); body.removeAllViews(); v.setBackgroundResource(R.drawable.background_dark); body.addView(v); }
-    private void keys(View v, boolean yes) { android.view.inputmethod.InputMethodManager m = (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE); if (yes) m.showSoftInput(v, 0); else m.hideSoftInputFromWindow(v.getWindowToken(), 0); }
+    void keys(View v, boolean yes) { android.view.inputmethod.InputMethodManager m = (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE); if (yes) m.showSoftInput(v, 0); else m.hideSoftInputFromWindow(v.getWindowToken(), 0); }
     @Override public boolean onKeyDown(int k, KeyEvent e) {
+        if (over != null && (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_MENU)) { if (k == KeyEvent.KEYCODE_BACK && e.getRepeatCount() == 0) over.back(); return true; }
         if (k == KeyEvent.KEYCODE_BACK && e.getRepeatCount() == 0 && page != null) { Runnable l = leave; if (l != null) l.run(); else go(tab); return true; }
         if (k == KeyEvent.KEYCODE_MENU && e.getRepeatCount() == 0) { menu(); return true; } return super.onKeyDown(k, e);
     }
-    private Dialog ask(Look.Ask a) { if (open != null) open.dismiss(); return open = a.show(); }
+    Dialog ask(Look.Ask a) { if (open != null) open.dismiss(); return open = a.show(); }
     private Look.Ask asking(String t) { return new Look.Ask(this, R.drawable.ic_dialog_info, t); }
     private void menu() {
         if (!core.ready()) return; if (menu != null && menu.isShowing()) { menu.dismiss(); return; }
@@ -66,12 +76,15 @@ public class Main extends Activity implements Core.Screen {
     @Override public void say(String s) { Look.toast(this, s); }
     @Override public void home() { if (tab != 0 || page != null) go(0); }
     @Override public void close() { if (open != null) open.dismiss(); }
+    @Override public void dual(JSONObject m) {
+        if (m.optString("ev").equals("left")) { if (over instanceof Play) { over(null); say("They left the Dual."); } return; } if (m.optString("ev").equals("count") && !(over instanceof Play)) { if (menu != null) menu.dismiss(); close(); go(0); over(new Play(this)); } if (over instanceof Play) ((Play) over).hear(m);
+    }
     @Override public void meet(JSONObject who) {
         if (menu != null) menu.dismiss(); LinearLayout l = Look.pad(Look.box(this, false, Look.face(this, who, 56), Look.gap(Look.size(Look.text(this, who.optString("name") + AT.replace("shake!!", who.optString("addr").equals("shake") ? "shake!!" : who.optString("addr")) + "\n\nYou only check once. After that, shakes go straight through.", 16, -1, false), 0, Look.WRAP, 1), 12, 0, 0, 0)), 14, 10, 14, 12);
         ask(asking("Is this " + who.optString("name") + "?").view(l).button("Yes!", false, () -> { core.mesh.answer(true); core.tell("Waiting for them..."); }).button("No", () -> core.mesh.answer(false)).firm());
     }
     @Override public void arrived(JSONObject r) {
-        if (open != null && open.isShowing() || page != null && showing == null) { if (r.has("part")) return; core.unseen(core.unseen + 1); say("Something new from " + r.optJSONObject("from").optString("name") + ". It's in Stuff."); return; }
+        if (over != null || open != null && open.isShowing() || page != null && showing == null) { if (r.has("part")) return; core.unseen(core.unseen + 1); say("Something new from " + r.optJSONObject("from").optString("name") + ". It's in Stuff."); return; }
         if (!r.optString("g").equals(showing)) { look(r, () -> go(tab)); return; } if (!shown.contains(r)) shown.add(r); fill();
     }
     private boolean finger, late;
@@ -80,14 +93,17 @@ public class Main extends Activity implements Core.Screen {
         if (e.getAction() == MotionEvent.ACTION_DOWN) finger = true; boolean r = super.dispatchTouchEvent(e); if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) { finger = false; if (late) body.postDelayed(() -> redraw(), 60); } return r;
     }
     @Override public void redraw() {
-        if (finger) { late = true; return; } late = false; if (!core.ready()) return; tabs(); if (page != null) { if (showing != null) fill(); return; }
-        int y = scroll[tab] == null ? 0 : scroll[tab].getScrollY(); View v = tab == 0 ? shake() : tab == 1 ? stuff() : people(); body.removeAllViews(); body.addView(v); final ScrollView s = scroll[tab]; if (s != null && y > 0) s.post(() -> s.scrollTo(0, y));
+        if (finger) { late = true; return; } late = false; if (!core.ready()) return; if (over != null) { over.redraw(); return; } tabs(); if (page != null) { if (showing != null) fill(); return; }
+        int y = scroll[tab] == null ? 0 : scroll[tab].getScrollY(); if (tab == 2) { if (line == null) line = new Line(this); line.draw(); if (line.getParent() == null) { body.removeAllViews(); body.addView(line); } if (core.posts > 0 && core.shown()) core.posts(0); return; } View v = tab == 0 ? shake() : tab == 1 ? stuff() : tab == 3 ? duals() : people(); body.removeAllViews(); body.addView(v); final ScrollView s = scroll[tab]; if (s != null && y > 0) s.post(() -> s.scrollTo(0, y));
     }
     private void tabs() {
-        boolean asks = false; for (Iterator<?> i = core.pals.keys(); i.hasNext(); ) asks |= core.pal((String) i.next()).optBoolean("asks"); String[] n = {"Shake", core.unseen > 0 ? "Stuff (" + core.unseen + ")" : "Stuff", asks ? "People (!)" : "People"}; int[] p = {R.drawable.ic_menu_send, R.drawable.ic_menu_archive, R.drawable.ic_menu_allfriends};
-        for (int i = 0; i < 3; i++) { FrameLayout t = (FrameLayout) tabs.getChildAt(i); t.setSelected(i == tab); if (n[i].equals(t.getTag()) && t.getChildCount() > 0) { ((TextView) t.getChildAt(1)).setTextColor(i == tab ? 0xff000000 : -1); ((ImageView) t.getChildAt(0)).setColorFilter(i == tab ? 0xff505050 : 0xffdddddd, PorterDuff.Mode.SRC_ATOP); continue; }
-            t.removeAllViews(); t.setTag(n[i]); ImageView m = Look.image(this, p[i]); m.setColorFilter(i == tab ? 0xff505050 : 0xffdddddd, PorterDuff.Mode.SRC_ATOP); t.addView(m, new FrameLayout.LayoutParams(Look.dp(this, 34), Look.dp(this, 34), Gravity.CENTER_HORIZONTAL | Gravity.TOP)); ((FrameLayout.LayoutParams) m.getLayoutParams()).topMargin = Look.dp(this, 5);
-            TextView s = Look.text(this, n[i], 14, i == tab ? 0xff000000 : -1, false); s.setGravity(Gravity.CENTER); t.addView(s, new FrameLayout.LayoutParams(Look.FILL, Look.WRAP, Gravity.BOTTOM)); ((FrameLayout.LayoutParams) s.getLayoutParams()).bottomMargin = Look.dp(this, 4); }
+        boolean asks = false; for (Iterator<?> i = core.pals.keys(); i.hasNext(); ) asks |= core.pal((String) i.next()).optBoolean("asks"); String[] n = {"Shake", "Stuff", "Timeline", "Duals", "People"}, k = {"", core.unseen > 0 ? "" + core.unseen : "", core.posts > 0 ? "" + core.posts : "", "", asks ? "!" : ""}; int[] p = {R.drawable.ic_menu_send, R.drawable.ic_menu_archive, R.drawable.ic_menu_friendslist, R.drawable.ic_menu_star, R.drawable.ic_menu_allfriends};
+        for (int i = 0; i < 5; i++) {
+            FrameLayout t = (FrameLayout) tabs.getChildAt(i); t.setSelected(i == tab); if (t.getChildCount() == 0) {
+                ImageView m = Look.image(this, p[i]); int side = Look.dp(this, 34); FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(side, side, Gravity.CENTER_HORIZONTAL | Gravity.TOP); l.topMargin = Look.dp(this, 5); t.addView(m, l); TextView s = Look.text(this, n[i], 13, -1, false); s.setGravity(Gravity.CENTER); t.addView(s, new FrameLayout.LayoutParams(Look.FILL, Look.WRAP, Gravity.BOTTOM)); ((FrameLayout.LayoutParams) s.getLayoutParams()).bottomMargin = Look.dp(this, 5);
+                TextView d = Look.pad(Look.text(this, "", 12, -1, true), 5, 0, 5, 1); d.setGravity(Gravity.CENTER); android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xffff6a5a, 0xffc4160a}); g.setCornerRadius(Look.dp(this, 9)); g.setStroke(Look.dp(this, 1), -1); d.setBackgroundDrawable(g); d.setMinWidth(Look.dp(this, 18)); l = new FrameLayout.LayoutParams(Look.WRAP, Look.dp(this, 18), Gravity.RIGHT | Gravity.TOP); l.topMargin = l.rightMargin = Look.dp(this, 5); t.addView(d, l); Look.pad(d, 5, 0, 5, 1); }
+            ((ImageView) t.getChildAt(0)).setColorFilter(i == tab ? 0xff505050 : 0xffdddddd, PorterDuff.Mode.SRC_ATOP); ((TextView) t.getChildAt(1)).setTextColor(i == tab ? 0xff000000 : -1); ((TextView) t.getChildAt(2)).setText(k[i]); t.getChildAt(2).setVisibility(k[i].length() > 0 ? View.VISIBLE : View.GONE); t.setContentDescription(n[i] + (k[i].length() > 0 ? ", " + k[i] : ""));
+        }
     }
     private ScrollView scroll(int n, View v) { ScrollView s = new ScrollView(this); s.addView(v); if (n >= 0) scroll[n] = s; return s; }
 
@@ -97,62 +113,73 @@ public class Main extends Activity implements Core.Screen {
         String s = near.isEmpty() ? core.looking() : "Nearby: " + who; int cut = near.isEmpty() ? s.indexOf('\n') : -1; final String fix = cut < 0 ? null : s.substring(cut + 1); if (cut >= 0) s = s.substring(0, cut); TextView t = Look.gap(Look.size(Look.text(this, s, 14, -1, false), 0, Look.WRAP, 1), 6, 0, 0, 0); t.setSingleLine(); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout top = Look.pad(Look.size(Look.box(this, false, Look.image(this, near.isEmpty() ? R.drawable.presence_offline : R.drawable.presence_online), t), Look.FILL, 32, 0), 8, 0, 8, 0); if (fix != null) top.setOnClickListener(v -> fix(fix));
         ImageView env = new ImageView(this); env.setImageBitmap(Look.art(this, items.isEmpty() ? R.drawable.envelope : R.drawable.envelope_full, 260, items.isEmpty() ? 132 : 92)); env.setScaleType(ImageView.ScaleType.FIT_CENTER); env.setOnClickListener(v -> core.shake()); env.setFocusable(true); env.setContentDescription("Shake");
-        String hint = core.say != null ? core.say : items.isEmpty() ? "Put something in the envelope, or just shake to receive." : "Loaded! Now shake both phones."; TextView say = Look.pad(Look.text(this, hint, 16, -1, false), 14, 2, 14, 8); say.setGravity(Gravity.CENTER); say.setMinLines(items.isEmpty() ? 2 : 1);
+        final String pick = core.mesh.pick; String hint = core.say != null ? core.say : pick != null ? Play.ABOUT.get(pick)[1] + " is loaded. Shake together to start!" : items.isEmpty() ? "Put something in the envelope, or just shake to receive." : "Loaded! Now shake both phones."; TextView say = Look.pad(Look.text(this, hint, 16, -1, false), 14, 2, 14, 8); say.setGravity(Gravity.CENTER); say.setMinLines(items.isEmpty() ? 2 : 1);
         LinearLayout l = Look.box(this, true, top, Look.line(this), Look.gap(Look.size(env, Look.FILL, items.isEmpty() ? 132 : 92, 0), 0, 10, 0, 4), say);
+        if (pick != null) { Button x = Look.button(this, "Take out", () -> core.pick(null)); x.setTextSize(14); l.addView(Look.header(this, "Dual")); l.addView(Look.row(this, Play.picture(this, pick), Play.ABOUT.get(pick)[1], null, x, null)); l.addView(Look.line(this)); }
         if (!items.isEmpty()) {
             l.addView(Look.header(this, "In your envelope (" + items.size() + " of 3)")); String only = null; for (final Thing i : items) { if (i.to != null) only = i.to; Button x = Look.button(this, "Take out", () -> core.takeOut(i)); x.setTextSize(14); l.addView(Look.row(this, small(i.kind, i.text, i.thumb), i.kind.equals("sticker") || i.text == null ? Look.kind(i.kind) : i.text, i.toName != null ? "Reply to " + i.toName : i.cap, x, null)); ((TextView) ((LinearLayout) ((LinearLayout) l.getChildAt(l.getChildCount() - 1)).getChildAt(1)).getChildAt(0)).setSingleLine(); l.addView(Look.line(this)); }
             for (Iterator<?> k = core.pals.keys(); k.hasNext(); ) { final String id = (String) k.next(); JSONObject p = core.pal(id); if ("yes".equals(p.optString("buddy")) && (only == null || only.equals(id))) l.addView(Look.gap(Look.size(Look.button(this, "Send to " + p.optString("name") + ", no shake", () -> core.sendDirect(id)), Look.FILL, Look.WRAP, 0), 6, 4, 6, 0)); }
         }
-        Button a = Look.button(this, "Put something in", () -> put()), b = Look.button(this, "Can't shake? Press", () -> core.shake()); LinearLayout low = Look.pad(Look.box(this, false, Look.size(a, 0, Look.WRAP, 1), Look.size(b, 0, Look.WRAP, 1)), 4, 5, 4, 1); low.setBackgroundResource(R.drawable.bottom_bar); Look.pad(low, 4, 5, 4, 1);
+        Button a = Look.button(this, "Put something in", () -> put(false)), b = Look.button(this, "Can't shake? Press", () -> core.shake()); LinearLayout low = Look.pad(Look.box(this, false, Look.size(a, 0, Look.WRAP, 1), Look.size(b, 0, Look.WRAP, 1)), 4, 5, 4, 1); low.setBackgroundResource(R.drawable.bottom_bar); Look.pad(low, 4, 5, 4, 1);
         return Look.box(this, true, Look.size(scroll(0, l), Look.FILL, 0, 1), Look.size(low, Look.FILL, Look.WRAP, 0));
     }
-    private View small(String kind, String text, String thumb) { if (kind.equals("sticker")) return Look.sticker(this, text, 48); Bitmap b = Pics.data(thumb); ImageView i; if (b != null) { i = new ImageView(this); i.setImageBitmap(b); i.setScaleType(ImageView.ScaleType.CENTER_CROP); } else { i = Look.image(this, Look.icon(kind)); i.setScaleType(ImageView.ScaleType.CENTER); } return Look.size(i, 48, 48, 0); }
-    private void put() {
-        ask(new Look.Ask(this, R.drawable.ic_dialog_menu_generic, "Put in the envelope").item(Look.icon("text"), "Text", () -> write(null, false)).item(Look.icon("status"), "Status", () -> write(null, true)).item(Look.icon("sticker"), "Sticker", () -> stickers(null))
-            .item(R.drawable.ic_menu_camera, "Camera", () -> shoot()).item(Look.icon("photo"), "Picture", () -> pick("image/*", PICK)).item(Look.icon("video"), "Video", () -> pick("video/*", PICK)).item(Look.icon("audio"), "Sound", () -> pick("audio/*", PICK)));
+    private View duals() {
+        LinearLayout l = Look.box(this, true, Look.header(this, "With a friend")); for (final String g : Dual.GAMES) l.addView(game(g, () -> { core.pick(g); })); l.addView(Look.header(this, "On your own")); for (final String g : Dual.SOLOS) l.addView(game(g, () -> { Play p = new Play(this); over(p); p.alone(g); })); return scroll(3, l);
     }
-    private void send(JSONObject rec, Thing t) { if (rec != null) { core.reply(rec, t); return; } core.putIn(t); }
+    private View game(String g, Runnable go) { String[] a = Play.ABOUT.get(g); int best = core.prefs.getInt("best_" + g, 0); LinearLayout r = (LinearLayout) Look.row(this, Play.picture(this, g), a[1], a[2] + (best > 0 ? " Best: " + best : ""), null, go); ((TextView) ((LinearLayout) r.getChildAt(1)).getChildAt(0)).setTextSize(19); return Look.box(this, true, r, Look.line(this)); }
+    private View small(String kind, String text, String thumb) { if (kind.equals("sticker")) return Look.sticker(this, text, 48); Bitmap b = Pics.data(thumb); ImageView i; if (b != null) { i = new ImageView(this); i.setImageBitmap(b); i.setScaleType(ImageView.ScaleType.CENTER_CROP); } else { i = Look.image(this, Look.icon(kind)); i.setScaleType(ImageView.ScaleType.CENTER); } return Look.size(i, 48, 48, 0); }
+    void put(boolean posts) {
+        posting = posts; Look.Ask a = new Look.Ask(this, R.drawable.ic_dialog_menu_generic, posts ? "Post something" : "Put in the envelope").item(Look.icon("text"), "Text", () -> write(null, false)).item(Look.icon("status"), "Status", () -> write(null, true)).item(Look.icon("sticker"), "Sticker", () -> stickers(null))
+            .item(R.drawable.ic_menu_camera, "Camera", () -> shoot()).item(Look.icon("photo"), "Picture", () -> pick("image/*", PICK)).item(Look.icon("video"), "Video", () -> pick("video/*", PICK)); if (!posts) a.item(R.drawable.ic_btn_speak_now, "Record audio", () -> record()).item(Look.icon("audio"), "Sound", () -> pick("audio/*", PICK)); ask(a);
+    }
+    private void send(JSONObject rec, Thing t) { if (rec != null) core.reply(rec, t); else if (posting) { core.feed.add(t); say(core.mesh.close().isEmpty() ? "Posted! Friends get it when you're near them." : "Posted!"); } else core.putIn(t); }
     private void write(final JSONObject rec, final boolean status) {
         final EditText e = Look.edit(this, status && rec == null ? core.me.optString("status") : "", rec != null ? "Your reply" : status ? "What are you up to?" : "Say something", status ? 30 : 600, !status); final String[] look = {Mesh.font(core.me.optString("font")), Mesh.color(core.me.optString("color"))};
         LinearLayout l = Look.pad(Look.box(this, true), 10, 6, 10, 10); if (rec != null) l.addView(Look.gap((LinearLayout) Look.quote(this, Pics.re(rec), rec.optJSONObject("from").optString("name"), -1), 0, 0, 0, 8)); l.addView(e, Look.at(Look.FILL, Look.WRAP, 0));
         if (status) {
             final TextView b = Look.text(this, "", 18, 0, true); final Runnable draw = () -> { b.setText(e.getText().length() == 0 ? "..." : e.getText()); Look.bubble(this, b, look[0], look[1]); }; e.addTextChangedListener(new android.text.TextWatcher() { public void beforeTextChanged(CharSequence s, int a, int c, int d) {} public void onTextChanged(CharSequence s, int a, int c, int d) {} public void afterTextChanged(android.text.Editable s) { draw.run(); } }); draw.run();
-            LinearLayout f = Look.box(this, false); for (final String n : Mesh.FONTS) { Button k = Look.button(this, n.substring(0, 1).toUpperCase() + n.substring(1), () -> { look[0] = n; draw.run(); }); k.setTextSize(14); f.addView(k, Look.at(0, Look.WRAP, 1)); }
-            LinearLayout c = Look.box(this, false); for (final String n : new String[]{"#ffffff", "#1a1208", "#e5133f", "#ff7a00", "#ffd400", "#19b35a", "#19c5d1", "#0a5bd6", "#8a3ffc", "#ff5fa8"}) { View v = new View(this); android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(); g.setColor(Color.parseColor(n)); g.setStroke(Look.dp(this, 1), 0xffaaaaaa); v.setBackgroundDrawable(g); v.setOnClickListener(x -> { look[1] = n; draw.run(); }); v.setContentDescription(n); c.addView(Look.gap(Look.size(v, 0, 30, 1), 2, 0, 2, 0)); }
+            LinearLayout f = Edit.fonts(this, n -> { look[0] = n; draw.run(); }), c = Edit.colors(this, n -> { look[1] = n; draw.run(); });
             LinearLayout w = Look.box(this, true, Look.size(b, Look.WRAP, Look.WRAP, 0)); w.setGravity(Gravity.CENTER_HORIZONTAL); l.addView(Look.gap(Look.size(w, Look.FILL, Look.WRAP, 0), 0, 8, 0, 8)); l.addView(f); l.addView(Look.gap(Look.size(c, Look.FILL, Look.WRAP, 0), 0, 6, 0, 0));
         }
         ScrollView s = new ScrollView(this); s.addView(l); Look.Ask a = new Look.Ask(this, R.drawable.ic_dialog_email, rec != null ? "Reply to " + rec.optJSONObject("from").optString("name") : status ? "Your status" : "Text").view(s);
-        a.button(rec != null ? "Send" : "Put in", false, () -> { String t = e.getText().toString().trim(); if (t.length() == 0) return; keys(e, false); open.dismiss(); Thing i = new Thing(status ? "status" : "text", t); if (status) { i.font = look[0]; i.color = look[1]; if (rec == null) core.setMe(Mesh.o("status", t, "font", look[0], "color", look[1])); } send(rec, i); });
+        a.button(rec != null ? "Send" : posting ? "Post" : "Put in", false, () -> { String t = e.getText().toString().trim(); if (t.length() == 0) return; keys(e, false); open.dismiss(); Thing i = new Thing(status ? "status" : "text", t); if (status) { i.font = look[0]; i.color = look[1]; if (rec == null) core.setMe(Mesh.o("status", t, "font", look[0], "color", look[1])); } send(rec, i); });
         if (rec != null) a.button("Sticker", () -> stickers(rec)); a.button("Cancel", null); ask(a).getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE); e.requestFocus();
     }
-    private void stickers(final JSONObject rec) {
-        LinearLayout l = Look.pad(Look.box(this, true), 6, 6, 6, 6); if (rec != null) l.addView(Look.quote(this, Pics.re(rec), rec.optJSONObject("from").optString("name"), -1)); LinearLayout r = null; int n = 0;
-        for (final String id : Thing.STICKERS) { if (n++ % 4 == 0) l.addView(r = Look.box(this, false), Look.at(Look.FILL, Look.WRAP, 0)); ImageView i = Look.sticker(this, id, 64); i.setBackgroundResource(R.drawable.list_selector_background); Look.pad(i, 3, 3, 3, 3); i.setFocusable(true); i.setContentDescription(id); i.setOnClickListener(v -> { open.dismiss(); send(rec, new Thing("sticker", id)); }); r.addView(i, Look.at(0, Look.dp(this, 64), 1)); }
-        while (n++ % 4 != 0) r.addView(new View(this), Look.at(0, 1, 1)); ScrollView s = new ScrollView(this); s.addView(l); ask(new Look.Ask(this, R.drawable.ic_dialog_email, rec != null ? "Reply to " + rec.optJSONObject("from").optString("name") : "Stickers").view(s));
+    private void stickers(final JSONObject rec) { ask(grid(R.drawable.ic_dialog_email, rec != null ? "Reply to " + rec.optJSONObject("from").optString("name") : "Stickers", rec == null ? null : Look.quote(this, Pics.re(rec), rec.optJSONObject("from").optString("name"), -1), id -> send(rec, new Thing("sticker", id)))); }
+    Look.Ask grid(int icon, String title, View above, final Edit.Pick go) {
+        LinearLayout l = Look.pad(Look.box(this, true, above), 6, 6, 6, 6), r = null; int n = 0;
+        for (final String id : Thing.STICKERS) { if (n++ % 4 == 0) l.addView(r = Look.box(this, false), Look.at(Look.FILL, Look.WRAP, 0)); ImageView i = Look.sticker(this, id, 64); i.setBackgroundResource(R.drawable.list_selector_background); Look.pad(i, 3, 3, 3, 3); i.setFocusable(true); i.setContentDescription(id); i.setOnClickListener(v -> { open.dismiss(); go.pick(id); }); r.addView(i, Look.at(0, Look.dp(this, 64), 1)); }
+        while (n++ % 4 != 0) r.addView(new View(this), Look.at(0, 1, 1)); ScrollView s = new ScrollView(this); s.addView(l); return new Look.Ask(this, icon, title).view(s);
     }
 
     // ---------- pictures, videos and sounds ----------
     private void pick(String type, int why) { wanted = type; try { startActivityForResult(Intent.createChooser(new Intent(Intent.ACTION_GET_CONTENT).setType(type).addCategory(Intent.CATEGORY_OPENABLE), null), why); } catch (ActivityNotFoundException e) { say("There's no app to pick that with."); } }
     private File shot() { return new File(getFilesDir(), "shot"); }
+    private void record() { if (core.mesh.items.size() >= Mesh.MAX_THINGS) { say("The envelope is full. It holds 3 things."); return; } final File to = new File(core.out, Util.hex(Curve.random(8))); over(new Record(this, to, f -> { Thing t = new Thing("audio", null); t.type = "audio/wav"; t.file = f; if (!core.putIn(t)) f.delete(); })); }
+    public void onRequestPermissionsResult(int why, String[] what, int[] said) { if (why == 9 && said.length > 0) say(said[0] == 0 ? "Now press the circle to record." : "SHAKE ZERO!! needs the microphone for this. You can allow it in your phone's settings."); }
     private void shoot() { shot().delete(); startActivityForResult(new Intent(this, Shooter.class), SHOT); }
     @Override protected void onActivityResult(final int why, int ok, Intent i) {
-        super.onActivityResult(why, ok, i); if (ok != RESULT_OK) return; final Uri u = why == SHOT ? null : i == null ? null : i.getData(); if (u == null && why != SHOT) return; final String kind = wanted != null && why == PICK ? wanted.startsWith("video") ? "video" : wanted.startsWith("audio") ? "audio" : "photo" : "photo", who = core.me.optString("name") + AT;
+        super.onActivityResult(why, ok, i); if (ok != RESULT_OK) return; final Uri u = why == SHOT ? null : i == null ? null : i.getData(); if (u == null && why != SHOT) return; final String kind = wanted != null && why == PICK ? wanted.startsWith("video") ? "video" : wanted.startsWith("audio") ? "audio" : "photo" : "photo";
         final Dialog wait = ask(asking("One moment...").text("Getting it ready.").firm());
         new Thread(() -> {
-            File raw = new File(core.out, "raw"), to = new File(core.out, Util.hex(Curve.random(8))); String bad = null; Thing t = null; Bitmap face = null;
+            File raw = new File(core.out, "raw"), to = new File(core.out, Util.hex(Curve.random(8))); String bad = null; Thing t = null; Bitmap face = null, edit = null;
             try {
                 String type = u == null ? "image/jpeg" : getContentResolver().getType(u); InputStream in = u == null ? new FileInputStream(shot()) : getContentResolver().openInputStream(u); OutputStream o = new FileOutputStream(raw); try { if (!Util.copy(in, o, 50L * 1048576)) bad = "Too big. The limit is 50 MB."; } finally { in.close(); o.close(); } if (u == null) shot().delete();
                 if (bad == null && why == FACE) { Bitmap b = Pics.open(raw.getPath(), 480); if (b == null) bad = "Couldn't open that picture."; else face = Pics.square(b, 160); }
-                else if (bad == null && kind.equals("photo")) { if (!Pics.ready(this, raw, to, who)) bad = "Couldn't open that picture."; else { t = new Thing(kind, null); t.type = "image/jpeg"; t.thumb = Pics.url(Pics.open(to.getPath(), 320), 320, 24000); } }
+                else if (bad == null && kind.equals("photo")) { edit = Pics.upright(raw); if (edit == null) bad = "Couldn't open that picture."; }
                 else if (bad == null) { if (type == null || !type.startsWith(kind + "/")) type = type != null && type.equals("application/ogg") ? "audio/ogg" : kind.equals("video") ? "video/3gpp" : "audio/mpeg"; if (!raw.renameTo(to)) throw new IOException(); t = new Thing(kind, null); t.type = type; if (kind.equals("video")) { Bitmap f = New.frame(to.getPath()); if (f == null) try { f = MediaStore.Video.Thumbnails.getThumbnail(getContentResolver(), ContentUris.parseId(u), MediaStore.Video.Thumbnails.MINI_KIND, null); } catch (RuntimeException none) {} t.thumb = Pics.url(f, 320, 24000); } }
                 if (t != null) t.file = to;
             } catch (Exception e) { bad = "Couldn't open that one."; } catch (OutOfMemoryError e) { bad = "That's too much for this phone's memory."; } finally { raw.delete(); }
-            final String b = bad; final Thing got = t; final Bitmap f = face; runOnUiThread(() -> { wait.dismiss(); if (b != null) { to.delete(); say(b); } else if (why == FACE) { newFace = f; profile(); } else caption(got, u == null); });
+            final String b = bad; final Thing got = t; final Bitmap f = face, pic = edit; runOnUiThread(() -> { wait.dismiss(); if (b != null) { to.delete(); say(b); } else if (why == FACE) { newFace = f; profile(); } else if (pic != null) over(new Edit(this, pic, x -> bake(x, to, u == null), () -> {})); else caption(got, u == null); });
         }).start();
+    }
+    /** The edited picture becomes a file. In the envelope it has the watermark; a post only gets one when somebody saves it. */
+    private void bake(final Bitmap b, final File to, final boolean shot) {
+        final boolean mark = !posting; final String who = core.me.optString("name") + AT; new Thread(() -> { Thing t = null; if (b != null) try { Pics.write(this, b, to, mark ? who : null); t = new Thing("photo", null); t.type = "image/jpeg"; t.thumb = Pics.url(Pics.open(to.getPath(), 320), 320, 24000); t.file = to; } catch (IOException e) { t = null; } catch (OutOfMemoryError e) { t = null; } final Thing got = t; runOnUiThread(() -> { close(); if (got != null) caption(got, shot); else { to.delete(); say("That's too much for this phone's memory."); } }); }).start();
     }
     private void caption(final Thing t, boolean shot) {
         final EditText e = Look.edit(this, "", "Add a caption (if you want)", 150, false); Bitmap b = Pics.data(t.thumb); ImageView i = b == null ? Look.image(this, Look.icon(t.kind)) : new ImageView(this); if (b != null) { i.setImageBitmap(b); i.setScaleType(ImageView.ScaleType.FIT_CENTER); }
-        Look.Ask a = new Look.Ask(this, R.drawable.ic_dialog_email, Look.kind(t.kind)).view(Look.pad(Look.box(this, true, Look.gap(Look.size(i, Look.FILL, 130, 0), 0, 0, 0, 8), e), 10, 6, 10, 10)).button("Put in", () -> { String c = e.getText().toString().trim(); t.cap = c.length() == 0 ? null : c; keys(e, false); if (!core.putIn(t)) t.file.delete(); }); if (shot) a.button("Retake", () -> { t.file.delete(); shoot(); }); ask(a.button("Cancel", () -> t.file.delete()).firm());
+        Look.Ask a = new Look.Ask(this, R.drawable.ic_dialog_email, Look.kind(t.kind)).view(Look.pad(Look.box(this, true, Look.gap(Look.size(i, Look.FILL, 130, 0), 0, 0, 0, 8), e), 10, 6, 10, 10)).button(posting ? "Post" : "Put in", () -> { String c = e.getText().toString().trim(); t.cap = c.length() == 0 ? null : c; keys(e, false); if (posting) send(null, t); else if (!core.putIn(t)) t.file.delete(); }); if (shot) a.button("Retake", () -> { t.file.delete(); shoot(); }); ask(a.button("Cancel", () -> t.file.delete()).firm());
     }
 
     // ---------- Stuff ----------
@@ -193,7 +220,13 @@ public class Main extends Activity implements Core.Screen {
         at.removeAllViews(); at.addView(scroll(-1, l));
     }
     private TextView center(String s) { TextView t = Look.pad(Look.text(this, s, 16, -1, false), 4, 6, 4, 4); t.setGravity(Gravity.CENTER); return t; }
-    private void save(JSONObject r) { if (!New.maySave(this)) return; String t = r.optString("type"), e = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(t); say(New.save(this, new File(r.optString("file")), t, "shake-" + r.optString("id").substring(0, 6) + (t.equals("image/jpeg") ? ".jpg" : e == null ? "" : "." + e)) ? "Saved to your phone" : "Couldn't save it. Is there an SD card in?"); }
+    void save(JSONObject r) {
+        if (!New.maySave(this)) return; if (r.optBoolean("clean") && r.optString("kind").equals("photo")) { // a post has no watermark until somebody saves it
+            final JSONObject p = r; final File f = new File(core.out, "mark"); JSONObject w = core.feed.person(r); final String who = w.optString("name") + "@" + (w.optString("addr").matches("hotlive|experience") ? w.optString("addr") : "shake!!") + ".apk"; say("Saving...");
+            new Thread(() -> { boolean ok = false; try { Bitmap b = Pics.open(p.optString("file"), 1280); if (b != null) { Pics.write(this, b, f, who); ok = true; } } catch (IOException e) {} catch (OutOfMemoryError e) {} final boolean y = ok; runOnUiThread(() -> { if (y) keep(Mesh.o("id", p.optString("id"), "type", "image/jpeg", "file", f.getPath())); else say("Couldn't save it."); f.delete(); }); }).start(); return;
+        } keep(r);
+    }
+    private void keep(JSONObject r) { String t = r.optString("type"), e = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(t); say(New.save(this, new File(r.optString("file")), t, "shake-" + r.optString("id").substring(0, 6) + (t.equals("image/jpeg") ? ".jpg" : e == null ? "" : "." + e)) ? "Saved to your phone" : "Couldn't save it. Is there an SD card in?"); }
     private void hush() { if (sound != null) { sound.release(); sound = null; } }
     private void play(final JSONObject r) {
         if (r.optString("kind").equals("audio")) {
@@ -203,7 +236,7 @@ public class Main extends Activity implements Core.Screen {
         final Runnable back = leave; final List<JSONObject> all = new ArrayList<JSONObject>(shown); final VideoView v = new VideoView(this); FrameLayout f = new FrameLayout(this); f.addView(v, new FrameLayout.LayoutParams(Look.FILL, Look.WRAP, Gravity.CENTER)); page("Video from " + r.optJSONObject("from").optString("name"), f, () -> { v.stopPlayback(); again(all, back); }); f.setBackgroundColor(0xff000000);
         v.setMediaController(new MediaController(this)); v.setOnErrorListener((m, a, b) -> { again(all, back); cant(r); return true; }); v.setOnCompletionListener(m -> v.start()); v.setVideoURI(Files.of(r.optString("id"), r.optString("type"))); v.start();
     }
-    private void cant(final JSONObject r) { ask(new Look.Ask(this, R.drawable.ic_dialog_alert, "Can't play this here").text("This phone is too old for this kind of " + (r.optString("kind").equals("video") ? "video" : "sound") + ". Another app might know it, or you can save it.").button("Other app", () -> { try { startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(Files.of(r.optString("id"), r.optString("type")), r.optString("type")).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); } catch (ActivityNotFoundException e) { say("No app on this phone can open it."); } }).button("Save", () -> save(r)).button("Cancel", null)); }
+    void cant(final JSONObject r) { ask(new Look.Ask(this, R.drawable.ic_dialog_alert, "Can't play this here").text("This phone is too old for this kind of " + (r.optString("kind").equals("video") ? "video" : "sound") + ". Another app might know it, or you can save it.").button("Other app", () -> { try { startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(Files.of(r.optString("id"), r.optString("type")), r.optString("type")).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); } catch (ActivityNotFoundException e) { say("No app on this phone can open it."); } }).button("Save", () -> save(r)).button("Cancel", null)); }
 
     // ---------- People ----------
     private View people() {
@@ -213,7 +246,7 @@ public class Main extends Activity implements Core.Screen {
             JSONObject p = core.pal(id); if (!p.has("name")) continue; boolean here = core.mesh.linkTo(id) != null; String b = p.optString("buddy"), s = p.optBoolean("asks") ? "Wants to send you stuff without shaking" : b.equals("yes") ? "No-shake buddy" : b.equals("asked") ? "Waiting for a yes" : "@" + (p.optString("addr").equals("shake") ? "shake!!" : p.optString("addr")) + ".apk";
             LinearLayout r = (LinearLayout) Look.row(this, Look.face(this, p, 48), p.optString("name"), s, Look.image(this, here ? R.drawable.presence_online : R.drawable.presence_offline), () -> friend(id)); if (p.optString("status").length() > 0) { LinearLayout m = (LinearLayout) r.getChildAt(1); m.addView(Look.gap(Look.bubble(this, Mesh.o("text", p.optString("status"), "font", p.optString("font"), "color", p.optString("color")), 16), 0, 4, 0, 2)); } l.addView(r); l.addView(Look.line(this));
         }
-        return scroll(2, l);
+        return scroll(4, l);
     }
     private void friend(final String id) {
         final JSONObject p = core.pal(id); if (p == null) return; final String n = p.optString("name"); if (p.optBoolean("asks")) { ask(asking(n).text(n + " wants to send you stuff without shaking.").button("Allow", () -> core.letIn(id, true)).button("No", () -> core.letIn(id, false))); return; }
@@ -233,7 +266,7 @@ public class Main extends Activity implements Core.Screen {
     }
     private void settings() {
         final boolean buzz = core.prefs.getBoolean("buzz", true); final float f = core.prefs.getFloat("force", 12); final String how = core.how(); LinearLayout l = Look.box(this, true, Look.header(this, "Connection"), Look.row(this, null, "Connect with", how.equals("wifi") ? "Wi-Fi" : how.equals("blue") ? "Bluetooth" : "Wi-Fi and Bluetooth", Look.image(this, R.drawable.ic_btn_round_more), () -> connect()), how.equals("wifi") ? null : Look.line(this), how.equals("wifi") ? null : Look.row(this, null, "Pair a phone", New.calls(this) ? "Only for friends whose phone is older than Android 4.3" : "For friends with SHAKE ZERO!!", Look.image(this, R.drawable.ic_btn_round_more), () -> open(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)), Look.header(this, "Shaking"), Look.row(this, null, "How hard to shake", f < 12 ? "Light" : f > 12 ? "Hard" : "Normal", Look.image(this, R.drawable.ic_btn_round_more), () -> hard(f)), Look.line(this),
-            Look.row(this, null, "Vibration", "Buzz when things happen", Look.check(this, buzz), () -> { core.prefs.edit().putBoolean("buzz", !buzz).commit(); settings(); }), Look.header(this, "About"), Look.row(this, null, "Update video", "Watch it again", null, () -> startActivity(new Intent(this, Intro.class))), Look.line(this), Look.row(this, null, "Terms and conditions", "Read them again", null, () -> terms(false)), Look.line(this), Look.row(this, null, "SHAKE ZERO!!", "Version " + VERSION, null, () -> about()));
+            Look.row(this, null, "Vibration", "Buzz when things happen", Look.check(this, buzz), () -> { core.prefs.edit().putBoolean("buzz", !buzz).commit(); settings(); }), Look.line(this), Look.row(this, null, "Buttons in games", "For when you can't shake", Look.check(this, core.prefs.getBoolean("keys", false)), () -> { core.prefs.edit().putBoolean("keys", !core.prefs.getBoolean("keys", false)).commit(); settings(); }), Look.header(this, "About"), Look.row(this, null, "Update video", "Watch it again", null, () -> startActivity(new Intent(this, Intro.class))), Look.line(this), Look.row(this, null, "Terms and conditions", "Read them again", null, () -> terms(false)), Look.line(this), Look.row(this, null, "SHAKE ZERO!!", "Version " + VERSION, null, () -> about()));
         page("Settings", scroll(-1, l), null);
     }
     private void connect() {
@@ -254,8 +287,8 @@ public class Main extends Activity implements Core.Screen {
         else { boolean before = core.prefs.getBoolean("askedLook", false); core.prefs.edit().putBoolean("askedLook", true).commit(); New.askLook(this, before); }
     }
     private void hard(float now) { Look.Ask a = asking("How hard to shake"); Object[][] all = {{"Light", 8f}, {"Normal", 12f}, {"Hard", 18f}}; for (final Object[] o : all) a.item(Look.image(this, now == (Float) o[1] ? R.drawable.btn_radio_on : R.drawable.btn_radio_off), (String) o[0], () -> { core.prefs.edit().putFloat("force", (Float) o[1]).commit(); force(); settings(); }); ask(a); }
-    private void help() { ask(new Look.Ask(this, R.drawable.ic_dialog_info, "Help").text("1. Both phones join the same Wi-Fi. No Wi-Fi? One phone can share its own, or pick Bluetooth in Settings.\n\n2. Both open SHAKE!! or SHAKE ZERO!!. You'll see your friend's name under Nearby.\n\n3. Put something in the envelope and shake both phones.\n\nReplies need no shake. To skip shaking for a friend, open People, touch their name, and make them your no-shake buddy.").button("OK", null)); }
-    private void about() { ask(new Look.Ask(this, R.drawable.icon, "SHAKE ZERO!! " + VERSION).text("SHAKE!! for phones from 2009 and up. It sends and receives with everyone who has SHAKE!! on a phone or a Mac.\n\nDuals and the Timeline are only in SHAKE!!.\n\nButtons, icons and letters from Android 2.2 (Apache License 2.0).").button("OK", null)); }
+    private void help() { ask(new Look.Ask(this, R.drawable.ic_dialog_info, "Help").text("1. Both phones join the same Wi-Fi. No Wi-Fi? One phone can share its own, or pick Bluetooth in Settings.\n\n2. Both open SHAKE!! or SHAKE ZERO!!. You'll see your friend's name under Nearby.\n\n3. Put something in the envelope and shake both phones.\n\nDuals: touch a game in Duals, then shake together. Timeline: your posts go to friends when your phones are near each other. Double tap a post to upvote it.\n\nReplies need no shake. To skip shaking for a friend, open People, touch their name, and make them your no-shake buddy.").button("OK", null)); }
+    private void about() { ask(new Look.Ask(this, R.drawable.icon, "SHAKE ZERO!! " + VERSION).text("SHAKE!! for phones from 2009 and up. It sends and receives with everyone who has SHAKE!! on a phone or a Mac.\n\nButtons, icons and letters from Android 2.2 (Apache License 2.0).").button("OK", null)); }
     private void terms(final boolean first) {
         String s; try { InputStream i = getAssets().open("terms.txt"); s = Util.read(i); i.close(); } catch (IOException e) { throw new IllegalStateException(e); } Look.Ask a = asking("Terms and conditions"); ScrollView v = new ScrollView(this); v.addView(Look.pad(Look.text(this, s, 14, -1, false), 14, 8, 14, 12)); v.setLayoutParams(Look.at(Look.FILL, Look.WRAP, 0)); a.view(v);
         if (first) ask(a.button("I agree", () -> { core.prefs.edit().putInt("terms", 1).commit(); if (core.ready()) go(tab); else hello(); }).button("No, close", () -> finish()).firm()); else ask(a.button("OK", null));

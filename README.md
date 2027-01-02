@@ -46,14 +46,15 @@ When SHAKE!! isn't on the screen, `notice()` in `public/app.js` makes them: who 
 
 ## SHAKE ZERO!!
 
-`zero/` is a small separate app for Android 2.0 and newer that looks like Android 2.2. It had one update, version 1.1, and isn't being continued. It swaps text, statuses, stickers, pictures, videos, sounds, replies and no-shake stuff with SHAKE!! 7.5.1+ on a phone or a Mac. It has no Duals, Timeline or translations.
+`zero/` is a small separate app for Android 2.0 and newer that looks like Android 2.2. The latest version is 1.1.1. It swaps text, statuses, stickers, pictures, videos, sounds, replies and no-shake stuff with SHAKE!! 7.5.1+ on a phone or a Mac. It also has the Timeline with full-screen reels, all 8 Duals, the 3 games for one, a picture editor (text, drawing, filters) and an audio recorder. It has no translations.
 
 Settings picks how it connects: Wi-Fi (`Lan.java`, the same as a Mac), Bluetooth, or both. Over Bluetooth, Android 4.3+ calls SHAKE!! phones the way a Mac does (`Call.java`), Android 5+ also answers Macs and other ZEROs (`Answer.java`), and older phones reach other ZEROs they're paired with (`Blue.java`). `Shooter.java` is its camera (shutter and flash; swiping up on the shutter turns it), and `Intro.java` is the update video. Its music is `public/intro.mp3`, which isn't in the repository; without it the video is silent.
 
 - It speaks the Mac's language (`Lan.java` in `zero/` does what `mac/app/lan.js` does), because phones with SHAKE!! already listen for Macs. Nothing in SHAKE!! had to change.
 - Android 2.0 has no elliptic curves or GCM, so `Curve.java` and `Gcm.java` bring them.
+- `Dual.java` is `public/duals.js` and `Feed.java` is `public/feed.js`, in Java, so both apps play by the same rules. `Line.java` and `Reels.java` show the Timeline, `Play.java` the games, `Edit.java` is the picture editor and `Record.java` the audio recorder (WAV, which everything plays).
 - `zero/build.sh` builds it without Gradle; what it needs is written at the top. Everything is compiled against Android 2.0, except `New.java`. Its key (`zero/zero.keystore`, `zero/signing.properties`) is private and not in this repository.
-- The buttons, icons and Droid fonts in `zero/res/` and `zero/assets/` are from Android 2.2, under the Apache License 2.0 (`zero/NOTICE.txt`).
+- The buttons, icons and Droid fonts in `zero/res/` and `zero/assets/` are from Android 2.2 and 2.0, under the Apache License 2.0 (`zero/NOTICE.txt`).
 
 ## Play on your own Wi-Fi
 1. Install Node.js from https://nodejs.org on a computer.

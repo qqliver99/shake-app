@@ -22,12 +22,16 @@ final class Pics {
     /** The thing a reply answers, small enough to travel with it. */
     static JSONObject re(JSONObject r) { String k = r.optString("kind"); Bitmap b = k.equals("photo") ? open(r.optString("file"), 140) : data(Thing.str(r, "thumb")); return Mesh.o("kind", k, "text", Util.cut(r.optString("text"), 80), "thumb", url(b, 140, 9000)); }
     private static int turn(File f) { try { int o = new ExifInterface(f.getPath()).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1); return o == 6 ? 90 : o == 3 ? 180 : o == 8 ? 270 : 0; } catch (Exception e) { return 0; } }
-    /** A picture ready to send: the right way up, not huge, and with who made it in the corner. */
-    static boolean ready(Context c, File from, File to, String who) throws IOException {
-        Bitmap b = open(from.getPath(), 1280); if (b == null) return false; int turn = turn(from);
-        int w = b.getWidth(), h = b.getHeight(); boolean side = turn % 180 != 0; Bitmap o = Bitmap.createBitmap(side ? h : w, side ? w : h, Bitmap.Config.RGB_565); Canvas v = new Canvas(o); v.drawColor(-1); v.save(); v.translate(o.getWidth() / 2f, o.getHeight() / 2f); v.rotate(turn); v.drawBitmap(b, -w / 2f, -h / 2f, new Paint(Paint.FILTER_BITMAP_FLAG)); v.restore(); b.recycle();
-        float u = Math.min(o.getWidth(), o.getHeight()) / 100f; Bitmap i = BitmapFactory.decodeResource(c.getResources(), R.drawable.logo); Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG); p.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD)); p.setShadowLayer(u * .6f, 0, u * .3f, 0xcc000000); p.setColor(-1); p.setTextAlign(Paint.Align.RIGHT);
-        float x = o.getWidth() - 3 * u, y = o.getHeight() - 3 * u; p.setTextSize(3.6f * u); v.drawText(who, x, y, p); p.setTextSize(6 * u); v.drawText("SHAKE ZERO!!", x, y - 5 * u, p); float l = x - p.measureText("SHAKE ZERO!!") - 11 * u; v.drawBitmap(i, null, new RectF(l, y - 12 * u, l + 10 * u, y - 2 * u), p);
-        OutputStream s = new FileOutputStream(to); try { o.compress(Bitmap.CompressFormat.JPEG, 82, s); } finally { s.close(); } o.recycle(); return true;
+    /** The right way up and not huge. */
+    static Bitmap upright(File from) {
+        Bitmap b = open(from.getPath(), 1280); if (b == null) return null; int turn = turn(from), w = b.getWidth(), h = b.getHeight(); boolean side = turn % 180 != 0; if (turn == 0 && !b.hasAlpha()) return b; Bitmap o = Bitmap.createBitmap(side ? h : w, side ? w : h, Bitmap.Config.RGB_565); Canvas v = new Canvas(o); v.drawColor(-1); v.translate(o.getWidth() / 2f, o.getHeight() / 2f); v.rotate(turn); v.drawBitmap(b, -w / 2f, -h / 2f, new Paint(Paint.FILTER_BITMAP_FLAG)); b.recycle(); return o;
+    }
+    /** As a file, with who made it in the corner if it leaves the app. */
+    static void write(Context c, Bitmap b, File to, String who) throws IOException {
+        if (who != null) {
+            if (!b.isMutable()) b = b.copy(Bitmap.Config.RGB_565, true); Canvas v = new Canvas(b); float u = Math.min(b.getWidth(), b.getHeight()) / 100f; Bitmap i = BitmapFactory.decodeResource(c.getResources(), R.drawable.logo); Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG); p.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD)); p.setShadowLayer(u * .6f, 0, u * .3f, 0xcc000000); p.setColor(-1); p.setTextAlign(Paint.Align.RIGHT);
+            float x = b.getWidth() - 3 * u, y = b.getHeight() - 3 * u; p.setTextSize(3.6f * u); v.drawText(who, x, y, p); p.setTextSize(6 * u); v.drawText("SHAKE ZERO!!", x, y - 5 * u, p); float l = x - p.measureText("SHAKE ZERO!!") - 11 * u; v.drawBitmap(i, null, new RectF(l, y - 12 * u, l + 10 * u, y - 2 * u), p);
+        }
+        OutputStream s = new FileOutputStream(to); try { b.compress(Bitmap.CompressFormat.JPEG, 82, s); } finally { s.close(); }
     }
 }

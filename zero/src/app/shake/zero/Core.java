@@ -12,19 +12,19 @@ import org.json.*;
 /** The running app, apart from what's on the screen: who you are, who you know, what you got and what's waiting to go. Main thread only. */
 class Core implements Mesh.On {
     /** What the screen does when something happens. */
-    interface Screen { void redraw(); void meet(JSONObject who); void close(); void arrived(JSONObject rec); void say(String s); void home(); }
+    interface Screen { void redraw(); void meet(JSONObject who); void close(); void arrived(JSONObject rec); void say(String s); void home(); void dual(JSONObject m); }
     private static Core one; static Core get(Context c) { if (one == null) one = new Core(c.getApplicationContext()); return one; }
     static final String[] HUES = {"#e5133f", "#0a5bd6", "#0b6b4f", "#b34700", "#7a1f8a", "#1a1208"};
 
     final Context app; final SharedPreferences prefs; private final Handler main = new Handler(Looper.getMainLooper());
-    final File out, in, kept; private Lan lan; Mesh mesh; Screen screen; private boolean shown;
-    JSONObject me, pals, gave; final List<JSONObject> stuff = new ArrayList<JSONObject>(), outbox = new ArrayList<JSONObject>(); String say; boolean wifi = true, offline; String blue = ""; int unseen;
+    final File out, in, kept; private Lan lan; Mesh mesh; final Feed feed; Screen screen; private boolean shown;
+    JSONObject me, pals, gave; final List<JSONObject> stuff = new ArrayList<JSONObject>(), outbox = new ArrayList<JSONObject>(); String say; boolean wifi = true, offline; String blue = ""; int unseen, posts;
     private final Map<String, String> posting = new HashMap<String, String>(); // thing -> the waiting entry it belongs to, while it's on its way
     private final Map<String, Boolean> files = new HashMap<String, Boolean>(); private final Map<String, JSONObject> wants = new HashMap<String, JSONObject>(); private final Set<String> flight = new HashSet<String>(); private long slowest;
 
     private Core(Context c) {
         app = c; prefs = c.getSharedPreferences("zero", 0); out = dir("out"); in = dir("in"); kept = dir("stuff"); for (File f : in.listFiles()) f.delete();
-        me = json("me"); pals = json("pals"); gave = json("gave"); unseen = prefs.getInt("unseen", 0); load(stuff, "stuff.json"); load(outbox, "outbox.json");
+        me = json("me"); pals = json("pals"); gave = json("gave"); unseen = prefs.getInt("unseen", 0); posts = prefs.getInt("posts", 0); feed = new Feed(this, dir("posts")); load(stuff, "stuff.json"); load(outbox, "outbox.json");
         Set<String> waiting = new HashSet<String>(); for (JSONObject o : outbox) { JSONArray a = o.optJSONArray("items"); for (int i = 0; i < a.length(); i++) waiting.add(a.optJSONObject(i).optString("file")); }
         for (File f : out.listFiles()) if (!waiting.contains(f.getPath())) f.delete();
         lan = new Lan(c, in, (what, a, b, n) -> radio(what, a, b, n)); if (ready()) join();
@@ -60,15 +60,17 @@ class Core implements Mesh.On {
     }
     /** The camera is another screen, but it's still us: stay connected. */
     void away(boolean yes) { main.removeCallbacks(sleep); if (yes) main.postDelayed(sleep, 60000); }
-    private void redraw() { if (screen != null) screen.redraw(); }
+    void redraw() { if (screen != null) screen.redraw(); }
     void tell(String s) { say = s; if (screen != null) screen.redraw(); }
-    void buzz(int ms) { if (prefs.getBoolean("buzz", true)) try { ((Vibrator) app.getSystemService(Context.VIBRATOR_SERVICE)).vibrate(ms); } catch (RuntimeException ignored) {} }
+    private final java.util.concurrent.ExecutorService buzzer = java.util.concurrent.Executors.newSingleThreadExecutor(); private volatile boolean buzzing;
+    /** On its own thread: on some old phones the vibrator gets stuck, and it must not take the app with it. */
+    void buzz(final int ms) { if (buzzing || !prefs.getBoolean("buzz", true)) return; buzzing = true; buzzer.execute(() -> { try { ((Vibrator) app.getSystemService(Context.VIBRATOR_SERVICE)).vibrate(ms); } catch (RuntimeException ignored) {} buzzing = false; }); }
 
     private void radio(String what, String a, String b, double n) {
         if (what.equals("up")) mesh.up(a); else if (what.equals("down")) mesh.down(a); else if (what.equals("msg")) mesh.hear(a, b);
         else if (what.equals("wifi")) { boolean w = a != null; if (w != wifi || offline) { wifi = w; offline = false; redraw(); } } else if (what.equals("blue")) { blue = a; redraw(); } else if (what.equals("offline")) { offline = true; redraw(); }
         else if (what.equals("progress")) { JSONObject r = wants.get(a); if (r != null) { put(r, "part", n); redraw(); } }
-        else if (what.equals("file")) { JSONObject r = wants.remove(a); if (r != null) arrived(r, a, n == 1); else files.put(a, n == 1); }
+        else if (what.equals("file")) { JSONObject r = wants.remove(a); if (r != null) arrived(r, a, n == 1); else if (!feed.arrived(a, new File(in, a), n == 1)) files.put(a, n == 1); }
     }
     static void put(JSONObject o, String k, Object v) { try { if (v == null) o.remove(k); else o.put(k, v); } catch (JSONException ignored) {} }
 
@@ -93,9 +95,20 @@ class Core implements Mesh.On {
         put(gave, x, id); if (gave.length() > 500) gave.remove((String) gave.keys().next()); prefs.edit().putString("gave", gave.toString()).commit();
         if (direct) { posted(x, who); return; } if (!flight.remove(x)) return; slowest = Math.max(slowest, ms); if (flight.isEmpty()) { buzz(40); tell(String.format(Locale.US, "Landed with %s in %.2fs", who.optString("name"), slowest / 1000f)); }
     }
-    public void gone(String id, boolean lost) { for (Iterator<String> i = posting.values().iterator(); i.hasNext(); ) { JSONObject o = entry(i.next()); if (o == null || id.equals(o.optString("to"))) i.remove(); } if (lost && !flight.isEmpty()) { flight.clear(); tell("It dropped on the way. Pick it and shake again."); } }
-    public void trusted(String id) { JSONObject p = pal(id); if (p != null && "asked".equals(p.optString("buddy"))) mesh.buddy(id, "ask"); post(id); }
-    public void dual(JSONObject who) { remember(who); tell(who.optString("name") + " picked a Dual. Duals are only in SHAKE!!."); }
+    public void gone(String id, boolean lost) { feed.gone(id); for (Iterator<String> i = posting.values().iterator(); i.hasNext(); ) { JSONObject o = entry(i.next()); if (o == null || id.equals(o.optString("to"))) i.remove(); } if (lost && !flight.isEmpty()) { flight.clear(); tell("It dropped on the way. Pick it and shake again."); } }
+    public void trusted(String id) { JSONObject p = pal(id); if (p != null && "asked".equals(p.optString("buddy"))) mesh.buddy(id, "ask"); post(id); feed.sync(id, false); }
+    public void dual(JSONObject m) { if (m.optString("ev").equals("old")) tell(m.optJSONObject("who").optString("name") + " needs the newest SHAKE!! to play this."); else if (screen != null) screen.dual(m); else mesh.leave(); }
+    /** What you touched in Duals waits for the next shake. */
+    void pick(String g) { mesh.pick = g; say = null; if (screen != null) screen.home(); redraw(); }
+    // ---------- the Timeline ----------
+    public void tl(JSONObject who, JSONObject m) { feed.hear(who, m); }
+    boolean busy() { return !mesh.items.isEmpty() || mesh.pick != null || mesh.playing() || !flight.isEmpty(); }
+    /** The Timeline waits for this file. It may be here already. */
+    void expect(String f) { if (files.containsKey(f)) feed.arrived(f, new File(in, f), files.remove(f)); }
+    void hint(String s) { if (shown) screen.say(s); }
+    void reacted(String s) { if (shown) { buzz(60); screen.say(s); } else New.note(app, s, "Touch to see it", 2); }
+    void fresh(JSONObject p) { posts(posts + 1); if (!shown) { String k = p.optString("kind"), t = k.equals("sticker") ? "" : p.optString("text", p.optString("cap")); New.note(app, feed.person(p).optString("name") + " posted " + (k.equals("text") ? "something" : "a " + k), t.length() == 0 ? "Touch to see it" : t, 2); } }
+    void posts(int n) { posts = n; prefs.edit().putInt("posts", n).commit(); redraw(); }
     public void buddy(JSONObject who, String say) {
         JSONObject p = pal(who.optString("id")); if (p == null) return; String n = who.optString("name"), id = who.optString("id");
         if (say.equals("ask")) { if (p.optBoolean("letIn")) { mesh.buddy(id, "yes"); return; } if (!p.optBoolean("asks")) note(n + " wants to be your no-shake buddy", "See People to answer."); put(p, "asks", true); }
@@ -103,7 +116,7 @@ class Core implements Mesh.On {
         else if (p.has("buddy")) { put(p, "buddy", null); drop(id, true); note(n + " isn't taking no-shake stuff.", ""); }
         savePals();
     }
-    private void note(String title, String text) { if (shown) screen.say(title); else New.note(app, title, text); }
+    private void note(String title, String text) { if (shown) screen.say(title); else New.note(app, title, text, 1); }
 
     public void receive(JSONObject from, String x, String g, boolean direct, JSONObject i) {
         String file = Thing.str(i, "file"); i.remove("file");
@@ -123,7 +136,7 @@ class Core implements Mesh.On {
     private void keep(JSONObject r) {
         stuff.add(0, r); if (!saveStuff()) { stuff.remove(r); if (shown) screen.say("Your phone is full, so this one won't be kept."); return; } JSONObject from = r.optJSONObject("from"); mesh.got(from.optString("id"), r.optString("id")); String n = from.optString("name"), k = r.optString("kind");
         say = n + " sent you something. It's in Stuff."; if (shown) { screen.arrived(r); redraw(); return; } unseen(unseen + 1); String t = k.equals("sticker") ? "" : r.optString("text", r.optString("cap"));
-        New.note(app, r.has("re") ? n + " sent you a reply" : n + " sent you " + (k.equals("audio") ? "a sound" : "a " + (k.equals("text") ? "message" : k)), t.length() == 0 ? "Touch to open it" : t);
+        New.note(app, r.has("re") ? n + " sent you a reply" : n + " sent you " + (k.equals("audio") ? "a sound" : "a " + (k.equals("text") ? "message" : k)), t.length() == 0 ? "Touch to open it" : t, 1);
     }
     void unseen(int n) { unseen = n; prefs.edit().putInt("unseen", n).commit(); }
     void delete(JSONObject r) { stuff.remove(r); if (r.has("file")) new File(r.optString("file")).delete(); saveStuff(); redraw(); }
@@ -167,5 +180,5 @@ class Core implements Mesh.On {
     void askBuddy(String id) { int n = 0; for (Iterator<?> i = pals.keys(); i.hasNext(); ) if (pal((String) i.next()).has("buddy")) n++; if (n >= 3) { screen.say("You can have 3 no-shake buddies. Remove one first."); return; } put(pal(id), "buddy", "asked"); mesh.buddy(id, "ask"); savePals(); }
     void endBuddy(String id) { put(pal(id), "buddy", null); drop(id, true); savePals(); }
     void letIn(String id, boolean yes) { JSONObject p = pal(id); put(p, "letIn", yes); put(p, "asks", null); mesh.buddy(id, yes ? "yes" : "no"); savePals(); }
-    void removePal(String id) { pals.remove(id); mesh.unfriend(id); drop(id, false); savePals(); }
+    void removePal(String id) { pals.remove(id); mesh.unfriend(id); drop(id, false); feed.forget(id); savePals(); }
 }

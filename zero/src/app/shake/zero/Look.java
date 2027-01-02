@@ -39,13 +39,14 @@ final class Look {
     }
 
     /** Someone's picture, or the first letter of their name on their colour. */
-    static ImageView face(Context c, JSONObject who, int side) {
-        int n = dp(c, side); Bitmap p = Pics.data(who.optString("pic")), b = Bitmap.createBitmap(n, n, Bitmap.Config.RGB_565); Canvas v = new Canvas(b); Paint k = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    static ImageView face(Context c, JSONObject who, int side) { ImageView i = new ImageView(c); i.setImageBitmap(portrait(c, who, dp(c, side))); return size(i, side, side, 0); }
+    static Bitmap portrait(Context c, JSONObject who, int n) {
+        Bitmap p = Pics.data(who.optString("pic")), b = Bitmap.createBitmap(n, n, Bitmap.Config.RGB_565); Canvas v = new Canvas(b); Paint k = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         if (p != null) v.drawBitmap(p, null, new Rect(0, 0, n, n), k); else {
             v.drawColor(Color.parseColor(Core.HUES[Math.abs(who.optInt("hue")) % Core.HUES.length])); k.setShader(new LinearGradient(0, 0, 0, n * .5f, 0x66ffffff, 0x11ffffff, Shader.TileMode.CLAMP)); v.drawRect(0, 0, n, n * .5f, k); k.setShader(null);
             k.setColor(-1); k.setTypeface(font(c, true)); k.setTextSize(n * .62f); k.setTextAlign(Paint.Align.CENTER); String s = who.optString("name"); v.drawText(s.length() == 0 ? "?" : s.substring(0, 1).toUpperCase(), n / 2f, n * .72f, k);
         }
-        k.setStyle(Paint.Style.STROKE); k.setColor(0xff8c8c8c); k.setStrokeWidth(2); v.drawRect(0, 0, n, n, k); ImageView i = new ImageView(c); i.setImageBitmap(b); return size(i, side, side, 0);
+        k.setStyle(Paint.Style.STROKE); k.setColor(0xff8c8c8c); k.setStrokeWidth(2); v.drawRect(0, 0, n, n, k); return b;
     }
     static ImageView sticker(Context c, String id, int side) { ImageView i = new ImageView(c); i.setImageBitmap(art(c, c.getResources().getIdentifier("st_" + id, "drawable", c.getPackageName()), 240, side)); return size(i, side, side, 0); }
     /** One of our own drawings, opened about as big as it will be: old phones make jagged little ones out of big ones. */

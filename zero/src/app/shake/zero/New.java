@@ -36,6 +36,7 @@ final class New {
     /** Puts away the buttons newer phones have on the screen, and uses all of it, next to the front camera too. */
     static void whole(Activity a) { if (Build.VERSION.SDK_INT >= 28) { android.view.WindowManager.LayoutParams l = a.getWindow().getAttributes(); l.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES; a.getWindow().setAttributes(l); } if (Build.VERSION.SDK_INT >= 19) a.getWindow().getDecorView().setSystemUiVisibility(0x1000 | 4 | 2 | 0x100 | 0x200 | 0x400); }
     /** True when it may use the camera already; otherwise the phone asks. */
+    static boolean mayHear(Activity a) { if (Build.VERSION.SDK_INT < 23 || a.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) return true; a.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 9); return false; }
     static boolean mayShoot(Activity a) { if (Build.VERSION.SDK_INT < 23 || a.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) return true; a.requestPermissions(new String[]{Manifest.permission.CAMERA}, 7); return false; }
     /** The camera on the back or the front, or the other one if the phone has just that. -1 before Android 2.3, which knows only one. */
     private static int which(boolean front) { if (Build.VERSION.SDK_INT < 9) return -1; Camera.CameraInfo i = new Camera.CameraInfo(); int all = Camera.getNumberOfCameras(); for (int n = 0; n < all; n++) { Camera.getCameraInfo(n, i); if (i.facing == (front ? Camera.CameraInfo.CAMERA_FACING_FRONT : Camera.CameraInfo.CAMERA_FACING_BACK)) return n; } return all > 0 ? 0 : -1; }
@@ -50,9 +51,9 @@ final class New {
     static boolean menuKey(Context c) { return Build.VERSION.SDK_INT < 14 || ViewConfiguration.get(c).hasPermanentMenuKey(); }
     static Bitmap frame(String path) { return Build.VERSION.SDK_INT < 8 ? null : ThumbnailUtils.createVideoThumbnail(path, MediaStore.Video.Thumbnails.MINI_KIND); }
     private static int notes = 1;
-    static void note(Context c, String title, String text) {
-        NotificationManager n = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE); Intent i = new Intent().setClassName(c, "app.shake.zero.Main").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("stuff", true);
-        PendingIntent p = PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0)); int icon = c.getResources().getIdentifier(Build.VERSION.SDK_INT < 11 ? "stat_old" : "stat_new", "drawable", c.getPackageName());
+    static void note(Context c, String title, String text, int tab) {
+        NotificationManager n = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE); Intent i = new Intent().setClassName(c, "app.shake.zero.Main").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("tab", tab);
+        PendingIntent p = PendingIntent.getActivity(c, tab, i, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0)); int icon = c.getResources().getIdentifier(Build.VERSION.SDK_INT < 11 ? "stat_old" : "stat_new", "drawable", c.getPackageName());
         if (Build.VERSION.SDK_INT < 11) { Old.note(c, n, notes++, icon, title, text, p); return; }
         Notification.Builder b; if (Build.VERSION.SDK_INT >= 26) { n.createNotificationChannel(new NotificationChannel("stuff", "Stuff", NotificationManager.IMPORTANCE_HIGH)); b = new Notification.Builder(c, "stuff"); } else b = new Notification.Builder(c).setDefaults(Notification.DEFAULT_ALL);
         b.setSmallIcon(icon).setTicker(title).setContentTitle(title).setContentText(text).setAutoCancel(true).setContentIntent(p); n.notify(notes++, Build.VERSION.SDK_INT >= 16 ? b.build() : b.getNotification());
