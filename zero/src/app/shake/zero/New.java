@@ -6,7 +6,7 @@ import android.content.*;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.hardware.Camera;
-import android.media.ThumbnailUtils;
+import android.media.*;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -45,6 +45,13 @@ final class New {
     static void straight(Camera c, Activity a, boolean front) { int n = which(front); if (n < 0) return; Camera.CameraInfo i = new Camera.CameraInfo(); Camera.getCameraInfo(n, i); int r = a.getWindowManager().getDefaultDisplay().getRotation() * 90; c.setDisplayOrientation(i.facing == Camera.CameraInfo.CAMERA_FACING_FRONT ? (720 - i.orientation - r) % 360 : (i.orientation - r + 360) % 360); } // the front one is shown as a mirror
     /** How far to turn a picture, for a phone held this many degrees clockwise from standing up. */
     static int turn(int held, boolean front) { int n = which(front); if (n < 0) return (90 + held) % 360; Camera.CameraInfo i = new Camera.CameraInfo(); Camera.getCameraInfo(n, i); return (i.facing == Camera.CameraInfo.CAMERA_FACING_FRONT ? i.orientation - held + 360 : i.orientation + held) % 360; }
+    // ---------- videos ----------
+    static void hint(MediaRecorder r, int held, boolean front) { if (Build.VERSION.SDK_INT >= 9) r.setOrientationHint((turn(held, front) + 360) % 360); }
+    static void rates(MediaRecorder r, int video, boolean aac) { if (Build.VERSION.SDK_INT < 8) return; r.setVideoEncodingBitRate(video); if (aac) { r.setAudioEncodingBitRate(64000); r.setAudioSamplingRate(44100); r.setAudioChannels(1); } }
+    /** Android 3 and up: the phone's own 480p, kept small enough to send. */
+    static void film(MediaRecorder r, boolean front) {
+        int n = Math.max(0, which(front)), q = CamcorderProfile.hasProfile(n, CamcorderProfile.QUALITY_480P) ? CamcorderProfile.QUALITY_480P : CamcorderProfile.QUALITY_LOW; CamcorderProfile p = CamcorderProfile.get(n, q); p.fileFormat = MediaRecorder.OutputFormat.MPEG_4; p.videoCodec = MediaRecorder.VideoEncoder.H264; p.audioCodec = MediaRecorder.AudioEncoder.AAC; p.videoBitRate = Math.min(Math.max(p.videoBitRate, 400000), 2500000); p.audioSampleRate = 44100; p.audioBitRate = 96000; p.audioChannels = 1; r.setProfile(p);
+    }
     static void broadcasts(Set<String> to) {
         try { for (NetworkInterface n : Collections.list(NetworkInterface.getNetworkInterfaces())) { if (!n.isUp() || n.isLoopback() || n.isPointToPoint() || n.getName().matches("(rmnet|ccmni|pdp|ppp).*")) continue; for (InterfaceAddress a : n.getInterfaceAddresses()) if (a.getBroadcast() != null) to.add(a.getBroadcast().getHostAddress()); } } catch (Exception ignored) {}
     }
