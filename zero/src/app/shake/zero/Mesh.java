@@ -47,7 +47,7 @@ class Mesh {
     static String jpeg(String s, int most) { return s != null && s.length() < most && s.startsWith("data:image/jpeg;base64,") ? s : ""; }
     private static JSONObject clean(JSONObject m, String id) {
         String n = name(m.optString("name")), a = m.optString("addr");
-        return o("id", id, "name", n.length() == 0 ? "Someone" : n, "addr", a.matches("hotlive|experience") ? a : "shake", "pic", jpeg(m.optString("pic"), 16000), "hue", Math.abs(m.optInt("hue") % 6), "status", Util.cut(m.optString("status"), 30), "font", font(m.optString("font")), "color", color(m.optString("color")));
+        return o("id", id, "zero", m.optBoolean("zero"), "name", n.length() == 0 ? "Someone" : n, "addr", a.matches("hotlive|experience") ? a : "shake", "pic", jpeg(m.optString("pic"), 16000), "hue", Math.abs(m.optInt("hue") % 6), "status", Util.cut(m.optString("status"), 30), "font", font(m.optString("font")), "color", color(m.optString("color")));
     }
     void hear(String ep, String text) { Peer l = links.get(ep); if (l != null) try { hear(l, new JSONObject(text)); } catch (JSONException ignored) {} }
     private void hear(Peer l, JSONObject m) throws JSONException {

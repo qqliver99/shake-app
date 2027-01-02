@@ -4,7 +4,7 @@ import { COMMENT_MAX } from './names.js';
 import { play } from './sounds.js';
 import { T, lang } from './lang.js';
 
-export function createTimeline({ feed, icon, face, address, person, sheet, closeSheet, toast, paintStatus, buzz, newPost, keepFile }) {
+export function createTimeline({ feed, icon, face, tag, address, person, sheet, closeSheet, toast, paintStatus, buzz, newPost, keepFile }) {
   const $ = id => document.getElementById(id), urls = new Map(), name = p => person(p).name || T('them');
   const src = p => { if (!urls.has(p.id)) urls.set(p.id, URL.createObjectURL(p.blob)); return urls.get(p.id); };
   const ago = t => { const m = Math.floor((Date.now() - t) / 60000); return m < 1 ? T('now') : m < 60 ? T('{0}m', m) : m < 1440 ? T('{0}h', Math.floor(m / 60)) : T('{0}d', Math.floor(m / 1440)); };
@@ -46,7 +46,7 @@ export function createTimeline({ feed, icon, face, address, person, sheet, close
     pop.style.left = e.clientX + 'px'; pop.style.top = e.clientY + 'px'; document.body.append(pop); setTimeout(() => pop.remove(), 850);
   }
   const card = p => el('div', { className: 'card post', id: 'post-' + p.id },
-    el('div', { className: 'who' }, face(person(p)), el('span', {}, p.mine ? T('You') : address(person(p))), el('time', {}, ago(p.ts)), saver(p), p.mine && el('button', { className: 'plain bin', onclick: () => sure(p) }, T('Delete'))),
+    el('div', { className: 'who' }, face(person(p)), el('span', {}, p.mine ? T('You') : address(person(p)), ' ', !p.mine && tag(person(p))), el('time', {}, ago(p.ts)), saver(p), p.mine && el('button', { className: 'plain bin', onclick: () => sure(p) }, T('Delete'))),
     el('div', { className: 'taps', onclick: e => tap(p, e, p.kind === 'video' && (() => watch(p))) }, body(p)), p.cap && el('p', { className: 'cap' }, p.cap), chips(p), acts(p));
   function sure(p) {
     sheet(el('h2', {}, T('Delete this post?')), el('p', {}, T('It also goes from your buddies’ phones the next time you’re near them.')),
@@ -54,7 +54,7 @@ export function createTimeline({ feed, icon, face, address, person, sheet, close
   }
 
   // Only what changed is drawn again: replacing a button under someone's finger would lose the tap.
-  const cards = new Map(), looks = p => { const w = person(p); return JSON.stringify([feed.view(p), feed.can(p), !!p.blob, w.name, w.addr, w.hue, w.pic, ago(p.ts), lang()]); };
+  const cards = new Map(), looks = p => { const w = person(p); return JSON.stringify([feed.view(p), feed.can(p), !!p.blob, w.name, w.addr, w.zero, w.hue, w.pic, ago(p.ts), lang()]); };
   function lay(all) {
     const host = $('posts');
     if (!all.length) { cards.clear(); return host.replaceChildren(el('p', {}, T('Nothing here yet. Post something, or get near a shake buddy to see their posts.'))); }
@@ -127,7 +127,7 @@ export function createTimeline({ feed, icon, face, address, person, sheet, close
       const v = el('video', { loop: true, playsInline: true, preload: 'auto' }), side = el('div', { className: 'side' }), got = el('div', {}), bar = el('i');
       const blur = el('div', { className: 'reelBack' }); if (p.thumb) blur.style.backgroundImage = `url(${p.thumb})`;
       const box = el('div', { className: 'reelItem' }, blur, v, el('div', { className: 'reelPaused', ariaHidden: 'true' }, icon('play')), side,
-        el('div', { className: 'reelWho' }, el('div', { className: 'who' }, face(person(p)), el('span', {}, p.mine ? T('You') : address(person(p)), ' ', el('time', {}, ago(p.ts)))), p.cap && el('p', { className: 'cap', onclick: e => e.currentTarget.classList.toggle('all') }, p.cap), got),
+        el('div', { className: 'reelWho' }, el('div', { className: 'who' }, face(person(p)), el('span', {}, p.mine ? T('You') : address(person(p)), ' ', !p.mine && tag(person(p)), ' ', el('time', {}, ago(p.ts)))), p.cap && el('p', { className: 'cap', onclick: e => e.currentTarget.classList.toggle('all') }, p.cap), got),
         el('div', { className: 'reelBar' }, bar));
       v.addEventListener('click', e => tap(p, e, () => { if (v.paused) { box.classList.remove('paused'); v.play().catch(() => {}); } else { box.classList.add('paused'); v.pause(); } }));
       v.addEventListener('playing', () => box.classList.add('on'));

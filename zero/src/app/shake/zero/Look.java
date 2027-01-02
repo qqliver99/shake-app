@@ -26,7 +26,14 @@ final class Look {
     static ImageView image(Context c, int id) { ImageView i = new ImageView(c); i.setImageResource(id); return i; }
     static View line(Context c) { View v = new View(c); v.setBackgroundResource(R.drawable.divider_horizontal_dark); v.setLayoutParams(at(FILL, Math.max(1, dp(c, 1)), 0)); return v; }
     static TextView header(Context c, String s) { TextView t = text(c, s, 14, GREY, true); t.setBackgroundResource(R.drawable.dark_header); pad(t, 8, 0, 8, 0); t.setGravity(Gravity.CENTER_VERTICAL); return size(t, FILL, 25, 0); }
-    static View row(Context c, View left, String title, String small, View right, Runnable go) {
+    /** A name, with a tiny tag when they're on SHAKE ZERO!! too. */
+    static CharSequence name(JSONObject who, String name) { if (!who.optBoolean("zero")) return name; android.text.SpannableString s = new android.text.SpannableString(name + " a zero user"); s.setSpan(new Tag(), name.length() + 1, s.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); return s; }
+    private static class Tag extends android.text.style.ReplacementSpan {
+        private final float d = android.content.res.Resources.getSystem().getDisplayMetrics().density; private final Paint k = new Paint(Paint.ANTI_ALIAS_FLAG); { k.setTextSize(10 * d); k.setTypeface(Typeface.DEFAULT_BOLD); }
+        @Override public int getSize(Paint p, CharSequence s, int a, int b, Paint.FontMetricsInt m) { if (m != null) p.getFontMetricsInt(m); return Math.round(k.measureText(s, a, b) + 8 * d); }
+        @Override public void draw(Canvas c, CharSequence s, int a, int b, float x, int top, int y, int low, Paint p) { float w = k.measureText(s, a, b) + 8 * d, at = y - 1 * d; k.setColor(0xffa4c639); c.drawRoundRect(new RectF(x, at - 11.5f * d, x + w, at + 2.5f * d), 3 * d, 3 * d, k); k.setColor(0xff14200a); c.drawText(s, a, b, x + 4 * d, at - 1 * d, k); }
+    }
+    static View row(Context c, View left, CharSequence title, String small, View right, Runnable go) {
         LinearLayout mid = box(c, true, text(c, title, 22, -1, false)); if (small != null) mid.addView(text(c, small, 14, GREY, false)); size(mid, 0, WRAP, 1); LinearLayout l = pad(box(c, false, left, mid, right), 8, 4, 8, 4); if (left != null) gap(mid, 10, 0, 6, 0);
         l.setMinimumHeight(dp(c, 64)); l.setLayoutParams(at(FILL, WRAP, 0)); if (go != null) { l.setBackgroundResource(R.drawable.list_selector_background); pad(l, 8, 4, 8, 4); l.setClickable(true); l.setFocusable(true); l.setOnClickListener(v -> go.run()); } return l;
     }

@@ -1,0 +1,4 @@
+// Writes table.h, the filters of public/filters.js for fx.c.
+import fs from 'node:fs'; import { FILTERS, rgb } from '../../public/filters.js';
+const f = x => { const s = String(+(x ?? 0).toFixed(4)); return (/[.]/.test(s) ? s : s + '.') + 'f'; }, v = a => `{${a.map(f).join(',')}}`, n = [0, 0, 0];
+fs.writeFileSync(new URL('table.h', import.meta.url), `// Made by table.mjs from public/filters.js. Don't change it here.\nstatic const Fx FILTERS[] = {\n${FILTERS.map(x => `  {${[JSON.stringify(x.name), f(x.sat ?? 1), f(x.con ?? 1), f(x.light ?? 1), v(x.rgb ?? [1, 1, 1]), v(x.lift ?? n), `{${[0, 1, 2, 3].map(i => v(x.ramp ? rgb(x.ramp[i]) : n))}}`, ...['rampK', 'glow', 'edge', 'split', 'lines', 'grain', 'jit', 'glitch', 'pixel', 'mirror', 'bulge', 'poster', 'ink'].map(k => f(x[k])), `{${[0, 1].map(i => { const l = x.leaks?.[i]; return l ? `{${f(l[0])},${f(l[1])},${f(l[2])},${v(rgb(l[3]))},${f(l[4])}}` : `{0,0,1,{0,0,0},0}`; })}}`].join(', ')}},`).join('\n')}\n};\n`);

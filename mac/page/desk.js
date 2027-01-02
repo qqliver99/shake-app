@@ -106,7 +106,7 @@ window.Desk = {
   away: () => isAway,
   old: native.legacy, put, blue,
   ready(a) { app = a; showKey(); alone(true); if (key === 'fn' && !read('fnTip', false) && native.info().globe) { const t = tip(); t.append(el('button', { type: 'button', onclick: () => { save('fnTip', true); t.remove(); } }, T('Got it'))); $('v-shake').append(t); } },
-  near(list) { if (!list.length !== !$('nearby').childElementCount) alone(!list.length); $('nearby').replaceChildren(...list.map(w => el('div', { className: 'who' }, face(w), el('span', {}, w.name)))); },
+  near(list) { if (!list.length !== !$('nearby').childElementCount) alone(!list.length); $('nearby').replaceChildren(...list.map(w => el('div', { className: 'who' }, face(w), el('span', {}, w.name, ' ', window.Desk.tag(w))))); },
   drawn(now) { const { me, dualPick } = now; window.Desk.drawn.last = now; $('meChip').replaceChildren(face(me), el('span', {}, me.name)); for (const g of $('games').children) g.setAttribute('aria-pressed', String(g.id === 'g-' + dualPick)); },
   relabel() {
     showKey(); window.Desk.drawn.last && setTimeout(() => window.Desk.drawn(window.Desk.drawn.last)); native.menu(Object.fromEntries(MENU.map(s => [s, T(s)]))); const g = $('games'); g.style.setProperty('--two', JSON.stringify(T('For two'))); g.style.setProperty('--one', JSON.stringify(T('For one')));

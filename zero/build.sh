@@ -26,6 +26,8 @@ def walk(at, end):
 walk(0, len(b)); open('resources.arsc', 'wb').write(b)
 PY
 (cd "$W/dex" && "$T/aapt" add "$W/a.apk" classes.dex >/dev/null)
+# the video engine, if native/build.sh has made it; without it there are no filters or video editing. They need today's date: an old phone keeps the one it has when size and date are the same
+if [ -d libs ]; then mkdir "$W/n"; cp -r libs "$W/n/lib"; (cd "$W/n" && find lib -name '*.so' -exec touch {} + && zip -qX "$W/a.apk" $(find lib -name '*.so')); fi
 "$T/zipalign" -f 4 "$W/a.apk" "$W/b.apk"
 get() { sed -n "s/^$1=//p" signing.properties; }
 PASS=$(get password) "$T/apksigner" sign --ks "$(get file)" --ks-key-alias "$(get alias)" --ks-pass env:PASS --min-sdk-version 5 --v1-signing-enabled true --out "$OUT" "$W/b.apk"; rm -f "$OUT.idsig"; ls -l "$OUT"

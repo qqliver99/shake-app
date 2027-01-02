@@ -104,7 +104,7 @@ class Feed {
     private static int count(JSONObject o, String k) { return Math.min(9999, Math.max(0, o.optInt(k))); }
     private void take(JSONObject who, JSONObject i) {
         if (i == null || !i.optString("id").matches(ID) || posts.containsKey(i.optString("id")) || i.optString("kind").equals("audio")) return; JSONObject p = Thing.clean(i); if (p == null) return; p.remove("file"); p.remove("re"); String by = who.optString("id");
-        Core.put(p, "secs", count(i, "secs")); Core.put(p, "clean", i.optBoolean("clean")); Core.put(p, "id", i.optString("id")); Core.put(p, "by", by); Core.put(p, "ts", when(i.optLong("ts"))); Core.put(p, "from", Mesh.o("id", by, "name", who.opt("name"), "addr", who.opt("addr"), "hue", who.opt("hue"), "pic", who.opt("pic")));
+        Core.put(p, "secs", count(i, "secs")); Core.put(p, "clean", i.optBoolean("clean")); Core.put(p, "id", i.optString("id")); Core.put(p, "by", by); Core.put(p, "ts", when(i.optLong("ts"))); Core.put(p, "from", Mesh.o("id", by, "name", who.opt("name"), "addr", who.opt("addr"), "hue", who.opt("hue"), "pic", who.opt("pic"), "zero", who.opt("zero")));
         save(p); List<JSONObject> l = by(by); for (int k = MAX; k < l.size(); k++) remove(l.get(k)); core.fresh(p); pull();
     }
     private void count(JSONObject p, JSONObject s) {

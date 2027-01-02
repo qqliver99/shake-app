@@ -24,3 +24,5 @@ ad/remake.py
 __pycache__
 SHAKE-ZERO.apk
 zero/res/raw/intro.mp3
+zero/libs/
+zero/native/work/

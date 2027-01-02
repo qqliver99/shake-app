@@ -18,7 +18,7 @@ import org.json.*;
 
 /** Everything you see. Five tabs, and pages that open over them. */
 public class Main extends Activity implements Core.Screen {
-    static final String VERSION = "1.1.1", AT = "@shake!!.apk"; private static final int PICK = 1, SHOT = 2, FACE = 3, CLIP = 4;
+    static final String VERSION = "1.1.2", AT = "@shake!!.apk"; private static final int PICK = 1, SHOT = 2, FACE = 3, CLIP = 4;
     Core core; private Shaker shaker; private FrameLayout body; private LinearLayout tabs; private TextView title; private int tab; private View page; private Runnable leave; private ScrollView[] scroll = new ScrollView[5]; private FrameLayout root; private Over over; private Line line; private boolean posting; // posting: what you make goes on the Timeline, not in the envelope
     private Dialog open, menu; private String wanted, showing; private final List<JSONObject> shown = new ArrayList<JSONObject>(); private MediaPlayer sound; private Bitmap newFace;
 
@@ -37,7 +37,7 @@ public class Main extends Activity implements Core.Screen {
     private void came(Intent i) { if (i != null && i.hasExtra("tab")) { tab = i.getIntExtra("tab", 1); i.removeExtra("tab"); } }
     @Override protected void onResume() { super.onResume(); core.shown(this, true); SensorManager s = (SensorManager) getSystemService(SENSOR_SERVICE); Sensor a = s.getDefaultSensor(Sensor.TYPE_ACCELEROMETER); if (a != null) s.registerListener(shaker, a, SensorManager.SENSOR_DELAY_GAME); if (over != null) over.rest(false); redraw(); }
     @Override protected void onPause() { super.onPause(); core.shown(this, false); ((SensorManager) getSystemService(SENSOR_SERVICE)).unregisterListener(shaker); hush(); if (over != null) over.rest(true); }
-    @Override protected void onDestroy() { super.onDestroy(); if (over instanceof Play) over.back(); else if (over != null) over.stop(); if (open != null) open.dismiss(); if (menu != null) menu.dismiss(); if (core.screen == this) core.screen = null; }
+    @Override protected void onDestroy() { super.onDestroy(); if (over instanceof Play) over.back(); else if (over != null) over.stop(); Film.stop(); if (open != null) open.dismiss(); if (menu != null) menu.dismiss(); if (core.screen == this) core.screen = null; }
     private void force() { shaker.force = core.prefs.getFloat("force", 12); }
 
     // ---------- finding your way ----------
@@ -80,7 +80,7 @@ public class Main extends Activity implements Core.Screen {
         if (m.optString("ev").equals("left")) { if (over instanceof Play) { over(null); say("They left the Dual."); } return; } if (m.optString("ev").equals("count") && !(over instanceof Play)) { if (menu != null) menu.dismiss(); close(); go(0); over(new Play(this)); } if (over instanceof Play) ((Play) over).hear(m);
     }
     @Override public void meet(JSONObject who) {
-        if (menu != null) menu.dismiss(); LinearLayout l = Look.pad(Look.box(this, false, Look.face(this, who, 56), Look.gap(Look.size(Look.text(this, who.optString("name") + AT.replace("shake!!", who.optString("addr").equals("shake") ? "shake!!" : who.optString("addr")) + "\n\nYou only check once. After that, shakes go straight through.", 16, -1, false), 0, Look.WRAP, 1), 12, 0, 0, 0)), 14, 10, 14, 12);
+        if (menu != null) menu.dismiss(); LinearLayout l = Look.pad(Look.box(this, false, Look.face(this, who, 56), Look.gap(Look.size(Look.text(this, android.text.TextUtils.concat(Look.name(who, who.optString("name") + AT.replace("shake!!", who.optString("addr").equals("shake") ? "shake!!" : who.optString("addr"))), "\n\nYou only check once. After that, shakes go straight through."), 16, -1, false), 0, Look.WRAP, 1), 12, 0, 0, 0)), 14, 10, 14, 12);
         ask(asking("Is this " + who.optString("name") + "?").view(l).button("Yes!", false, () -> { core.mesh.answer(true); core.tell("Waiting for them..."); }).button("No", () -> core.mesh.answer(false)).firm());
     }
     @Override public void arrived(JSONObject r) {
@@ -162,16 +162,26 @@ public class Main extends Activity implements Core.Screen {
         super.onActivityResult(why, ok, i); if (ok != RESULT_OK) return; final Uri u = why == SHOT ? null : i == null ? null : i.getData(); if (u == null && why != SHOT) return; final String kind = wanted != null && why == PICK ? wanted.startsWith("video") ? "video" : wanted.startsWith("audio") ? "audio" : "photo" : "photo";
         final Dialog wait = ask(asking("One moment...").text("Getting it ready.").firm());
         new Thread(() -> {
-            File raw = new File(core.out, "raw"), to = new File(core.out, Util.hex(Curve.random(8))); String bad = null; Thing t = null; Bitmap face = null, edit = null;
+            File raw = new File(core.out, "raw"), to = new File(core.out, Util.hex(Curve.random(8))); String bad = null; Thing t = null; Bitmap face = null, edit = null; Film.Start film = null;
             try {
                 String type = u == null ? "image/jpeg" : getContentResolver().getType(u); InputStream in = u == null ? new FileInputStream(shot()) : getContentResolver().openInputStream(u); OutputStream o = new FileOutputStream(raw); try { if (!Util.copy(in, o, 50L * 1048576)) bad = "Too big. The limit is 50 MB."; } finally { in.close(); o.close(); } if (u == null) shot().delete();
                 if (bad == null && why == FACE) { Bitmap b = Pics.open(raw.getPath(), 480); if (b == null) bad = "Couldn't open that picture."; else face = Pics.square(b, 160); }
                 else if (bad == null && kind.equals("photo")) { edit = Pics.upright(raw); if (edit == null) bad = "Couldn't open that picture."; }
-                else if (bad == null) { if (type == null || !type.startsWith(kind + "/")) type = type != null && type.equals("application/ogg") ? "audio/ogg" : kind.equals("video") ? "video/3gpp" : "audio/mpeg"; if (!raw.renameTo(to)) throw new IOException(); t = new Thing(kind, null); t.type = type; if (kind.equals("video")) { Bitmap f = New.frame(to.getPath()); if (f == null) try { f = MediaStore.Video.Thumbnails.getThumbnail(getContentResolver(), ContentUris.parseId(u), MediaStore.Video.Thumbnails.MINI_KIND, null); } catch (RuntimeException none) {} t.thumb = Pics.url(f, 320, 24000); } }
+                else if (bad == null) { if (type == null || !type.startsWith(kind + "/")) type = type != null && type.equals("application/ogg") ? "audio/ogg" : kind.equals("video") ? "video/3gpp" : "audio/mpeg"; if (!raw.renameTo(to)) throw new IOException(); t = new Thing(kind, null); t.type = type; if (kind.equals("video")) { film = Film.open(to.getPath()); Bitmap f = film != null ? film.pic : New.frame(to.getPath()); if (f == null) try { f = MediaStore.Video.Thumbnails.getThumbnail(getContentResolver(), ContentUris.parseId(u), MediaStore.Video.Thumbnails.MINI_KIND, null); } catch (RuntimeException none) {} t.thumb = Pics.url(f, 320, 24000); } }
                 if (t != null) t.file = to;
             } catch (Exception e) { bad = "Couldn't open that one."; } catch (OutOfMemoryError e) { bad = "That's too much for this phone's memory."; } finally { raw.delete(); }
-            final String b = bad; final Thing got = t; final Bitmap f = face, pic = edit; runOnUiThread(() -> { wait.dismiss(); if (b != null) { to.delete(); say(b); } else if (why == FACE) { newFace = f; profile(); } else if (pic != null) over(new Edit(this, pic, x -> bake(x, to, u == null), () -> {})); else caption(got, u == null); });
+            final String b = bad; final Thing got = t; final Bitmap f = face, pic = edit; final Film.Start v = film; runOnUiThread(() -> { wait.dismiss(); if (b != null) { to.delete(); say(b); } else if (why == FACE) { newFace = f; profile(); } else if (pic != null) over(new Edit(this, pic, false, (q, x) -> bake(x, to, u == null), () -> {})); else if (v != null) film(got, v); else caption(got, u == null); });
         }).start();
+    }
+    /** A video gets the same tools as a picture. */
+    private void film(final Thing t, Film.Start v) {
+        if (v.ms > Film.LONGEST * 1000) { say("Editing works on videos up to " + Film.LONGEST + " seconds."); film(t, null, null); } else over(new Edit(this, v.pic, true, (e, b) -> film(t, e, b), () -> t.file.delete()));
+    }
+    private void film(final Thing t, final Edit e, Bitmap little) {
+        final boolean mark = !posting, some = e != null && e.some(); if (!mark && !some) { caption(t, false); return; } if (little != null) t.thumb = Pics.url(little, 320, 24000);
+        final String who = core.me.optString("name") + AT; final File to = new File(core.out, Util.hex(Curve.random(8))); Film.make(this, t.file, to, e == null ? 0 : e.filter, e == null ? 0 : e.amount, (c, w, h) -> { if (e != null) { c.save(); c.scale((float) w / e.pic.getWidth(), (float) h / e.pic.getHeight()); e.top(c); c.restore(); } if (mark) Pics.stamp(this, c, w, h, who); }, "Making your video", some ? "Cancel" : "Skip", (made, skipped) -> {
+            if (made) { t.file.delete(); t.file = to; t.type = "video/mp4"; } else if (some && skipped) { t.file.delete(); return; } else if (!skipped) say(some ? "This phone can't edit that video, so it goes as it was." : "Couldn't put the watermark on this one."); caption(t, false);
+        });
     }
     /** The edited picture becomes a file. In the envelope it has the watermark; a post only gets one when somebody saves it. */
     private void bake(final Bitmap b, final File to, final boolean shot) {
@@ -191,7 +201,7 @@ public class Main extends Activity implements Core.Screen {
             public int getCount() { return all.size(); } public Object getItem(int i) { return all.get(i); } public long getItemId(int i) { return i; }
             public View getView(int n, View old, ViewGroup p) {
                 JSONObject r = all.get(n), f = r.optJSONObject("from"); String k = r.optString("kind"), s = k.equals("sticker") || !r.has("text") ? Look.kind(k) + (r.has("cap") ? ": " + r.optString("cap") : "") : r.optString("text"); if (r.has("re")) s = "Reply: " + s; Context c = Main.this;
-                TextView name = Look.size(Look.text(c, f.optString("name"), 18, -1, true), 0, Look.WRAP, 1), sub = Look.text(c, s, 14, Look.GREY, false); name.setSingleLine(); sub.setSingleLine(); sub.setEllipsize(android.text.TextUtils.TruncateAt.END); LinearLayout mid = Look.gap(Look.size(Look.box(c, true, Look.size(Look.box(c, false, name, Look.text(c, when(c, r.optLong("ts")), 14, Look.GREY, false)), Look.FILL, Look.WRAP, 0), sub), 0, Look.WRAP, 1), 10, 0, 6, 0);
+                TextView name = Look.size(Look.text(c, Look.name(f, f.optString("name")), 18, -1, true), 0, Look.WRAP, 1), sub = Look.text(c, s, 14, Look.GREY, false); name.setSingleLine(); sub.setSingleLine(); sub.setEllipsize(android.text.TextUtils.TruncateAt.END); LinearLayout mid = Look.gap(Look.size(Look.box(c, true, Look.size(Look.box(c, false, name, Look.text(c, when(c, r.optLong("ts")), 14, Look.GREY, false)), Look.FILL, Look.WRAP, 0), sub), 0, Look.WRAP, 1), 10, 0, 6, 0);
                 View right = k.matches("text|status") ? null : small(k, r.optString("text"), r.optString("thumb")); LinearLayout row = Look.pad(Look.box(c, false, Look.face(c, f, 48), mid, right), 8, 6, 8, 6); row.setMinimumHeight(Look.dp(c, 64)); return row;
             }
         });
@@ -204,7 +214,7 @@ public class Main extends Activity implements Core.Screen {
     /** One thing, or everything that came in one envelope. */
     private void fill() {
         FrameLayout at = (FrameLayout) page; String now = ""; for (JSONObject r : shown) now += r.optString("id") + (r.has("part") ? (int) (r.optDouble("part") * 20) : r.has("lost") ? "l" : "") + r.has("said"); if (at.getChildCount() > 0 && now.equals(drawn)) return; drawn = now; if (sound != null) return; // don't redraw while something plays
-        LinearLayout l = Look.box(this, true); JSONObject f = shown.get(0).optJSONObject("from"); l.addView(Look.row(this, Look.face(this, f, 48), f.optString("name"), when(this, shown.get(0).optLong("ts")), null, null));
+        LinearLayout l = Look.box(this, true); JSONObject f = shown.get(0).optJSONObject("from"); l.addView(Look.row(this, Look.face(this, f, 48), Look.name(f, f.optString("name")), when(this, shown.get(0).optLong("ts")), null, null));
         for (final JSONObject r : shown) {
             l.addView(Look.line(this)); String k = r.optString("kind"); LinearLayout b = Look.pad(Look.box(this, true), 10, 10, 10, 10); b.setGravity(Gravity.CENTER_HORIZONTAL); if (r.has("re")) b.addView(Look.gap((LinearLayout) Look.quote(this, r.optJSONObject("re"), "You", -1), 0, 0, 0, 10)); boolean here = !r.has("part") && !r.has("lost");
             if (k.equals("text")) { TextView t = Look.text(this, r.optString("text"), 20, -1, false); b.addView(t, Look.at(Look.FILL, Look.WRAP, 0)); } else if (k.equals("status")) b.addView(Look.bubble(this, r, 24)); else if (k.equals("sticker")) b.addView(Look.sticker(this, r.optString("text"), 180));
@@ -221,11 +231,15 @@ public class Main extends Activity implements Core.Screen {
     }
     private TextView center(String s) { TextView t = Look.pad(Look.text(this, s, 16, -1, false), 4, 6, 4, 4); t.setGravity(Gravity.CENTER); return t; }
     void save(JSONObject r) {
-        if (!New.maySave(this)) return; if (r.optBoolean("clean") && r.optString("kind").equals("photo")) { // a post has no watermark until somebody saves it
-            final JSONObject p = r; final File f = new File(core.out, "mark"); JSONObject w = core.feed.person(r); final String who = w.optString("name") + "@" + (w.optString("addr").matches("hotlive|experience") ? w.optString("addr") : "shake!!") + ".apk"; say("Saving...");
+        if (!New.maySave(this)) return; if (r.optBoolean("clean") && r.optString("kind").equals("video") && Film.OK) {
+            final JSONObject p = r; final File f = new File(core.out, "mark" + Util.hex(Curve.random(2))); final String who = maker(r); if (over != null) over.rest(true); Film.make(this, new File(r.optString("file")), f, 0, 0, (c, w, h) -> Pics.stamp(this, c, w, h, who), "Saving with the watermark", "Cancel", (made, skipped) -> { if (made) keep(Mesh.o("id", p.optString("id"), "type", "video/mp4", "file", f.getPath())); else if (!skipped) say("Couldn't save it."); f.delete(); if (over != null) over.rest(false); }); return;
+        }
+        if (r.optBoolean("clean") && r.optString("kind").equals("photo")) { // a post has no watermark until somebody saves it
+            final JSONObject p = r; final File f = new File(core.out, "mark"); final String who = maker(r); say("Saving...");
             new Thread(() -> { boolean ok = false; try { Bitmap b = Pics.open(p.optString("file"), 1280); if (b != null) { Pics.write(this, b, f, who); ok = true; } } catch (IOException e) {} catch (OutOfMemoryError e) {} final boolean y = ok; runOnUiThread(() -> { if (y) keep(Mesh.o("id", p.optString("id"), "type", "image/jpeg", "file", f.getPath())); else say("Couldn't save it."); f.delete(); }); }).start(); return;
         } keep(r);
     }
+    private String maker(JSONObject p) { JSONObject w = core.feed.person(p); return w.optString("name") + "@" + (w.optString("addr").matches("hotlive|experience") ? w.optString("addr") : "shake!!") + ".apk"; }
     private void keep(JSONObject r) { String t = r.optString("type"), e = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(t); say(New.save(this, new File(r.optString("file")), t, "shake-" + r.optString("id").substring(0, 6) + (t.equals("image/jpeg") ? ".jpg" : e == null ? "" : "." + e)) ? "Saved to your phone" : "Couldn't save it. Is there an SD card in?"); }
     private void hush() { if (sound != null) { sound.release(); sound = null; } }
     private void play(final JSONObject r) {
@@ -241,10 +255,10 @@ public class Main extends Activity implements Core.Screen {
     // ---------- People ----------
     private View people() {
         final List<String> ids = new ArrayList<String>(); for (Iterator<?> i = core.pals.keys(); i.hasNext(); ) ids.add((String) i.next()); Collections.sort(ids, (a, b) -> { JSONObject p = core.pal(a), q = core.pal(b); int k = (q.optBoolean("asks") ? 1 : 0) - (p.optBoolean("asks") ? 1 : 0); long t = q.optLong("ts") - p.optLong("ts"); return k != 0 ? k : t > 0 ? 1 : t < 0 ? -1 : 0; });
-        LinearLayout l = Look.box(this, true, Look.header(this, "You"), Look.row(this, Look.face(this, core.me, 48), core.me.optString("name"), AT, null, () -> profile()), Look.header(this, "Friends")); if (ids.isEmpty()) l.addView(Look.pad(Look.text(this, "Nobody yet. Go shake someone's phone!", 16, Look.GREY, false), 10, 14, 10, 10));
+        LinearLayout l = Look.box(this, true, Look.header(this, "You"), Look.row(this, Look.face(this, core.me, 48), Look.name(Mesh.o("zero", true), core.me.optString("name")), AT, null, () -> profile()), Look.header(this, "Friends")); if (ids.isEmpty()) l.addView(Look.pad(Look.text(this, "Nobody yet. Go shake someone's phone!", 16, Look.GREY, false), 10, 14, 10, 10));
         for (final String id : ids) {
             JSONObject p = core.pal(id); if (!p.has("name")) continue; boolean here = core.mesh.linkTo(id) != null; String b = p.optString("buddy"), s = p.optBoolean("asks") ? "Wants to send you stuff without shaking" : b.equals("yes") ? "No-shake buddy" : b.equals("asked") ? "Waiting for a yes" : "@" + (p.optString("addr").equals("shake") ? "shake!!" : p.optString("addr")) + ".apk";
-            LinearLayout r = (LinearLayout) Look.row(this, Look.face(this, p, 48), p.optString("name"), s, Look.image(this, here ? R.drawable.presence_online : R.drawable.presence_offline), () -> friend(id)); if (p.optString("status").length() > 0) { LinearLayout m = (LinearLayout) r.getChildAt(1); m.addView(Look.gap(Look.bubble(this, Mesh.o("text", p.optString("status"), "font", p.optString("font"), "color", p.optString("color")), 16), 0, 4, 0, 2)); } l.addView(r); l.addView(Look.line(this));
+            LinearLayout r = (LinearLayout) Look.row(this, Look.face(this, p, 48), Look.name(p, p.optString("name")), s, Look.image(this, here ? R.drawable.presence_online : R.drawable.presence_offline), () -> friend(id)); if (p.optString("status").length() > 0) { LinearLayout m = (LinearLayout) r.getChildAt(1); m.addView(Look.gap(Look.bubble(this, Mesh.o("text", p.optString("status"), "font", p.optString("font"), "color", p.optString("color")), 16), 0, 4, 0, 2)); } l.addView(r); l.addView(Look.line(this));
         }
         return scroll(4, l);
     }
@@ -288,7 +302,7 @@ public class Main extends Activity implements Core.Screen {
     }
     private void hard(float now) { Look.Ask a = asking("How hard to shake"); Object[][] all = {{"Light", 8f}, {"Normal", 12f}, {"Hard", 18f}}; for (final Object[] o : all) a.item(Look.image(this, now == (Float) o[1] ? R.drawable.btn_radio_on : R.drawable.btn_radio_off), (String) o[0], () -> { core.prefs.edit().putFloat("force", (Float) o[1]).commit(); force(); settings(); }); ask(a); }
     private void help() { ask(new Look.Ask(this, R.drawable.ic_dialog_info, "Help").text("1. Both phones join the same Wi-Fi. No Wi-Fi? One phone can share its own, or pick Bluetooth in Settings.\n\n2. Both open SHAKE!! or SHAKE ZERO!!. You'll see your friend's name under Nearby.\n\n3. Put something in the envelope and shake both phones.\n\nDuals: touch a game in Duals, then shake together. Timeline: your posts go to friends when your phones are near each other. Double tap a post to upvote it.\n\nReplies need no shake. To skip shaking for a friend, open People, touch their name, and make them your no-shake buddy.").button("OK", null)); }
-    private void about() { ask(new Look.Ask(this, R.drawable.icon, "SHAKE ZERO!! " + VERSION).text("SHAKE!! for phones from 2009 and up. It sends and receives with everyone who has SHAKE!! on a phone or a Mac.\n\nButtons, icons and letters from Android 2.2 (Apache License 2.0).").button("OK", null)); }
+    private void about() { ask(new Look.Ask(this, R.drawable.icon, "SHAKE ZERO!! " + VERSION).text("SHAKE!! for phones from 2009 and up. It sends and receives with everyone who has SHAKE!! on a phone or a Mac.\n\nButtons, icons and letters from Android 2.2 (Apache License 2.0). Videos are made with FFmpeg (LGPL 2.1, ffmpeg.org) and OpenH264 by Cisco (BSD).").button("OK", null)); }
     private void terms(final boolean first) {
         String s; try { InputStream i = getAssets().open("terms.txt"); s = Util.read(i); i.close(); } catch (IOException e) { throw new IllegalStateException(e); } Look.Ask a = asking("Terms and conditions"); ScrollView v = new ScrollView(this); v.addView(Look.pad(Look.text(this, s, 14, -1, false), 14, 8, 14, 12)); v.setLayoutParams(Look.at(Look.FILL, Look.WRAP, 0)); a.view(v);
         if (first) ask(a.button("I agree", () -> { core.prefs.edit().putInt("terms", 1).commit(); if (core.ready()) go(tab); else hello(); }).button("No, close", () -> finish()).firm()); else ask(a.button("OK", null));

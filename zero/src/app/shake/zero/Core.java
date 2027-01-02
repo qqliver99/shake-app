@@ -75,8 +75,8 @@ class Core implements Mesh.On {
     static void put(JSONObject o, String k, Object v) { try { if (v == null) o.remove(k); else o.put(k, v); } catch (JSONException ignored) {} }
 
     // ---------- what the other phones do ----------
-    public void near() { redraw(); }
-    public JSONObject card() { return Mesh.o("name", me.optString("name"), "addr", "shake", "pic", me.optString("pic"), "hue", me.optInt("hue"), "status", me.optString("status"), "font", Mesh.font(me.optString("font")), "color", Mesh.color(me.optString("color"))); }
+    public void near() { for (JSONObject w : mesh.near()) { JSONObject p = pal(w.optString("id")); if (p != null && w.optBoolean("zero") && !p.optBoolean("zero")) { put(p, "zero", true); savePals(); } } redraw(); }
+    public JSONObject card() { return Mesh.o("zero", true, "name", me.optString("name"), "addr", "shake", "pic", me.optString("pic"), "hue", me.optInt("hue"), "status", me.optString("status"), "font", Mesh.font(me.optString("font")), "color", Mesh.color(me.optString("color"))); }
     JSONObject pal(String id) { return pals.optJSONObject(id); }
     public String secret(String id) { JSONObject p = pal(id); return p == null ? null : Thing.str(p, "k"); }
     public void secret(String id, String s) { JSONObject p = pal(id); if (p == null) put(pals, id, p = new JSONObject()); put(p, "k", s); savePals(); }
@@ -121,7 +121,7 @@ class Core implements Mesh.On {
     public void receive(JSONObject from, String x, String g, boolean direct, JSONObject i) {
         String file = Thing.str(i, "file"); i.remove("file");
         if (from == null || has(x)) { if (file != null) { if (files.remove(file) != null) new File(in, file).delete(); else wants.put(file, new JSONObject()); } if (from != null) mesh.got(from.optString("id"), x); return; } // refused, or sent twice after a dropped link
-        JSONObject who = new JSONObject(); for (String k : new String[]{"id", "name", "addr", "pic", "hue"}) put(who, k, from.opt(k));
+        JSONObject who = new JSONObject(); for (String k : new String[]{"id", "name", "addr", "pic", "hue", "zero"}) put(who, k, from.opt(k));
         if (i.optString("kind").equals("status") && !i.has("re")) { put(from, "status", i.opt("text")); put(from, "font", i.opt("font")); put(from, "color", i.opt("color")); } remember(from);
         JSONObject r = i; put(r, "id", x); put(r, "g", g); put(r, "from", who); put(r, "ts", System.currentTimeMillis()); if (shown) buzz(120);
         if (file == null) { keep(r); return; }

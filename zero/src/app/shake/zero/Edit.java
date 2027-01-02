@@ -7,24 +7,23 @@ import android.view.*;
 import android.widget.*;
 import java.util.*;
 
-/** Text, drawing and filters on a picture, before it goes anywhere. */
+/** Text, drawing and filters on a picture or a video, before it goes anywhere. */
 class Edit extends Over {
-    interface Done { void done(Bitmap b); }
-    private static final String[] NAMES = {"None", "Golden", "Faded", "Pop", "Moody", "Film", "Rosy", "Frost", "Dusk", "Noir"};
-    // colour, contrast, light, red, green, blue, lift, and how dark the corners get
-    private static final float[][] LOOKS = {null, {1.25f, 1.05f, 1.05f, 1.15f, 1.02f, .82f, 0, 0}, {.8f, .72f, 1.05f, 1, .98f, 1.05f, 22, 0}, {1.7f, 1.18f, 1, 1, 1, 1, 0, 0}, {.75f, 1.2f, .92f, .8f, .97f, 1.03f, 0, .5f}, {.8f, 1.05f, 1, 1.1f, 1, .84f, 10, .35f}, {1.1f, 1, 1.05f, 1.14f, .94f, 1.06f, 0, 0}, {.85f, 1.05f, 1.06f, .87f, 1.01f, 1.18f, 0, 0}, {1.2f, 1.08f, 1, 1.03f, .84f, 1.14f, 0, .35f}, {0, 1.35f, 1, 1, 1, 1, 0, .45f}};
+    interface Done { void done(Edit e, Bitmap b); }
+    private static String[] names;
     static final String[] COLORS = {"#ffffff", "#1a1208", "#e5133f", "#ff7a00", "#ffd400", "#19b35a", "#19c5d1", "#0a5bd6", "#8a3ffc", "#ff5fa8"};
     private static class Stroke { Path p = new Path(); int color; float x, y; boolean dot = true; } private static class Words { String s, font = "system", color = "#ffffff"; float x = .5f, y = .5f, size = 1; StaticLayout l; }
 
-    private final Bitmap pic; private final int W, H; private final Done done; private final Runnable quit; private int filter; private Bitmap shown; private String mode = ""; private int pen = Color.parseColor(COLORS[2]); private final List<Stroke> strokes = new ArrayList<Stroke>(); private final List<Words> words = new ArrayList<Words>(); private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    final Bitmap pic; private final int W, H; private final Done done; private final Runnable quit; private final boolean film; int filter, amount = 100; private Bitmap shown; private Bitmap[] chips; private String mode = ""; private int pen = Color.parseColor(COLORS[2]); private final List<Stroke> strokes = new ArrayList<Stroke>(); private final List<Words> words = new ArrayList<Words>(); private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Board board; private final FrameLayout tools; private final List<Button> tabs = new ArrayList<Button>();
 
-    Edit(Main m, Bitmap pic, Done done, Runnable quit) {
-        super(m); this.pic = pic; this.done = done; this.quit = quit; W = pic.getWidth(); H = pic.getHeight(); board = new Board(); tools = new FrameLayout(m); TextView t = Look.pad(Look.text(m, "Edit picture", 14, -1, true), 6, 0, 6, 1); t.setShadowLayer(3, 0, 0, 0xbb000000); t.setGravity(Gravity.CENTER_VERTICAL); t.setBackgroundResource(R.drawable.title_bar); Look.pad(t, 6, 0, 6, 1);
+    /** film: the picture is the first frame of a video, and what's made here goes on all of it. */
+    Edit(Main m, Bitmap pic, boolean film, Done done, Runnable quit) {
+        super(m); if (names == null) names = Film.names(); this.film = film; this.pic = pic; this.done = done; this.quit = quit; W = pic.getWidth(); H = pic.getHeight(); board = new Board(); tools = new FrameLayout(m); TextView t = Look.pad(Look.text(m, film ? "Edit video" : "Edit picture", 14, -1, true), 6, 0, 6, 1); t.setShadowLayer(3, 0, 0, 0xbb000000); t.setGravity(Gravity.CENTER_VERTICAL); t.setBackgroundResource(R.drawable.title_bar); Look.pad(t, 6, 0, 6, 1);
         LinearLayout low = Look.box(m, false); String[] n = {"Text", "Draw", "Filters", "Next"}; Runnable[] go = {() -> { mode(""); write(null); }, () -> mode(mode.equals("draw") ? "" : "draw"), () -> mode(mode.equals("filter") ? "" : "filter"), () -> finish()}; for (int i = 0; i < 4; i++) { Button b = Look.button(m, n[i], go[i]); tabs.add(b); low.addView(b, Look.at(0, Look.WRAP, 1)); } low.setBackgroundResource(R.drawable.bottom_bar); Look.pad(low, 4, 5, 4, 1);
         addView(Look.box(m, true, Look.size(t, Look.FILL, 25, 0), Look.size(board, Look.FILL, 0, 1), Look.size(tools, Look.FILL, Look.WRAP, 0), Look.size(low, Look.FILL, Look.WRAP, 0)), new LayoutParams(Look.FILL, Look.FILL));
     }
-    @Override void back() { if (mode.length() > 0) { mode(""); return; } m.ask(new Look.Ask(m, R.drawable.ic_dialog_alert, "Throw this picture away?").button("Throw away", () -> { m.over(null); quit.run(); }).button("Keep editing", null)); }
+    @Override void back() { if (mode.length() > 0) { mode(""); return; } m.ask(new Look.Ask(m, R.drawable.ic_dialog_alert, film ? "Throw this video away?" : "Throw this picture away?").button("Throw away", () -> { m.over(null); quit.run(); }).button("Keep editing", null)); }
 
     // ---------- the tools ----------
     private void mode(String s) {
@@ -32,7 +31,8 @@ class Edit extends Over {
         if (s.equals("draw")) { LinearLayout l = colors(m, c -> { pen = Color.parseColor(c); }); Button u = Look.button(m, "Undo", () -> { if (!strokes.isEmpty()) { strokes.remove(strokes.size() - 1); board.invalidate(); } }); u.setTextSize(14); tools.addView(Look.pad(Look.box(m, false, Look.size(l, 0, Look.WRAP, 1), Look.size(u, 64, 44, 0)), 4, 2, 4, 2)); }
         if (s.equals("filter")) {
             HorizontalScrollView h = new HorizontalScrollView(m); h.setHorizontalScrollBarEnabled(false); LinearLayout l = Look.pad(Look.box(m, false), 2, 4, 2, 2); int side = Look.dp(m, 54); Bitmap small = Pics.square(pic, side);
-            for (int i = 0; i < NAMES.length; i++) { final int n = i; Bitmap b = Bitmap.createBitmap(side, side, Bitmap.Config.RGB_565); look(new Canvas(b), small, i, side, side); ImageView v = Look.image(m, 0); v.setImageBitmap(b); TextView t = Look.text(m, NAMES[i], 12, i == filter ? Line.ON : -1, i == filter); t.setGravity(Gravity.CENTER); LinearLayout c = Look.pad(Look.box(m, true, Look.size(v, 54, 54, 0), t), 4, 4, 4, 2); c.setBackgroundResource(R.drawable.list_selector_background); Look.pad(c, 4, 4, 4, 2); c.setContentDescription(NAMES[i]); c.setOnClickListener(x -> { filter = n; shown = null; board.invalidate(); final int at = h.getScrollX(); mode("filter"); tools.getChildAt(0).post(() -> tools.getChildAt(0).scrollTo(at, 0)); }); l.addView(c, Look.at(Look.dp(m, 64), Look.WRAP, 0)); } h.addView(l); tools.addView(h);
+            if (chips == null) chips = new Bitmap[names.length];
+            for (int i = 0; i < names.length; i++) { final int n = i; if (chips[i] == null) chips[i] = Film.look(small, i, 100, side, side); Bitmap b = chips[i]; ImageView v = Look.image(m, 0); v.setImageBitmap(b); TextView t = Look.text(m, names[i], 12, i == filter ? Line.ON : -1, i == filter); t.setGravity(Gravity.CENTER); LinearLayout c = Look.pad(Look.box(m, true, Look.size(v, 54, 54, 0), t), 4, 4, 4, 2); c.setBackgroundResource(R.drawable.list_selector_background); Look.pad(c, 4, 4, 4, 2); c.setContentDescription(names[i]); c.setOnClickListener(x -> { filter = n; shown = null; board.invalidate(); final int at = h.getScrollX(); mode("filter"); final View z = ((LinearLayout) tools.getChildAt(0)).getChildAt(0); z.post(() -> z.scrollTo(at, 0)); }); l.addView(c, Look.at(Look.dp(m, 64), Look.WRAP, 0)); } h.addView(l); LinearLayout all = Look.box(m, true, h); if (filter > 0) { SeekBar k = new SeekBar(m); k.setMax(90); k.setProgress(amount - 10); k.setContentDescription("How much"); k.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() { public void onProgressChanged(SeekBar x, int v, boolean me) {} public void onStartTrackingTouch(SeekBar x) {} public void onStopTrackingTouch(SeekBar x) { amount = x.getProgress() + 10; shown = null; board.invalidate(); } }); all.addView(Look.pad(Look.box(m, false, Look.text(m, "Less", 12, -1, false), Look.size(k, 0, Look.WRAP, 1), Look.text(m, "More", 12, -1, false)), 10, 2, 10, 4)); } tools.addView(all);
         }
     }
     interface Pick { void pick(String s); }
@@ -49,27 +49,24 @@ class Edit extends Over {
     private void type(TextPaint t, String font) { t.setTypeface(font.equals("wide") ? Typeface.create(Typeface.MONOSPACE, Typeface.BOLD) : Look.font(m, true)); t.setTextScaleX(font.equals("classic") ? .8f : 1); }
 
     // ---------- drawing it all ----------
-    /** The picture through a filter. */
-    private static void look(Canvas c, Bitmap b, int filter, float w, float h) {
-        Paint p = new Paint(Paint.FILTER_BITMAP_FLAG); float[] f = LOOKS[filter]; if (f != null) { ColorMatrix k = new ColorMatrix(); k.setSaturation(f[0]); float s = f[1] * f[2], o = 128 * (1 - f[1]) * f[2] + f[6]; k.postConcat(new ColorMatrix(new float[]{s * f[3], 0, 0, 0, o, 0, s * f[4], 0, 0, o, 0, 0, s * f[5], 0, o, 0, 0, 0, 1, 0})); p.setColorFilter(new ColorMatrixColorFilter(k)); } c.drawBitmap(b, null, new RectF(0, 0, w, h), p);
-        if (f != null && f[7] > 0) { Paint e = new Paint(Paint.DITHER_FLAG); e.setShader(new RadialGradient(w / 2, h / 2, (float) Math.hypot(w, h) / 2, new int[]{0, 0, Math.round(f[7] * 255) << 24}, new float[]{0, .5f, 1}, Shader.TileMode.CLAMP)); c.drawRect(0, 0, w, h, e); }
-    }
+    /** Is there anything to add? */
+    boolean some() { return filter > 0 || !strokes.isEmpty() || !words.isEmpty(); }
     /** Drawings and text, in the picture's own measures. */
-    private void top(Canvas c) {
+    void top(Canvas c) {
         float u = Math.min(W, H); p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND); p.setStrokeWidth(u * .022f); for (Stroke s : strokes) { p.setColor(s.color); if (s.dot) c.drawPoint(s.x, s.y, p); else c.drawPath(s.p, p); }
         for (Words w : words) { layout(w); c.save(); c.translate(w.x * W - w.l.getWidth() / 2f, w.y * H - w.l.getHeight() / 2f); w.l.draw(c); c.restore(); }
     }
     private void layout(Words w) { if (w.l != null) return; float u = Math.min(W, H); TextPaint t = new TextPaint(Paint.ANTI_ALIAS_FLAG); type(t, w.font); t.setColor(Color.parseColor(w.color)); t.setTextSize(u * .1f * w.size); t.setShadowLayer(u * .008f, 0, u * .004f, w.color.equals("#1a1208") ? 0x99ffffff : 0xcc000000); w.l = new StaticLayout(w.s, t, Math.round(W * .94f), Layout.Alignment.ALIGN_CENTER, 1, 0, false); }
     private void finish() {
         m.ask(new Look.Ask(m, R.drawable.ic_dialog_info, "One moment...").text("Getting it ready.").firm());
-        new Thread(() -> { Bitmap o; try { o = Bitmap.createBitmap(W, H, Bitmap.Config.RGB_565); Canvas c = new Canvas(o); look(c, pic, filter, W, H); top(c); } catch (OutOfMemoryError e) { o = null; } final Bitmap b = o; m.runOnUiThread(() -> { m.over(null); done.done(b); }); }).start();
+        final boolean half = film; new Thread(() -> { Bitmap o; try { int w = half ? Math.min(W, 320) : W, h = Math.max(1, H * w / W); o = Film.look(pic, filter, amount, w, h); Canvas c = new Canvas(o); c.scale((float) w / W, (float) h / H); top(c); } catch (OutOfMemoryError e) { o = null; } final Bitmap b = o; m.runOnUiThread(() -> { m.over(null); done.done(this, b); }); }).start(); // for a video, this is its little picture
     }
     private class Board extends View {
         private float k = 1, ox, oy, sx, sy; private Stroke now; private Words held; private boolean moved;
         Board() { super(m); }
         @Override protected void onSizeChanged(int w, int h, int a, int b) { shown = null; }
         @Override protected void onDraw(Canvas c) {
-            int w = getWidth(), h = getHeight(); k = Math.min((float) w / W, (float) h / H); int a = Math.max(1, Math.round(W * k)), b = Math.max(1, Math.round(H * k)); ox = (w - a) / 2f; oy = (h - b) / 2f; if (shown == null) { shown = Bitmap.createBitmap(a, b, Bitmap.Config.RGB_565); look(new Canvas(shown), pic, filter, a, b); }
+            int w = getWidth(), h = getHeight(); k = Math.min((float) w / W, (float) h / H); int a = Math.max(1, Math.round(W * k)), b = Math.max(1, Math.round(H * k)); ox = (w - a) / 2f; oy = (h - b) / 2f; if (shown == null) { shown = Film.look(pic, filter, amount, a, b); }
             c.drawBitmap(shown, ox, oy, null); c.save(); c.translate(ox, oy); c.clipRect(0, 0, a, b); c.scale(k, k); top(c); c.restore();
         }
         @Override public boolean onTouchEvent(MotionEvent e) {

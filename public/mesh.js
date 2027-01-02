@@ -63,7 +63,7 @@ export class Mesh {
     if (m.t === 'hello' || m.t === 'profile') {
       const id = m.t === 'hello' ? String(m.id) : l.who?.id;
       if (!/^[0-9a-f]{16}$/.test(id) || id === this.id) return;
-      l.who = { id, name: cleanName(m.name) || 'Someone', addr: cleanAddr(m.addr), pic: cleanPic(m.pic), hue: Math.abs(Math.trunc(Number(m.hue) || 0)) % 6, status: cleanStatus(m.status), font: cleanFont(m.font), color: cleanColor(m.color) };
+      l.who = { id, name: cleanName(m.name) || 'Someone', addr: cleanAddr(m.addr), pic: cleanPic(m.pic), hue: Math.abs(Math.trunc(Number(m.hue) || 0)) % 6, status: cleanStatus(m.status), font: cleanFont(m.font), color: cleanColor(m.color), ...(m.zero === true && { zero: true }) };
       if (m.t === 'profile') return;
       l.replies = m.replies === 1; // an older SHAKE!! only takes replies with a shake
       this.near();

@@ -59,6 +59,10 @@ test('a hello that arrives before our side is ready is not lost', async () => {
   const a = phone('Ned'), b = phone('Oz'); await a.m.start(); await b.m.start(); a.peers.set('Oz', b); b.peers.set('Ned', a);
   a.m.fromNative('up', 'Oz'); await wait(50); b.m.fromNative('up', 'Ned'); await wait(50); await friends(a, b);
 });
+test('someone on SHAKE ZERO!! is known as one, and nobody else is', async () => {
+  const a = phone('Zia'), b = phone('Ola'); const card = a.m.card.bind(a.m); a.m.card = () => ({ ...card(), zero: true }); await a.m.start(); await b.m.start(); await link(a, b);
+  assert.equal(b.m.links.get('Zia').who.zero, true); assert.ok(!('zero' in a.m.links.get('Ola').who));
+});
 test('the address sets how close you must be, and the stricter one wins', async () => {
   const [a, b] = await two('Pip', 'Quin'); await friends(a, b);
   const tryAt = async (x, y, signal) => { a.addr = x; b.addr = y; for (const [p, o] of [[a, 'Quin'], [b, 'Pip']]) { const l = p.m.links.get(o); l.reads = []; if (signal) p.m.fromNative('range', o, signal); } shake(a, b); await wait(60); const ok = !!a.has('match') && !!b.has('match'); await wait(ok ? 0 : 2600); return ok || [a, b].some(p => p.has(m => m.why === 'far')) && 'far'; };

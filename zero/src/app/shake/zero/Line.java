@@ -27,18 +27,19 @@ class Line extends LinearLayout {
     }
     private String name(JSONObject p) { String n = feed.person(p).optString("name"); return n.length() == 0 ? "them" : n; }
     String title(JSONObject p) { return Feed.mine(p) ? "You" : name(p); }
+    CharSequence tagged(JSONObject p) { return Feed.mine(p) ? "You" : Look.name(feed.person(p), name(p)); }
     private void update() { List<String> n = m.core.mesh.close(); if (n.isEmpty()) { m.say("No friend nearby. Get close, with SHAKE!! open on both phones."); return; } for (String id : n) feed.sync(id, true); feed.pull(); }
     private String drawn = "";
     void draw() {
         if (refill != null && talk.isShowing()) refill.run(); StringBuilder s = new StringBuilder(); for (String id : m.core.mesh.close()) { JSONObject p = m.core.pal(id); if (p != null) s.append(s.length() > 0 ? ", " : "").append(p.optString("name")); }
         near.setText(s.length() > 0 ? "Near " + s : "Get near a friend to get their posts"); dot.setImageResource(s.length() > 0 ? R.drawable.presence_online : R.drawable.presence_offline);
-        all = feed.all(); none.setVisibility(all.isEmpty() ? VISIBLE : GONE); StringBuilder now = new StringBuilder(s); for (JSONObject p : all) now.append(p.optString("id")).append(p.has("file")).append(feed.view(p)).append(feed.my(p)).append(name(p)).append(ago(p)); if (!now.toString().equals(drawn)) { drawn = now.toString(); cards.notifyDataSetChanged(); }
+        all = feed.all(); none.setVisibility(all.isEmpty() ? VISIBLE : GONE); StringBuilder now = new StringBuilder(s); for (JSONObject p : all) now.append(p.optString("id")).append(p.has("file")).append(feed.view(p)).append(feed.my(p)).append(name(p)).append(feed.person(p).opt("zero")).append(ago(p)); if (!now.toString().equals(drawn)) { drawn = now.toString(); cards.notifyDataSetChanged(); }
     }
     static String ago(JSONObject p) { long t = (System.currentTimeMillis() - p.optLong("ts")) / 60000; return t < 1 ? "now" : t < 60 ? t + "m" : t < 1440 ? t / 60 + "h" : t / 1440 + "d"; }
 
     // ---------- a post ----------
     private View card(final JSONObject p) {
-        String k = p.optString("kind"); TextView n = Look.size(Look.text(m, title(p), 18, -1, true), 0, Look.WRAP, 1); n.setSingleLine(); ImageView more = Look.image(m, R.drawable.ic_btn_round_more); more.setContentDescription("More"); more.setScaleType(ImageView.ScaleType.CENTER); more.setBackgroundResource(R.drawable.list_selector_background); more.setOnClickListener(v -> more(p));
+        String k = p.optString("kind"); TextView n = Look.size(Look.text(m, tagged(p), 18, -1, true), 0, Look.WRAP, 1); n.setSingleLine(); ImageView more = Look.image(m, R.drawable.ic_btn_round_more); more.setContentDescription("More"); more.setScaleType(ImageView.ScaleType.CENTER); more.setBackgroundResource(R.drawable.list_selector_background); more.setOnClickListener(v -> more(p));
         LinearLayout head = Look.box(m, false, Look.face(m, feed.person(p), 36), Look.gap(n, 8, 0, 4, 0), Look.text(m, ago(p), 14, Look.GREY, false), Look.size(more, 44, 44, 0)); head.setBackgroundResource(R.drawable.dark_header); Look.pad(head, 6, 3, 2, 3); LinearLayout l = Look.box(m, true, head);
         View b; if (k.equals("text")) b = Look.size(Look.pad(Look.text(m, p.optString("text"), 18, -1, false), 10, 10, 10, 6), Look.FILL, Look.WRAP, 0); else if (k.equals("status") || k.equals("sticker")) { LinearLayout c = Look.box(m, true, k.equals("status") ? Look.bubble(m, p, 22) : Look.sticker(m, p.optString("text"), 130)); c.setGravity(Gravity.CENTER_HORIZONTAL); b = Look.pad(c, 10, 12, 10, 8); } else b = picture(p);
         b.setOnTouchListener(taps(p, k.equals("photo") || k.equals("video") ? () -> watch(p) : null)); l.addView(b); if (p.has("cap")) l.addView(Look.pad(Look.text(m, p.optString("cap"), 16, -1, false), 10, 6, 10, 2)); JSONObject st = Feed.sub(feed.view(p), "stickers");
@@ -75,7 +76,7 @@ class Line extends LinearLayout {
     LinearLayout acts(final JSONObject p, boolean side) {
         final JSONObject v = feed.view(p), my = feed.my(p); final int vote = my.optInt("vote"); String st = my.optString("sticker"); boolean like = my.optBoolean("like"); LinearLayout l = Look.box(m, side); l.setLayoutParams(Look.at(side ? Look.WRAP : Look.FILL, Look.WRAP, 0));
         l.addView(act(R.drawable.ic_menu_move_up, "Upvote", count(v.optInt("up")), vote > 0, side, () -> feed.vote(p, vote > 0 ? 0 : 1))); l.addView(act(R.drawable.ic_menu_move_down, "Downvote", count(v.optInt("down")), vote < 0, side, () -> feed.vote(p, vote < 0 ? 0 : -1)));
-        l.addView(st.length() > 0 ? press(Look.sticker(m, st, side ? 27 : 30), null, "Your sticker", side, () -> react(p)) : act(R.drawable.emotion_icon_00, "React with a sticker", "", false, side, () -> react(p)));
+        l.addView(st.length() > 0 ? press(Look.sticker(m, st, side ? 27 : 30), null, "Your sticker", side, () -> react(p)) : act(side ? R.drawable.emotion_icon_04 : R.drawable.emotion_icon_00, "React with a sticker", "", false, side, () -> react(p)));
         l.addView(act(R.drawable.ic_menu_start_conversation, "Comments", count(v.optInt("said")), false, side, () -> comments(p))); l.addView(act(R.drawable.ic_vibrate, "SHAKE LIKE!!", count(v.optInt("likes")), like, side, () -> askLike(p))); if (side) l.addView(act(R.drawable.ic_menu_save, "Save", "", false, true, () -> m.save(p))); return l;
     }
     /** Two quick taps upvote. One waits a moment first, to be sure it isn't half of two. */

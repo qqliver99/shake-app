@@ -103,7 +103,9 @@ const BEST = { solo: 'discoBest', colour: 'colourBest', says: 'saysBest' }; // t
 const HINT = () => BEST[dualPick] ? T('{0} is loaded. Shake to start!', T(GAMES[dualPick][0])) : dualPick ? T('{0} is loaded. Shake together to start!', T(GAMES[dualPick][0])) : !items.length ? T('Put something in the envelope, or just shake to receive.') : readying() ? T('Getting it ready… {0}%', Math.round(readying().up * 100)) : items.every(i => i.to) ? T('Loaded! Shake with {0} to reply.', items[0].toName) : me.addr === 'experience' ? T('Loaded! Now shake both phones.') : T('Loaded! Get close and shake both phones.');
 const say = (s, ms = 3500) => { $('say').textContent = s || HINT(); clearTimeout(sayT); if (s) sayT = setTimeout(() => say(), ms); };
 const face = (w, cls = '') => { const pic = cleanPic(w.pic), f = el('div', { className: 'face ' + cls }, pic ? el('img', { src: pic, alt: '' }) : (w.name || '?')[0].toUpperCase()); f.style.background = HUES[w.hue] || HUES[0]; return f; };
-if (desk) desk.face = face;
+// A tiny tag for friends whose app is SHAKE ZERO!!, which says so in its hello.
+const tag = w => w.zero ? el('em', { className: 'zeroTag' }, T('a zero user')) : '';
+if (desk) { desk.face = face; desk.tag = tag; }
 
 // ---------- connection ----------
 let ws, mesh, geo = null, maxFile = 50 * 1048576, retry = 0;
@@ -140,9 +142,9 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) awak
 const awake = () => navigator.wakeLock?.request('screen').catch(() => {});
 
 let lastRadio = null, someone = false, cantLook = false, radioOff = false, shown = true; // shown: is the app on screen (Android only)
-const remember = w => { pals[w.id] = { ...pals[w.id], name: w.name, hue: w.hue, status: w.status, font: w.font, color: w.color, addr: w.addr, pic: w.pic, ts: Date.now() }; save('pals', pals); drawPeople(); };
+const remember = w => { pals[w.id] = { ...pals[w.id], name: w.name, hue: w.hue, status: w.status, font: w.font, color: w.color, addr: w.addr, pic: w.pic, zero: w.zero, ts: Date.now() }; save('pals', pals); drawPeople(); };
 const on = {
-  near(m) { desk?.near([...mesh.links.values()].filter(l => l.who).map(l => l.who)); if (radioOff) return; if (m.n > 0 && !someone) soft('link'); someone = m.n > 0; $('net').hidden = m.n > 0; $('net').textContent = T('Looking for phones nearby…'); },
+  near(m) { desk?.near([...mesh.links.values()].filter(l => l.who).map(l => l.who)); for (const { who } of mesh.links.values()) if (who?.zero && pals[who.id] && !pals[who.id].zero) { pals[who.id].zero = true; changedPals(); } if (radioOff) return; if (m.n > 0 && !someone) soft('link'); someone = m.n > 0; $('net').hidden = m.n > 0; $('net').textContent = T('Looking for phones nearby…'); },
   radio(m) { lastRadio = m; radioOff = !m.ok; cantLook = m.fix === 'allow'; $('net').hidden = m.ok; if (m.ok) mesh.near(); else if (m.fix === 'allow') $('net').hidden = true; // no message for this: the phone's own pop-up asks, and shaking asks again
     else if (m.fix !== 'location') $('net').textContent = T(m.text);
     else if (!$('locate')) $('net').replaceChildren(el('button', { id: 'locate', onclick: () => native.locate() }, T(m.text))); },
@@ -184,7 +186,7 @@ const on = {
   meet(m) {
     calmStage(); buzz([40, 40, 40]); play('meet');
     sheet(face(m.who, 'xl'), el('h2', { style: 'text-align:center;margin-top:14px' }, T('Is this {0}?', m.who.name)),
-      el('p', { className: 'addr', style: 'text-align:center' }, address(m.who)),
+      el('p', { className: 'addr', style: 'text-align:center' }, address(m.who), ' ', tag(m.who)),
       el('p', {}, T('You only check once. After that, shakes go straight through.')),
       el('div', { className: 'row' },
         el('button', { onclick: () => { send({ t: 'answer', yes: false }); closeSheet(); } }, T('No')),
@@ -441,7 +443,7 @@ const buddySay = (id, p, say) => { p.letIn = say === 'yes'; delete p.asks; send(
 // Everything you can do with one friend, so the list itself stays short.
 function palSheet(id, p) {
   const then = f => () => { closeSheet(); f(); }, part = (t, say, f) => el('div', { className: 'palPart' }, el('span', {}, t), el('button', { className: 'plain', onclick: then(f) }, say));
-  sheet(el('div', { className: 'who' }, face(p), el('span', {}, address(p))),
+  sheet(el('div', { className: 'who' }, face(p), el('span', {}, address(p), ' ', tag(p))),
     mesh && !p.buddy && el('button', { className: 'big', id: 'addBuddy', onclick: () => {
       if (Object.values(pals).filter(k => k.buddy).length >= MAX_BUDDIES) return toast(T('You can have {0} no-shake buddies. Remove one first.', MAX_BUDDIES));
       closeSheet(); p.buddy = 'asked'; send({ t: 'buddy', id, say: 'ask' }); changedPals();
@@ -471,7 +473,7 @@ const feed = native && new Feed({
   },
 });
 const person = p => p.mine || p.by === mesh?.id ? me : { ...p.from, ...pals[p.by] };
-const tl = feed && createTimeline({ feed, icon, face, address, sheet, closeSheet, toast, paintStatus, buzz, newPost, keepFile, person });
+const tl = feed && createTimeline({ feed, icon, face, tag, address, sheet, closeSheet, toast, paintStatus, buzz, newPost, keepFile, person });
 // Posts have no watermark; the copy that gets saved does. A video is recorded again for that, so it takes as long as it plays.
 async function keepFile(p) {
   const name = `shake-${p.id.slice(0, 6)}`, who = address(person(p)); if (!p.clean) return saveBlob(p.blob, name);
@@ -572,7 +574,7 @@ function addDrop(g, rec, src, waiting, solo) {
   if (dropped !== g) {
     closeDrop(); dropped = g; $('drop').classList.toggle('solo', !!solo);
     const still = waiting?.thumb || rec.kind === 'photo' && src, back = solo && el('div', { className: 'reelBack' }); if (back && still) back.style.backgroundImage = `url(${still})`;
-    $('drop').replaceChildren(back || '', el('div', { className: 'mail', ariaHidden: 'true' }, el('i')), el('h2', {}, T('From {0}!', rec.from.name)), el('div', { className: 'row addr', style: 'align-items:center;margin:0' }, face(rec.from), address(rec.from)),
+    $('drop').replaceChildren(back || '', el('div', { className: 'mail', ariaHidden: 'true' }, el('i')), el('h2', {}, T('From {0}!', rec.from.name)), el('div', { className: 'row addr', style: 'align-items:center;margin:0' }, face(rec.from), el('span', {}, address(rec.from), ' ', tag(rec.from))),
       el('div', { id: 'dropped' }), solo ? el('button', { id: 'dropOk', className: 'round', ariaLabel: T('Close'), onclick: closeDrop }, '×') : el('button', { id: 'dropOk', onclick: closeDrop }, T('Nice')));
     $('drop').hidden = false;
   }
@@ -589,14 +591,14 @@ async function drawStuff() {
   $('stuff').replaceChildren(...(all.length ? all.map(r => {
     let src; if (r.blob) urls.push(src = URL.createObjectURL(r.blob));
     return el('div', { className: 'card' },
-      el('div', { className: 'who' }, face(r.from), el('span', {}, address(r.from)), el('time', {}, new Date(r.ts).toLocaleString(lang(), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))),
+      el('div', { className: 'who' }, face(r.from), el('span', {}, address(r.from), ' ', tag(r.from)), el('time', {}, new Date(r.ts).toLocaleString(lang(), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))),
       media(r, src), r.cap && el('p', { className: 'cap' }, r.cap), r.said && el('div', { className: 'youSaid' }, el('small', {}, T('You replied')), r.said.kind === 'sticker' ? sticker(r.said.text) : paintStatus(el('div', { className: 'status small' }, r.said.text), r.said)), el('div', { className: 'row' }, r.blob && saveBtn(r), pals[r.from.id] && replyBtn(r), el('button', { className: 'plain', onclick: async () => { await stuff('readwrite', s => s.delete(r.id)); drawStuff(); } }, T('Delete'))));
   }) : [el('p', {}, T('Nothing yet. Everything friends shake to you is kept here, on this phone.'))]));
 }
 
 // ---------- people ----------
 const profile = () => send({ t: 'profile', name: me.name, addr: me.addr, pic: me.pic, hue: me.hue, status: me.status, font: me.font, color: me.color });
-const named = (w, more) => el('span', { className: 'named' }, el('b', {}, w.name || '?'), el('small', {}, ADDRESSES[cleanAddr(w.addr)].at, more && el('em', {}, more)));
+const named = (w, more) => el('span', { className: 'named' }, el('b', {}, w.name || '?'), el('small', {}, ADDRESSES[cleanAddr(w.addr)].at, ' ', tag(w), more && el('em', {}, more)));
 function drawPeople() {
   const list = Object.entries(pals).sort(([, a], [, b]) => !!b.asks - !!a.asks || b.ts - a.ts); // someone waiting for an answer comes first
   $('people').replaceChildren(list.length ? el('div', { className: 'card pals' }, ...list.map(([id, p]) => el('div', { className: 'pal' },

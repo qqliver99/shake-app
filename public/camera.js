@@ -1,4 +1,5 @@
 // The camera, and the editor for drawing, text and filters.
+import { FILTERS, painter } from './filters.js';
 import { el, fontRow, colorRow, stickerBtns } from './ui.js';
 import { STICKERS, stickerUrl } from './stickers.js';
 import { FONTS, CAPTION_MAX } from './names.js';
@@ -6,20 +7,6 @@ import { buzz, play, soft, hush, render } from './sounds.js';
 import { T } from './lang.js';
 
 export const MAX_RECORD = 30, MAX_EDIT = 60;
-// css: the main look. tint: [blend mode, colour, strength]. edge: darkness of the corners.
-export const FILTERS = [
-  { name: 'None' },
-  { name: 'Golden', css: 'saturate(1.25) contrast(1.05) brightness(1.05)', tint: ['soft-light', '#ff9a2e', .45] },
-  { name: 'Faded', css: 'contrast(.82) brightness(1.1) saturate(.8)', tint: ['lighten', '#3b3350', .55] },
-  { name: 'Pop', css: 'saturate(1.7) contrast(1.18)' },
-  { name: 'Moody', css: 'contrast(1.2) brightness(.88) saturate(.75)', tint: ['soft-light', '#0b4a5e', .6], edge: .5 },
-  { name: 'Film', css: 'sepia(.28) contrast(1.08) saturate(1.1)', tint: ['screen', '#40201a', .5], edge: .35 },
-  { name: 'Rosy', css: 'brightness(1.07) saturate(1.1)', tint: ['soft-light', '#ff5fa8', .4] },
-  { name: 'Frost', css: 'brightness(1.08) saturate(.85) contrast(1.05)', tint: ['soft-light', '#4aa8ff', .5] },
-  { name: 'Dusk', css: 'contrast(1.08) saturate(1.2)', tint: ['overlay', '#7a2f9e', .28], edge: .3 },
-  { name: 'Noir', css: 'grayscale(1) contrast(1.35)', edge: .45 },
-];
-const canFilter = 'filter' in CanvasRenderingContext2D.prototype;
 // Level 4.0 so full-HD phone cameras fit; the hardware formats come first because they keep up.
 const recType = () => ['video/mp4;codecs=avc1.42E028,mp4a.40.2', 'video/mp4', 'video/webm;codecs=h264,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
 const plain = t => (t || 'video/webm').split(';')[0];
@@ -196,8 +183,8 @@ export function editShot({ kind, blob, secs }, who, say, keep, post = false) {
   return new Promise(async done => {
     const url = URL.createObjectURL(blob), video = kind === 'video';
     const src = video ? el('video', { src: url, muted: true, loop: true, playsInline: true, preload: 'auto' }) : el('img', { src: url, alt: '' });
-    const fromCamera = video && !!secs, wire = {}, made = {}; let cap = '', over = false, tool = null, filter = 0, cur = null, baking = false, box; const marks = [], texts = [];
-    const finish = r => { if (over) return; over = true; closeNow = null; full(false); wire.ac?.close(); if (video) src.pause(); leave(box); setTimeout(() => { if (video) { src.removeAttribute('src'); src.load(); } URL.revokeObjectURL(url); }, 400); done(r); };
+    const fromCamera = video && !!secs, wire = {}, made = {}; let cap = '', over = false, paint = null, tool = null, filter = 0, cur = null, baking = false, box; const marks = [], texts = [];
+    const finish = r => { if (over) return; over = true; closeNow = null; full(false); wire.ac?.close(); if (video) src.pause(); leave(box); setTimeout(() => { paint?.close(); if (video) { src.removeAttribute('src'); src.load(); } URL.revokeObjectURL(url); }, 400); done(r); };
     closeNow = () => finish(null); full(true);
     try {
       if (video) await new Promise((ok, no) => { src.onloadeddata = ok; src.onerror = no; setTimeout(no, 10000); src.load(); });
@@ -214,15 +201,18 @@ export function editShot({ kind, blob, secs }, who, say, keep, post = false) {
     if (video && !(secs = Number.isFinite(src.duration) ? src.duration : secs)) secs = MAX_EDIT + 1;
     const canEdit = !video || secs <= MAX_EDIT;
 
-    // On screen the filter is drawn by the phone's graphics chip; look() makes the same thing for the finished file.
-    const tint = el('i'), edge = el('i');
-    const board = el('div', { id: 'board', style: `width:${W * scale}px;height:${H * scale}px;left:${(sw - W * scale) / 2}px;top:${(sh - H * scale) / 2}px` }, src, tint, edge, canvas);
-    const wear = f => { src.style.filter = f.css || 'none'; tint.style.cssText = f.tint ? `background:${f.tint[1]};opacity:${f.tint[2]};mix-blend-mode:${f.tint[0]}` : ''; edge.style.cssText = f.edge ? `background:radial-gradient(circle,#0000 35%,rgba(0,0,0,${f.edge}) 100%)` : ''; };
-    function look(c, from, f, w, h) {
-      if (canFilter) c.filter = f.css || 'none';
-      c.drawImage(from, 0, 0, w, h); if (canFilter) c.filter = 'none';
-      if (f.tint) { c.globalCompositeOperation = f.tint[0]; c.globalAlpha = f.tint[2]; c.fillStyle = f.tint[1]; c.fillRect(0, 0, w, h); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }
-      if (f.edge) { const R = Math.hypot(w, h) / 2, r = c.createRadialGradient(w / 2, h / 2, R * .35, w / 2, h / 2, R); r.addColorStop(0, '#0000'); r.addColorStop(1, `rgba(0,0,0,${f.edge})`); c.fillStyle = r; c.fillRect(0, 0, w, h); }
+    // One painter makes both what's on screen and the finished file, so they always match. Without it (very old phones) there are no filters.
+    let strong = 1, still = null; if (canEdit) paint = painter(W, H);
+    const board = el('div', { id: 'board', style: `width:${W * scale}px;height:${H * scale}px;left:${(sw - W * scale) / 2}px;top:${(sh - H * scale) / 2}px` }, src, canvas);
+    // What the painter looks at: a photo is shrunk once, a big video every frame.
+    const from = () => { if (!video || Math.max(w0, h0) > 2048) { if (!still || video) { still ??= el('canvas', { width: W, height: H }); const c = still.getContext('2d'); if (!video) { c.fillStyle = '#fff'; c.fillRect(0, 0, W, H); } c.drawImage(src, 0, 0, W, H); } return still; } return src; };
+    // The picture with its filter, W by H. Phones may take the graphics away while the app is in the background; then it starts over.
+    function look() { if (!filter) return src; if (paint.lost()) { const p = painter(W, H); if (!p) throw new Error('filters'); paint.canvas.replaceWith(p.canvas); paint = p; } return paint.draw(from(), FILTERS[filter], strong, video ? src.currentTime : 1); }
+    let running = false;
+    function wear() {
+      if (!filter) { paint?.canvas.remove(); return; }
+      if (!baking) try { look(); } catch {} if (!paint.canvas.isConnected) src.after(paint.canvas);
+      if (video && !running) { running = true; const next = () => { if (over || !filter) { running = false; return; } if (!baking && src.readyState > 1) try { look(); } catch {} src.requestVideoFrameCallback ? src.requestVideoFrameCallback(next) : requestAnimationFrame(next); }; src.requestVideoFrameCallback ? src.requestVideoFrameCallback(next) : requestAnimationFrame(next); }
     }
     function extras(c, skip) {
       c.lineCap = c.lineJoin = 'round';
@@ -242,16 +232,16 @@ export function editShot({ kind, blob, secs }, who, say, keep, post = false) {
     // ---------- tools ----------
     const panel = el('div', { id: 'panel' }), tools = el('div', { className: 'tools' }), rail = el('div', { className: 'rail' }), writer = el('div', { id: 'writer', hidden: true });
     let ink = '#ff5fa8', pen = 1.6;
-    const chips = canFilter && canEdit ? FILTERS.map((f, i) => {
+    const small = paint && painter(72, 72), chips = small ? FILTERS.map((f, i) => {
       const s = 72, c = el('canvas', { width: s, height: s }), m = Math.min(w0, h0), sq = el('canvas', { width: s, height: s });
-      sq.getContext('2d').drawImage(src, (w0 - m) / 2, (h0 - m) / 2, m, m, 0, 0, s, s); look(c.getContext('2d'), sq, f, s, s);
-      return el('button', { id: 'filter-' + f.name, onclick: () => { filter = i; play('pick', i % 6); wear(f); panels(); } }, c, T(f.name));
-    }) : [];
+      sq.getContext('2d').drawImage(src, (w0 - m) / 2, (h0 - m) / 2, m, m, 0, 0, s, s); c.getContext('2d').drawImage(small.draw(sq, f, 1, 1), 0, 0);
+      return el('button', { id: 'filter-' + f.name, onclick: () => { filter = i; play('pick', i % 6); wear(); panels(); } }, c, T(f.name));
+    }) : []; small?.close();
     function panels() {
       const set = [chips.length && ['filters', 'Filters'], ['draw', 'Draw'], ['text', 'Text'], ['stickers', 'Stickers']].filter(Boolean);
       tools.replaceChildren(...(canEdit ? set.map(([t, n]) => railBtn('tool-' + t, t, T(n), { ariaPressed: String(tool === t), onclick: () => { cur = null; if (t === 'text') return write(null); tool = tool === t ? null : t; panels(); } })) : []));
       const strip = panel.querySelector('.strip')?.scrollLeft, p = canEdit ? [] : [el('span', {}, T('Editing works on videos up to {0} seconds.', MAX_EDIT))];
-      if (tool === 'filters') { chips.forEach((c, i) => c.setAttribute('aria-pressed', i === filter)); p.push(el('div', { className: 'strip' }, ...chips)); }
+      if (tool === 'filters') { chips.forEach((c, i) => c.setAttribute('aria-pressed', i === filter)); if (filter) p.push(el('div', { className: 'row' }, el('input', { type: 'range', id: 'strong', min: .1, max: 1, step: .05, value: strong, ariaLabel: T('Strength'), oninput: e => { strong = +e.target.value; wear(); } }))); p.push(el('div', { className: 'strip' }, ...chips)); }
       if (tool === 'draw') p.push(colorRow(ink, c => { ink = c; }), el('div', { className: 'row' }, el('input', { type: 'range', min: .6, max: 6, step: .2, value: pen, ariaLabel: T('Brush size'), oninput: e => { pen = +e.target.value; } }), el('button', { id: 'undo', onclick: () => { play('out'); marks.pop(); redraw(); } }, T('Undo'))));
       if (tool === 'stickers') {
         // Tap one to add it, drag it into place; the last one touched can be resized or deleted.
@@ -304,14 +294,14 @@ export function editShot({ kind, blob, secs }, who, say, keep, post = false) {
     const top = mark => { const c = el('canvas', { width: W, height: H }), tg = c.getContext('2d'); extras(tg); if (mark) stampMark(tg, W, H, who); return c; };
     async function bake(mark, progress) {
       const over2 = top(mark);
-      return film(src, W, H, c => { look(c, src, FILTERS[filter], W, H); c.drawImage(over2, 0, 0); }, { end: mark, sound: wire, progress: t => progress(Math.min(.99, t / secs)), stopped: () => over });
+      return film(src, W, H, c => { c.drawImage(look(), 0, 0, W, H); c.drawImage(over2, 0, 0); }, { end: mark, sound: wire, progress: t => progress(Math.min(.99, t / secs)), stopped: () => over });
     }
-    async function bakePhoto(mark) { const c = el('canvas', { width: W, height: H }), cg = c.getContext('2d'); cg.fillStyle = '#fff'; cg.fillRect(0, 0, W, H); look(cg, src, FILTERS[filter], W, H); cg.drawImage(top(mark), 0, 0); return toJpeg(c); }
+    async function bakePhoto(mark) { const c = el('canvas', { width: W, height: H }), cg = c.getContext('2d'); cg.fillStyle = '#fff'; cg.fillRect(0, 0, W, H); cg.drawImage(look(), 0, 0, W, H); cg.drawImage(top(mark), 0, 0); return toJpeg(c); }
     // Makes the finished file once; using it again without a change takes no time.
     const bar = el('i'), busyText = el('b', {}), busy = el('div', { id: 'baking', role: 'status' }, busyText, el('div', { className: 'track' }, bar));
     async function finished(mark, words) {
       if (!mark && fromCamera && !filter && !marks.length && !texts.length) return blob; // nothing to add, so nothing to wait for
-      const now = JSON.stringify([filter, marks, texts]); if (made[mark]?.now === now) return made[mark].blob;
+      const now = JSON.stringify([filter, filter && strong, marks, texts]); if (made[mark]?.now === now) return made[mark].blob;
       const show = p => { busyText.textContent = `${words} ${Math.round(p * 100)}%`; bar.style.transform = `scaleX(${p})`; };
       baking = true; tool = null; panels(); show(0); if (video) box.classList.add('baking'); ok.disabled = keepIt.disabled = true;
       try { const b = video ? await bake(mark, show) : await bakePhoto(mark); made[mark] = { now, blob: b }; return b; }

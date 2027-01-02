@@ -20,7 +20,7 @@ test('every sentence the screens use is translated', async () => {
     for (const [, inside] of (await at(f + '.js')).matchAll(/\bT\(((?:[^()']|'[^']*')*)/g)) for (const [, s] of inside.matchAll(/'([^']*)'/g)) if (/^[A-Z{].*[a-z}]/.test(s)) used.add(s);
   for (const [, s] of (await at('index.html')).matchAll(/data-t>([^<]+)</g)) used.add(s);
   for (const [, s] of (await at('names.js')).matchAll(/(?:label|about): '([^']+)'/g)) used.add(s);
-  for (const [, s] of (await at('camera.js')).matchAll(/name: '([^']+)'/g)) used.add(s);
+  for (const [, s] of (await at('filters.js')).matchAll(/name: '([^']+)'/g)) used.add(s);
   const app = await at('app.js');
   for (const c of ['GAMES = \\{[^;]*;', 'KINDS = .*', 'NAMES = .*', 'SENT = .*', 'TABS = .*', 'ANDROID = .*', 'HAND = .*']) for (const [, s] of app.match(new RegExp('const ' + c))[0].matchAll(/'([A-Z{][^']*)'/g)) used.add(s);
   assert.ok(used.size > 250, String(used.size));

@@ -37,6 +37,10 @@ class Reels extends Over {
     @Override void stop() { quiet(); }
     @Override void rest(boolean yes) { resting = yes; if (yes) quiet(); else settle(); }
     @Override void shake() { if (now() != null) line.like(now()); }
+    // Old phones work out where the video shows through before the title bar has gone, and then it covers a button. So the video starts again once the page stops moving.
+    private int top = -1, looks; private final Runnable settle = new Runnable() { public void run() { int[] w = new int[2]; getLocationOnScreen(w); if (w[1] != top) { if (top >= 0 && video != null) play(); top = w[1]; } if (looks++ < 30) postDelayed(this, 300); } };
+    @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); if (android.os.Build.VERSION.SDK_INT < 11) post(settle); }
+    @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); removeCallbacks(settle); }
     private void quiet() { VideoView v = video; video = null; if (v != null) { v.stopPlayback(); ((ViewGroup) v.getParent()).removeView(v); } }
     /** Only this page and the ones next to it exist, to spare the phone. */
     private void settle() {
@@ -46,7 +50,7 @@ class Reels extends Over {
     private void fill(Page f, JSONObject p) {
         f.setBackgroundColor(0xff000000); f.media = new FrameLayout(m); f.bar = new FrameLayout(m); f.go = Look.image(m, R.drawable.ic_media_play); LayoutParams l = new LayoutParams(Look.FILL, Look.FILL); l.topMargin = Look.dp(m, TOP); f.addView(f.media, l); if (p == null) return; ImageView i = new ImageView(m); i.setScaleType(ImageView.ScaleType.FIT_CENTER); line.show(i, p, Pics.data(Thing.str(p, "thumb"))); f.media.addView(i, new LayoutParams(Look.FILL, Look.FILL));
         f.go.setScaleType(ImageView.ScaleType.CENTER); f.go.setBackgroundDrawable(Line.round(0x99000000)); f.go.setVisibility(GONE); f.media.addView(f.go, new LayoutParams(Look.dp(m, 64), Look.dp(m, 64), Gravity.CENTER));
-        TextView n = Look.text(m, line.title(p) + "  " + Line.ago(p), 16, -1, true), c = p.has("cap") ? Look.text(m, p.optString("cap"), 14, -1, false) : null; if (c != null) c.setMaxLines(4); LinearLayout who = Look.pad(Look.box(m, false, Look.face(m, feed.person(p), 36), Look.gap(Look.size(Look.box(m, true, n, c), 0, Look.WRAP, 1), 8, 0, 0, 0)), 8, 5, 8, 5); Look.pad(who, 8, 24, 52, 8); who.setBackgroundDrawable(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0, 0xbb000000})); n.setShadowLayer(3, 0, 0, 0xff000000); if (c != null) c.setShadowLayer(3, 0, 0, 0xff000000);
+        TextView n = Look.text(m, android.text.TextUtils.concat(line.tagged(p), "  " + Line.ago(p)), 16, -1, true), c = p.has("cap") ? Look.text(m, p.optString("cap"), 14, -1, false) : null; if (c != null) c.setMaxLines(4); LinearLayout who = Look.pad(Look.box(m, false, Look.face(m, feed.person(p), 36), Look.gap(Look.size(Look.box(m, true, n, c), 0, Look.WRAP, 1), 8, 0, 0, 0)), 8, 5, 8, 5); Look.pad(who, 8, 24, 52, 8); who.setBackgroundDrawable(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0, 0xbb000000})); n.setShadowLayer(3, 0, 0, 0xff000000); if (c != null) c.setShadowLayer(3, 0, 0, 0xff000000);
         f.addView(who, new LayoutParams(Look.FILL, Look.WRAP, Gravity.BOTTOM)); LayoutParams r = new LayoutParams(Look.WRAP, Look.WRAP, Gravity.BOTTOM | Gravity.RIGHT); r.bottomMargin = Look.dp(m, 8); r.rightMargin = Look.dp(m, 2); f.addView(f.bar, r); side(f, p);
     }
     private void side(Page f, JSONObject p) { String look = "" + feed.view(p) + feed.my(p); if (look.equals(f.bar.getTag())) return; f.bar.setTag(look); f.bar.removeAllViews(); f.bar.addView(line.acts(p, true), new LayoutParams(Look.WRAP, Look.WRAP)); }
