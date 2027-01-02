@@ -388,6 +388,10 @@ export default {
   "No-shake buddy": "बिना हिलाए वाला दोस्त",
   "Waiting for a yes": "हाँ का इंतज़ार",
   "Send": "भेजें",
+  "Chain with {0}": "{0} के साथ चेन",
+  "A chain of {0}": "{0} की चेन",
+  "See it all": "पूरी देखें",
+  "See the chain": "चेन देखें",
   "You replied": "आपका जवाब",
   "This reply to {0} needs a shake. It’s in your envelope.": "{0} को यह जवाब भेजने के लिए हिलाना होगा। यह आपके लिफ़ाफ़े में है।",
   "TERMS": [

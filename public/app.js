@@ -1,8 +1,9 @@
 import { Shaker } from '/motion.js';
 import { Mesh } from '/mesh.js';
-import { Feed } from '/feed.js';
+import { Feed, newId } from '/feed.js';
 import { createTimeline } from '/timeline.js';
 import { VERSION, ADDRESSES, FONTS, MAX_THINGS, MAX_BUDDIES, MAX_POSTS, CAPTION_MAX, cleanCaption, TEXT_MAX, STATUS_MAX, cleanName, cleanAddr, cleanPic, cleanFont, cleanColor, cleanStatus } from '/names.js';
+import { history, isChain, holds, cardFor, grow, newest, message, links } from '/chain.js';
 import { RING, SEVEN, machineGame, saysGame, can } from '/games.js';
 import { stickerUrl } from '/stickers.js';
 import { el, fontRow, colorRow, sticker, stickerBtns } from '/ui.js';
@@ -26,6 +27,7 @@ const ICONS = {
   // solid ones, for the videos on a Mac
   stickerFull: '<path fill="currentColor" d="M20 13V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h6z"/><path class="cut" d="M20 13h-4a3 3 0 0 0-3 3v4M8.500 9v.5M15 9v.5M8.500 12.800a4 4 0 0 0 3 1.400"/>',
   shakeFull: '<path fill="currentColor" d="M8 4h8v16H8z"/><path class="cut" d="M11 17h2"/><path d="M4 8v8M1.500 10v4M20 8v8M22.500 10v4"/>',
+  link: '<path d="M10 14a4.500 4.500 0 0 1 0-6.400l3-3a4.500 4.500 0 0 1 6.400 6.400l-1.700 1.700M14 10a4.500 4.500 0 0 1 0 6.400l-3 3A4.500 4.500 0 0 1 4.600 13l1.700-1.700"/>',
   gear: '<circle cx="12" cy="12" r="3.200"/><path d="M12 2.800v3M12 18.200v3M2.800 12h3M18.200 12h3M5.500 5.500l2.100 2.100M16.400 16.400l2.100 2.100M5.500 18.500l2.100-2.100M16.400 7.600l2.100-2.100"/><circle cx="12" cy="12" r="6.400"/>',
   sticker: '<path d="M20 13V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h6zM20 13h-4a3 3 0 0 0-3 3v4M8.500 9v.5M15 9v.5M8.500 13a4 4 0 0 0 3.500 1.500"/>',
   shake: '<path d="M8 4h8v16H8zM11 17h2M4 8v8M1.500 10v4M20 8v8M22.500 10v4"/>',
@@ -95,6 +97,8 @@ const db = () => dbp ||= new Promise((ok, no) => {
   r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
 });
 const store = name => async (mode, fn) => { const s = (await db()).transaction(name, mode).objectStore(name); return new Promise((ok, no) => { const r = fn(s); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); };
+const cards = () => stuff('readonly', s => s.getAll()).catch(() => []), cardWith = async id => (await cards()).find(r => holds(r, id));
+let turn = Promise.resolve(); const inTurn = f => turn = turn.then(f, f); // two things never change the same card at once
 const stuff = store('stuff'), outbox = store('outbox'), kept = store('posts'); // outbox: waiting for a no-shake buddy to be close by
 
 // ---------- feedback ----------
@@ -202,10 +206,10 @@ const on = {
   },
   async receive(m) {
     const got = () => send({ t: 'got', x: m.x, to: m.from.id }), i = m.item;
-    if (m.direct && (arrived.has(m.x) || await stuff('readonly', s => s.get(m.x)).catch(() => null))) { if (i.blob) mesh.fetchFile(i.blob, i.type).catch(() => {}); return got(); } // sent twice after a dropped link
+    if (m.direct && (arrived.has(m.x) || await cardWith(m.x))) { if (i.blob) mesh.fetchFile(i.blob, i.type).catch(() => {}); return got(); } // sent twice after a dropped link
     arrived.add(m.x);
     remember(i.kind === 'status' && !i.re ? { ...m.from, status: i.text, font: i.font, color: i.color } : m.from);
-    const rec = { id: m.x, from: m.from, kind: i.kind, text: i.text, font: i.font, color: i.color, re: i.re, cap: i.cap, ts: Date.now() };
+    const rec = { id: m.x, from: m.from, kind: i.kind, text: i.text, font: i.font, color: i.color, re: i.re, of: m.of, cap: i.cap, ts: Date.now() }; let chain;
     const show = shown && !dual && !cameraBusy() && !$('sheet').open && !tl?.watching();
     if (shown) { buzz([80, 40, 80]); if (!cameraBusy()) play('land'); }
     // Online it plays while the rest arrives; phone to phone, a small preview shows first.
@@ -217,8 +221,9 @@ const on = {
         if (card) mesh ? card.replaceWith(dropCard(rec, URL.createObjectURL(rec.blob))) : (card.querySelector('.row').prepend(saveBtn(rec)), ownCopy(card, rec.blob));
       } catch { arrived.delete(m.x); card?.remove(); if (!$('drop').querySelector('.card')) closeDrop(); if (shown) toast(T('Something dropped on the way. Ask them to send it again.')); return; }
     }
-    try { await stuff('readwrite', s => s.put(rec)); } catch { if (m.direct) { arrived.delete(m.x); return; } toast(T('Phone storage is full, so this one won’t be kept.')); }
-    got(); unseen++; save('unseen', unseen); drawTabs(); drawStuff();
+    try { await inTurn(async () => { const c = cardFor(await cards(), m.from.id, rec); if (c) chain = grow(c, rec); await stuff('readwrite', s => s.put(chain || rec)); }); } catch { if (m.direct) { arrived.delete(m.x); return; } toast(T('Phone storage is full, so this one won’t be kept.')); }
+    got(); drawStuff(); if (chain && shown && $('sheet').open && $('sheet').dataset.chain === chain.id) { openChain(chain.id); return play('land'); }
+    unseen++; save('unseen', unseen); drawTabs(); if (card && chain && isChain(chain)) card.querySelector('.row')?.prepend(el('button', { className: 'seeChain', onclick: () => { closeDrop(); openChain(chain.id); } }, T('See the chain')));
     if (native && away()) notice(T(rec.re ? '{0} sent you a reply' : SENT[rec.kind], rec.from.name), (rec.kind !== 'sticker' && rec.text || rec.cap || T('Tap to open it')) + (rec.re ? `\n↩ ${rec.re.kind !== 'sticker' && rec.re.text || T(NAMES[rec.re.kind])}` : ''), 'stuff', { who: rec.from, item: rec.id, image: await pictureOf(rec.kind, rec.blob, rec.text) || i.thumb });
     else if (shown && !show) toast(T('{0}. It’s in Stuff.', T(SENT[rec.kind], rec.from.name)));
   },
@@ -258,7 +263,7 @@ function newPostNotice(p) {
 async function follow(what) {
   const [go, id] = String(what).split(':'); if (!id) return tab(go);
   if (dual || cameraBusy() || $('app').hidden) return; closeSheet(); closeDrop(); tab('stuff');
-  const rec = await stuff('readonly', s => s.get(id)).catch(() => null); if (!rec || !pals[rec.from.id]) return;
+  const card = await cardWith(id), rec = card && message(card, id); if (!rec || !pals[rec.from.id]) return;
   go === 'react' ? pickSticker(rec) : compose('status', rec);
 }
 
@@ -272,7 +277,7 @@ function takeOut(i) { play('out'); items = items.filter(k => k !== i); forget(i)
 const home = () => desk || tab('shake'); // on a Mac the envelope is always in sight
 const room = () => items.length < MAX_THINGS || (toast(T('The envelope is full. It holds {0} things.', MAX_THINGS)), false);
 function putIn(i) { dualPick = null; i.n = ++counter; items.push(i); home(); drawSlot(); say(); play('drop', items.length); return i; }
-const load = () => send({ t: 'load', dual: dualPick, items: items.filter(i => i.up == null).map(({ n, kind, text, font, color, re, to, blob, type, thumb, cap }) => ({ n, kind, text, font, color, re, to, blob, cap, ...(mesh && { type, thumb }) })) });
+const load = () => send({ t: 'load', dual: dualPick, items: items.filter(i => i.up == null).map(({ n, kind, text, font, color, re, to, x, of, blob, type, thumb, cap }) => ({ n, kind, text, font, color, re, to, x, of, blob, cap, ...(mesh && { type, thumb }) })) });
 // A tiny picture that travels with the shake itself, so something shows up at once.
 async function preview(kind, url, max = 320, limit = 24000) {
   if (kind === 'audio') return;
@@ -401,7 +406,7 @@ async function keep() {
 }
 async function sendDirect(id) {
   const list = items; if (!list.length || readying()) return;
-  const entry = { id: crypto.randomUUID(), to: id, ts: Date.now(), items: list.map(({ kind, text, font, color, re, type, thumb, cap, file }) => ({ x: [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join(''), kind, text, font, color, re, type, thumb, cap, file })) };
+  const entry = { id: newId(), to: id, ts: Date.now(), items: list.map(({ kind, text, font, color, re, x, of, type, thumb, cap, file }) => ({ of, x: x || newId(), kind, text, font, color, re, type, thumb, cap, file })) };
   try { await outbox('readwrite', s => s.put(entry)); } catch { return toast(T('Your phone is full.')); }
   items = []; load(); // out at once, so anything added next starts a new envelope
   $('env').classList.add('go'); play('whoosh'); setTimeout(() => { $('env').classList.remove('go'); list.forEach(forget); drawSlot(); say(mesh.linkTo(id) ? T('On its way to {0}…', pals[id]?.name) : T('Saved. It goes to {0} when your phones are near each other.', pals[id]?.name), 6000); }, 340);
@@ -409,9 +414,9 @@ async function sendDirect(id) {
 }
 // A reply goes straight back to whoever sent the thing, without a shake. If they aren't close by, it waits for them.
 async function answer(rec, item) {
-  const id = rec.from.id, x = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
-  const o = { id: crypto.randomUUID(), to: id, toName: rec.from.name, reply: true, ts: Date.now(), items: [{ x, of: rec.id, ...item }] };
-  play('whoosh'); stuff('readonly', s => s.get(rec.id)).then(r => r && stuff('readwrite', s => s.put({ ...r, said: item }))).then(drawStuff).catch(() => {});
+  const id = rec.from.id, x = newId();
+  const o = { id: newId(), to: id, toName: rec.from.name, reply: true, ts: Date.now(), items: [{ x, of: rec.id, ...item }] };
+  play('whoosh'); inTurn(async () => { const c = await cardWith(rec.id); if (c) await stuff('readwrite', s => s.put(grow(c, { ...item, id: x, mine: true, ts: Date.now() }))); return c; }).then(c => { drawStuff(); if (c && rec.inChain) openChain(c.id); }).catch(() => {});
   if (!mesh) { posting.set(x, o); if (!send({ t: 'reply', to: id, of: rec.id, x, item })) { posting.delete(x); shakeInstead(o); } return; }
   try { await outbox('readwrite', s => s.put(o)); } catch { return toast(T('Your phone is full.')); }
   toast(mesh.linkTo(id) ? T('On its way to {0}…', rec.from.name) : T('Saved. It goes to {0} when your phones are near each other.', rec.from.name)); post(id); keep();
@@ -420,7 +425,7 @@ async function answer(rec, item) {
 async function shakeInstead(o) {
   if (dual || cameraBusy() || items.length >= MAX_THINGS) return mesh ? null : toast(T('The envelope is full. It holds {0} things.', MAX_THINGS)); // it stays waiting, and is tried again later
   await outbox('readwrite', s => s.delete(o.id)).catch(() => {});
-  for (const { x, of, ...i } of o.items) putIn({ ...i, to: o.to, toName: o.toName });
+  for (const i of o.items) putIn({ ...i, to: o.to, toName: o.toName });
   load(); keep(); toast(T('This reply to {0} needs a shake. It’s in your envelope.', o.toName));
 }
 // Sends whatever is waiting for this buddy. Things keep their ids, so a retry never shows up twice.
@@ -524,9 +529,9 @@ function recordAudio() {
 function sheet(...kids) {
   soft('open');
   const d = $('sheet'); if (d.open) d.close();
-  d.onclose = null; delete d.dataset.meet; d.replaceChildren(...kids.filter(Boolean)); d.showModal();
+  d.onclose = null; delete d.dataset.meet; delete d.dataset.chain; d.replaceChildren(...kids.filter(Boolean)); d.showModal();
 }
-function closeSheet() { const d = $('sheet'); if (d.open) { soft('close'); d.close(); } d.replaceChildren(); delete d.dataset.meet; }
+function closeSheet() { const d = $('sheet'); if (d.open) { soft('close'); d.close(); } d.replaceChildren(); delete d.dataset.meet; delete d.dataset.chain; }
 $('sheet').addEventListener('cancel', e => { if ($('sheet').dataset.meet) e.preventDefault(); });
 $('sheet').addEventListener('click', e => { if (e.target === $('sheet') && !$('sheet').dataset.meet) closeSheet(); });
 
@@ -583,6 +588,27 @@ function addDrop(g, rec, src, waiting, solo) {
 }
 function closeDrop() { if (dropped) soft('close'); dropped = null; $('drop').replaceChildren(); $('drop').hidden = true; }
 
+// ---------- chains ----------
+let chainUrl;
+// Everything the two of you said, first to last, each thing hooked onto the one before.
+async function openChain(id) {
+  const c = (await cards()).find(r => r.id === id); if (!c) return; if (chainUrl) URL.revokeObjectURL(chainUrl); chainUrl = c.blob && URL.createObjectURL(c.blob);
+  const words = m => { const p = el('p', {}, m.text); if (m.kind === 'status') p.style.fontFamily = FONTS[cleanFont(m.font)].css; return p; };
+  const what = m => m.blob ? el('div', {}, media(m, chainUrl), m.cap && el('p', {}, m.cap)) : m.kind === 'sticker' ? sticker(m.text) : m.kind === 'status' || m.kind === 'text' ? words(m) : el('div', {}, m.thumb ? el('img', { src: m.thumb, alt: T(NAMES[m.kind]) }) : icon(m.kind), el('small', {}, T(NAMES[m.kind])));
+  const list = el('div', { className: 'chain', role: 'list', tabIndex: 0 }, ...history(c).map((m, i) => el('div', { role: 'listitem', ariaLabel: m.mine ? T('You') : c.from.name, className: m.mine ? 'mine' : 'theirs' }, !m.mine && face(c.from), rim(el('div', { className: 'ring' }, what(m)), m), i > 0 && el('i', { className: 'hook' })))), to = newest(c);
+  const again = $('sheet').open && $('sheet').dataset.chain === id; if (!again) sheet(); const d = $('sheet'); d.dataset.chain = id; d.onclose = () => d.querySelectorAll('video, audio').forEach(m => m.pause());
+  d.replaceChildren(el('div', { className: 'chainTop' }, el('button', { ariaLabel: T('Close'), onclick: closeSheet }, icon('next')), face(c.from), el('h2', {}, T('Chain with {0}', c.from.name))), list,
+    el('div', { className: 'chainLow' }, c.blob && saveBtn(c), pals[c.from.id] && el('button', { className: 'reply', onclick: () => compose('status', { ...to, inChain: true }) }, T('Reply'))));
+  list.scrollTop = list.scrollHeight; list.querySelectorAll('img').forEach(i => i.decode?.().then(() => list.scrollTop = list.scrollHeight).catch(() => {}));
+}
+// A status gives its bubble an outline in the colour it was written in; a sticker has no bubble.
+const rim = (e, m) => { e.classList.toggle('bare', m.kind === 'sticker'); if (m.kind === 'status' && m.color) { e.style.setProperty('--c', cleanColor(m.color)); e.classList.toggle('pale', m.color === '#ffffff'); } return e; };
+// On its card in Stuff a chain shows its newest links.
+function chainCard(r, src, who, bin) {
+  const all = history(r), bit = m => rim(el('span', { className: 'bit' + (m.mine ? ' mine' : '') }, m.kind === 'sticker' ? sticker(m.text) : m.kind === 'photo' && m.blob ? el('img', { src, alt: '' }) : m.thumb ? el('img', { src: m.thumb, alt: '' }) : m.text && m.kind !== 'audio' ? el('i', {}, m.text) : icon(m.kind)), m);
+  return el('div', { className: 'card chainCard' }, who, el('button', { className: 'openChain', onclick: () => openChain(r.id) }, el('span', { className: 'bits', ariaHidden: 'true' }, ...all.slice(-4).map(bit)), el('span', {}, el('b', {}, icon('link'), el('span', {}, T('A chain of {0}', all.length))), T('See it all'))), el('div', { className: 'row' }, pals[r.from.id] && replyBtn(newest(r)), bin));
+}
+
 let urls = [];
 async function drawStuff() {
   if ($('v-stuff').hidden) return;
@@ -591,9 +617,10 @@ async function drawStuff() {
   all.sort((a, b) => b.ts - a.ts);
   $('stuff').replaceChildren(...(all.length ? all.map(r => {
     let src; if (r.blob) urls.push(src = URL.createObjectURL(r.blob));
-    return el('div', { className: 'card' },
-      el('div', { className: 'who' }, face(r.from), el('span', {}, address(r.from), ' ', tag(r.from)), el('time', {}, new Date(r.ts).toLocaleString(lang(), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))),
-      media(r, src), r.cap && el('p', { className: 'cap' }, r.cap), r.said && el('div', { className: 'youSaid' }, el('small', {}, T('You replied')), r.said.kind === 'sticker' ? sticker(r.said.text) : paintStatus(el('div', { className: 'status small' }, r.said.text), r.said)), el('div', { className: 'row' }, r.blob && saveBtn(r), pals[r.from.id] && replyBtn(r), el('button', { className: 'plain', onclick: async () => { await stuff('readwrite', s => s.delete(r.id)); drawStuff(); } }, T('Delete'))));
+    const said = links(r)[0], who = el('div', { className: 'who' }, face(r.from), el('span', {}, address(r.from), ' ', tag(r.from)), el('time', {}, new Date(r.ts).toLocaleString(lang(), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })));
+    const bin = el('button', { className: 'plain', onclick: async () => { await inTurn(() => stuff('readwrite', s => s.delete(r.id))); drawStuff(); } }, T('Delete')); if (isChain(r)) return chainCard(r, src, who, bin);
+    return el('div', { className: 'card' }, who,
+      media(r, src), r.cap && el('p', { className: 'cap' }, r.cap), said?.mine && el('div', { className: 'youSaid' }, el('small', {}, T('You replied')), said.kind === 'sticker' ? sticker(said.text) : paintStatus(el('div', { className: 'status small' }, said.text), said)), el('div', { className: 'row' }, r.blob && saveBtn(r), pals[r.from.id] && replyBtn(r), bin));
   }) : [el('p', {}, T('Nothing yet. Everything friends shake to you is kept here, on this phone.'))]));
 }
 

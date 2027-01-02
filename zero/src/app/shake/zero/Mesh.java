@@ -140,7 +140,7 @@ class Mesh {
         // Things only come in right after a shake, from someone you made a no-shake buddy, or as an answer to something you sent them.
         boolean ok = l.trusted && (direct ? on.lets(l.id) || answer && kind.matches("status|sticker") && on.gave(l.id, m.optString("of")) : l.open > 0);
         if (!ok) { if (i.has("file")) on.receive(null, x, null, true, i); if (l.trusted && direct) tell(l, answer ? o("t", "noreply", "x", x) : o("t", "buddy", "say", "no")); return; }
-        if (!direct) l.open--; JSONObject c = Thing.clean(i); if (c != null) on.receive(l.who, x, l.id + Util.cut(m.optString("g"), 8), direct, c);
+        if (!direct) l.open--; JSONObject c = Thing.clean(i); if (c != null && m.optString("of").matches("[0-9a-f]{16}")) c.put("of", m.optString("of")); if (c != null) on.receive(l.who, x, l.id + Util.cut(m.optString("g"), 8), direct, c);
     }
     // ---------- from the app ----------
     boolean playing() { return with != null; }

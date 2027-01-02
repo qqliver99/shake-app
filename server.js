@@ -153,17 +153,17 @@ export function createApp({ windowMs = 2000, maxFile = 50 * MB, maxTotal = 250 *
       if (!things.length) continue;
       from.items = from.items.filter(i => !things.includes(i));
       const g = randomBytes(4).toString('hex');
-      const xs = things.map(({ n, to: _, ...item }) => {
-        const x = randomBytes(8).toString('hex');
+      const xs = things.map(({ n, to: _, x: known, of, ...item }) => { // a reply keeps its id, so the chain it's in can find it
+        const x = known && !landings.has(known) && !answerable.has(known) ? known : randomBytes(8).toString('hex');
         landings.set(x, { sender: from.id, to: to.id, blob: item.blob, at: Date.now() });
         setTimeout(() => landings.delete(x), keepMs).unref();
-        to.send({ t: 'receive', x, g, n: things.length, from: from.card(), item });
+        to.send({ t: 'receive', x, g, n: things.length, of, from: from.card(), item });
         return x;
       });
       from.send({ t: 'unloaded', left: from.items.map(i => i.n), xs });
     }
   }
-  const answerable = new Map(); // thing -> who sent it to whom, so it can be answered without a shake
+  const HEX = /^[0-9a-f]{16}$/, answerable = new Map(); // thing -> who sent it to whom, so it can be answered without a shake
   function landed(c, x) {
     const l = landings.get(x); if (!l || l.to !== c.id) return;
     landings.delete(x); if (l.blob) dropBlob(l.blob);
@@ -175,14 +175,14 @@ export function createApp({ windowMs = 2000, maxFile = 50 * MB, maxTotal = 250 *
     if (!/^[0-9a-f]{16}$/.test(x) || landings.has(x)) return;
     if (!item || !to || !friends(c, to) || a?.sender !== to.id || a.to !== c.id) return c.send({ t: 'noreply', x });
     landings.set(x, { sender: c.id, to: to.id, at: Date.now(), direct: true }); setTimeout(() => landings.delete(x), keepMs).unref();
-    to.send({ t: 'receive', x, g: x.slice(0, 8), n: 1, direct: true, from: c.card(), item });
+    to.send({ t: 'receive', x, g: x.slice(0, 8), n: 1, direct: true, of: String(m.of), from: c.card(), item });
   }
   function load(c, m) {
     const want = (Array.isArray(m.items) ? m.items : []).slice(0, MAX_THINGS), old = c.items;
     c.items = want.map(i => {
       const b = ['photo', 'video', 'audio'].includes(i?.kind) && blobs.get(i.blob);
       const item = b ? b.owner === c.id && { kind: i.kind, blob: i.blob, type: b.type, size: b.data.length, cap: cleanCaption(i.cap) } : cleanWords(i);
-      return item && { ...item, n: Number(i.n) || 0, to: i.to ? String(i.to) : undefined };
+      return item && { ...item, n: Number(i.n) || 0, to: i.to ? String(i.to) : undefined, ...(i.to && HEX.test(i.x) && HEX.test(i.of) && { x: i.x, of: i.of }) };
     }).filter(Boolean);
     c.pick = GAMES.includes(m.dual) ? m.dual : null;
     for (const i of old) if (i.blob && !c.items.some(k => k.blob === i.blob)) dropBlob(i.blob);

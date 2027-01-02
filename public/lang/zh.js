@@ -388,6 +388,10 @@ export default {
   "No-shake buddy": "免摇好友",
   "Waiting for a yes": "等待同意",
   "Send": "发送",
+  "Chain with {0}": "和{0}的消息链",
+  "A chain of {0}": "{0}条消息的链",
+  "See it all": "查看全部",
+  "See the chain": "查看消息链",
   "You replied": "你的回复",
   "This reply to {0} needs a shake. It’s in your envelope.": "给 {0} 的这条回复需要摇一摇。它在你的信封里。",
   "TERMS": [

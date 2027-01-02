@@ -388,6 +388,10 @@ export default {
   "No-shake buddy": "振らずに送れる友だち",
   "Waiting for a yes": "返事を待っています",
   "Send": "送信",
+  "Chain with {0}": "{0}さんとのチェーン",
+  "A chain of {0}": "{0}個のチェーン",
+  "See it all": "全部見る",
+  "See the chain": "チェーンを見る",
   "You replied": "あなたの返信",
   "This reply to {0} needs a shake. It’s in your envelope.": "{0}へのこの返信は、振って送ってね。封筒に入っているよ。",
   "TERMS": [

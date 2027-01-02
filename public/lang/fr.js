@@ -388,6 +388,10 @@ export default {
   "No-shake buddy": "Pote sans secouer",
   "Waiting for a yes": "En attente d’un oui",
   "Send": "Envoyer",
+  "Chain with {0}": "Chaîne avec {0}",
+  "A chain of {0}": "Une chaîne de {0}",
+  "See it all": "Tout voir",
+  "See the chain": "Voir la chaîne",
   "You replied": "Tu as répondu",
   "This reply to {0} needs a shake. It’s in your envelope.": "Cette réponse à {0} a besoin d’une secousse. Elle est dans ton enveloppe.",
   "TERMS": [

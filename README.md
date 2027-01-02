@@ -29,6 +29,8 @@ The web version below also covers iPhones, but needs a computer or host. The app
 
 A reply carries the thing it answers and needs no shake (`answer()` in `public/app.js`). It is only let in when it answers something that really landed with that friend (`gave` in `public/mesh.js`, `answerable` in `server.js`). If the friend isn't close by it waits; if their SHAKE!! is older, it goes in the envelope instead.
 
+Once a reply gets a reply, the whole conversation is one card in Stuff: a chain (`public/chain.js`, and `Chain.java` in `zero/`). Press it for the full-screen chain: yours are dark green, theirs are outlined, a sticker has no bubble, and a status outlines its bubble in its own colour.
+
 ## Notifications
 
 When SHAKE!! isn't on the screen, `notice()` in `public/app.js` makes them: who it's from with their picture, a preview, and what a tap opens. Android (`Core.java`) adds Reply and React buttons and groups them as Stuff, Timeline and People, which can each be changed in the phone's settings. The Mac shows them while another app is in front, and counts new things on its Dock icon. They still only come from friends close by: there is no server to send any.
@@ -46,7 +48,7 @@ When SHAKE!! isn't on the screen, `notice()` in `public/app.js` makes them: who 
 
 ## SHAKE ZERO!!
 
-`zero/` is a small separate app for Android 2.0 and newer that looks like Android 2.2. The latest version is 1.1.4. It swaps text, statuses, stickers, pictures, videos, sounds, replies and no-shake stuff with SHAKE!! 7.5.1+ on a phone or a Mac. It also has the Timeline with full-screen reels, all 8 Duals, the 3 games for one, an editor for pictures and videos (text, drawing, filters) and an audio recorder. It has no translations. Its hello says `zero: true`, so both apps show a tiny "a zero user" tag next to the name.
+`zero/` is a small separate app for Android 2.0 and newer that looks like Android 2.2. The latest version is 1.2. It swaps text, statuses, stickers, pictures, videos, sounds, replies and no-shake stuff with SHAKE!! 7.5.1+ on a phone or a Mac. It also has the Timeline with full-screen reels, all 8 Duals, the 3 games for one, an editor for pictures and videos (text, drawing, filters) and an audio recorder. It has no translations. Its hello says `zero: true`, so both apps show a tiny "a zero user" tag next to the name.
 
 Settings picks how it connects: Wi-Fi (`Lan.java`, the same as a Mac), Bluetooth, or both. Over Bluetooth, Android 4.3+ calls SHAKE!! phones the way a Mac does (`Call.java`), Android 5+ also answers Macs and other ZEROs (`Answer.java`), and older phones reach other ZEROs they're paired with (`Blue.java`). `Shooter.java` is its camera (shutter and flash; swiping up on the shutter turns it), and `Intro.java` is the update video. Its music is `public/intro.mp3`, which isn't in the repository; without it the video is silent.
 

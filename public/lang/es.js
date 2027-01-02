@@ -388,6 +388,10 @@ export default {
   "No-shake buddy": "Amigo sin agitar",
   "Waiting for a yes": "Esperando un sí",
   "Send": "Enviar",
+  "Chain with {0}": "Cadena con {0}",
+  "A chain of {0}": "Una cadena de {0}",
+  "See it all": "Verla entera",
+  "See the chain": "Ver la cadena",
   "You replied": "Respondiste",
   "This reply to {0} needs a shake. It’s in your envelope.": "Esta respuesta para {0} necesita una sacudida. Está en tu sobre.",
   "TERMS": [

@@ -3,7 +3,7 @@
 import { MAX_POSTS, STICKER_IDS, cleanName, cleanThumb, cleanWords, cleanComment, cleanCaption } from './names.js';
 
 const MEDIA = { photo: /^image\/(jpeg|png|webp|gif)$/, video: /^video\/[\w.+-]+$/ }, ID = /^[0-9a-f]{16}$/;
-const newId = () => [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
+export const newId = () => [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
 const count = n => Math.min(9999, Math.max(0, Math.trunc(Number(n) || 0)));
 const when = t => Math.min(Date.now(), Number(t) > 0 ? Number(t) : Date.now());
 const newest = (a, b) => b.ts - a.ts;

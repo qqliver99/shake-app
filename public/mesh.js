@@ -206,7 +206,7 @@ export class Mesh {
       if (!MEDIA[i.kind]?.test(i.type)) return;
       item = { kind: i.kind, blob: String(i.file), type: i.type, thumb: cleanThumb(i.thumb), cap: cleanCaption(i.cap) };
     }
-    this.emit({ t: 'receive', x, g: l.who.id + String(g).slice(0, 8), n: Number(n) || 0, direct: !!direct, from: l.who, item });
+    this.emit({ t: 'receive', x, g: l.who.id + String(g).slice(0, 8), n: Number(n) || 0, direct: !!direct, ...(/^[0-9a-f]{16}$/.test(of) && { of }), from: l.who, item }); // of: what it answers
   }
   // Resolves once the file has fully arrived.
   async fetchFile(id, type) {

@@ -127,15 +127,16 @@ class Core implements Mesh.On {
         if (file == null) { keep(r); return; }
         put(r, "part", 0.0); if (shown) screen.arrived(r); if (files.containsKey(file)) arrived(r, file, files.remove(file)); else wants.put(file, r);
     }
-    private boolean has(String x) { for (JSONObject r : stuff) if (x.equals(r.optString("id"))) return true; for (JSONObject r : wants.values()) if (x.equals(r.optString("id"))) return true; return false; }
+    private boolean has(String x) { for (JSONObject r : stuff) if (Chain.holds(r, x)) return true; for (JSONObject r : wants.values()) if (x.equals(r.optString("id"))) return true; return false; }
     private void arrived(JSONObject r, String file, boolean ok) {
         File f = new File(in, file); if (!r.has("id")) { f.delete(); return; } File to = new File(kept, r.optString("id")); r.remove("part");
         if (!ok || !f.renameTo(to)) { f.delete(); put(r, "lost", true); if (shown) screen.say("Something dropped on the way. Ask them to send it again."); redraw(); return; }
         put(r, "file", to.getPath()); keep(r);
     }
     private void keep(JSONObject r) {
-        stuff.add(0, r); if (!saveStuff()) { stuff.remove(r); if (shown) screen.say("Your phone is full, so this one won't be kept."); return; } JSONObject from = r.optJSONObject("from"); mesh.got(from.optString("id"), r.optString("id")); String n = from.optString("name"), k = r.optString("kind");
-        say = n + " sent you something. It's in Stuff."; if (shown) { screen.arrived(r); redraw(); return; } unseen(unseen + 1); String t = k.equals("sticker") ? "" : r.optString("text", r.optString("cap"));
+        JSONObject c = Chain.cardFor(stuff, r.optJSONObject("from").optString("id"), r); if (c != null) { Chain.grow(c, r); stuff.remove(c); } stuff.add(0, c == null ? r : c);
+        if (!saveStuff()) { if (c == null) stuff.remove(r); if (shown) screen.say("Your phone is full, so this one won't be kept."); return; } JSONObject from = r.optJSONObject("from"); mesh.got(from.optString("id"), r.optString("id")); String n = from.optString("name"), k = r.optString("kind");
+        say = n + " sent you something. It's in Stuff."; if (shown) { screen.arrived(c == null ? r : c); redraw(); return; } unseen(unseen + 1); String t = k.equals("sticker") ? "" : r.optString("text", r.optString("cap"));
         New.note(app, r.has("re") ? n + " sent you a reply" : n + " sent you " + (k.equals("audio") ? "a sound" : "a " + (k.equals("text") ? "message" : k)), t.length() == 0 ? "Touch to open it" : t, 1);
     }
     void unseen(int n) { unseen = n; prefs.edit().putInt("unseen", n).commit(); }
@@ -148,12 +149,13 @@ class Core implements Mesh.On {
     private JSONObject entry(String id) { for (JSONObject o : outbox) if (id.equals(o.optString("id"))) return o; return null; }
     /** Things for one person that need no shake: an answer to something they sent, or stuff for a no-shake buddy. Waits if they aren't close by. */
     private void queue(String to, String name, boolean reply, List<Thing> things) {
-        JSONArray a = new JSONArray(); for (Thing t : things) { t.x = Util.hex(Curve.random(8)); a.put(t.keep()); }
+        JSONArray a = new JSONArray(); for (Thing t : things) { if (t.x == null) t.x = Util.hex(Curve.random(8)); a.put(t.keep()); }
         outbox.add(Mesh.o("id", Util.hex(Curve.random(8)), "to", to, "toName", name, "reply", reply, "items", a)); store(outbox, "outbox.json");
         if (screen != null) screen.say(mesh.linkTo(to) != null ? "On its way to " + name + "..." : "Saved. It goes to " + name + (how().equals("wifi") ? " when you're on the same Wi-Fi." : " when you're close by.")); post(to);
     }
     void reply(JSONObject rec, Thing t) {
-        JSONObject f = rec.optJSONObject("from"); t.of = rec.optString("id"); t.re = Pics.re(rec); put(rec, "said", Mesh.o("kind", t.kind, "text", t.text, "font", t.font, "color", t.color)); saveStuff(); queue(f.optString("id"), f.optString("name"), true, Collections.singletonList(t)); redraw();
+        JSONObject f = rec.optJSONObject("from"); t.of = rec.optString("id"); t.re = Pics.re(rec); t.x = Util.hex(Curve.random(8));
+        for (JSONObject r : stuff) if (Chain.holds(r, t.of)) { Chain.grow(r, Mesh.o("id", t.x, "mine", true, "kind", t.kind, "text", t.text, "font", t.font, "color", t.color, "ts", System.currentTimeMillis())); stuff.remove(r); stuff.add(0, r); saveStuff(); break; } queue(f.optString("id"), f.optString("name"), true, Collections.singletonList(t)); redraw();
     }
     void sendDirect(String id) { List<Thing> l = new ArrayList<Thing>(mesh.items); if (l.isEmpty()) return; mesh.items.clear(); queue(id, pal(id).optString("name"), false, l); redraw(); }
     private void post(String id) {
@@ -173,11 +175,12 @@ class Core implements Mesh.On {
     /** Their SHAKE!! is older, or doesn't remember sending it: then the reply goes in the envelope. */
     private void shakeInstead(JSONObject o) {
         if (mesh.items.size() >= Mesh.MAX_THINGS) return; outbox.remove(o); store(outbox, "outbox.json"); JSONArray a = o.optJSONArray("items");
-        for (int i = 0; i < a.length(); i++) { Thing t = Thing.kept(a.optJSONObject(i)); t.of = null; t.x = null; t.to = o.optString("to"); t.toName = o.optString("toName"); mesh.items.add(t); }
+        for (int i = 0; i < a.length(); i++) { Thing t = Thing.kept(a.optJSONObject(i)); t.to = o.optString("to"); t.toName = o.optString("toName"); mesh.items.add(t); }
         if (shown) screen.say("This reply to " + o.optString("toName") + " needs a shake. It's in your envelope."); redraw();
     }
     private void drop(String id, boolean butReplies) { for (JSONObject o : new ArrayList<JSONObject>(outbox)) if (id.equals(o.optString("to")) && !(butReplies && o.optBoolean("reply"))) outbox.remove(o); store(outbox, "outbox.json"); }
-    void askBuddy(String id) { int n = 0; for (Iterator<?> i = pals.keys(); i.hasNext(); ) if (pal((String) i.next()).has("buddy")) n++; if (n >= 3) { screen.say("You can have 3 no-shake buddies. Remove one first."); return; } put(pal(id), "buddy", "asked"); mesh.buddy(id, "ask"); savePals(); }
+    int buddies() { int n = 0; for (Iterator<?> i = pals.keys(); i.hasNext(); ) if (pal((String) i.next()).has("buddy")) n++; return n; }
+    void askBuddy(String id) { if (buddies() >= 3) { screen.say("You can have 3 no-shake buddies. Remove one first."); return; } put(pal(id), "buddy", "asked"); mesh.buddy(id, "ask"); savePals(); screen.say(mesh.linkTo(id) != null ? "Asked " + pal(id).optString("name") + ". Now they have to say yes." : "Saved. They get asked when you're near each other."); }
     void endBuddy(String id) { put(pal(id), "buddy", null); drop(id, true); savePals(); }
     void letIn(String id, boolean yes) { JSONObject p = pal(id); put(p, "letIn", yes); put(p, "asks", null); mesh.buddy(id, yes ? "yes" : "no"); savePals(); }
     void removePal(String id) { pals.remove(id); mesh.unfriend(id); drop(id, false); feed.forget(id); savePals(); }

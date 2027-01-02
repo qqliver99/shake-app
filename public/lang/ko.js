@@ -388,6 +388,10 @@ export default {
   "No-shake buddy": "안 흔들어도 되는 친구",
   "Waiting for a yes": "수락을 기다리는 중",
   "Send": "보내기",
+  "Chain with {0}": "{0}님과의 체인",
+  "A chain of {0}": "{0}개의 체인",
+  "See it all": "모두 보기",
+  "See the chain": "체인 보기",
   "You replied": "내 답장",
   "This reply to {0} needs a shake. It’s in your envelope.": "{0}님에게 보내는 이 답장은 흔들어야 해요. 봉투에 있어요.",
   "TERMS": [
