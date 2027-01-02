@@ -24,7 +24,7 @@ export function newNumber(country, own) {
 }
 export const withAddr = (n, addr) => n + (ADDRS.indexOf(addr) + 1 || 1);
 export const cleanNumber = s => { s = String(s ?? '').replace(/\D/g, ''); return /^[12][12]\d{11}[123]$/.test(s) && +s.slice(2, 5) >= 1 && +s.slice(2, 5) <= COUNTRIES.length ? s : ''; };
-export const showNumber = s => s.replace(/^(..)(...)(..)(...)(...)(.)$/, '$1-$2-$3-$4-$5-$6');
+export const showNumber = s => s.replace(/^(.{5})(.{9})$/, '$1/$2');
 export const countryOf = s => +s.slice(2, 5);
 
 // ---------- keys ----------
@@ -69,6 +69,8 @@ export class Line {
   befriend({ k, room, secret }, w) {
     const f = { k, room, id: w.id, name: w.name, number: w.number }, b = this.book; b.friends = [f, ...b.friends.filter(x => x.k !== k)].slice(0, 50); b.blocked = b.blocked.filter(x => x !== k); this.save(b); this.emit('friend', { ...w, secret }); this.join(f);
   }
+  // I left them, but the room stays until they've heard it.
+  leave(id) { for (const f of this.book.friends) if (f.id === id) f.left = true; this.save(this.book); }
   forget(id) { const b = this.book; for (const f of b.friends.filter(f => f.id === id)) { this.fars.get(f.k)?.close(); this.fars.delete(f.k); } b.friends = b.friends.filter(f => f.id !== id); this.save(b); }
 
   // ---------- calling ----------
@@ -106,7 +108,7 @@ export class Line {
       try { c.s = await between(this.book.pub, this.book.jwk, m.k, m.k, this.book.pub, m.n, c.n); } catch { return; } const w = await this.reveal(c.s, m.x, m.id, 'caller'); if (!w || this.calls.get(m.id) !== c) return;
       c.x = await this.who(c.s, m.id, 'callee'); c.w = w; c.k = m.k; c.back = back;
       if (this.book.blocked.includes(m.k)) c.said = 'block'; // they're never told
-      else if (this.book.friends.some(f => f.k === m.k)) { c.said = 'yes'; back({ t: 'yes', x: c.x }); } // already a friend, who lost me
+      else if (this.book.friends.some(f => f.k === m.k && !f.left)) { c.said = 'yes'; back({ t: 'yes', x: c.x }); } // already a friend, who lost me
       else if (Date.now() - (this.refused.get(m.k) ?? 0) < 60000) { c.said = 'no'; back({ t: 'no' }); }
       else if ([...this.calls.values()].filter(c => c.shown).length < 3) { c.shown = true; this.emit('ring', { ...w, id: m.id, pics: c.s.pics }); } else c.busy = false; // they'll ask again in a moment
     }

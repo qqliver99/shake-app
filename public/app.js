@@ -133,7 +133,7 @@ async function internet() {
   const n = cleanNumber(read('calling', '')); if (n) line().dial(n);
   const to = native.invited; if (to) { native.invited = ''; if (!n && !knows(to)) askCall(to); }
 }
-const knows = n => n.slice(0, 13) === book.number || book.friends.some(f => f.number?.slice(0, 13) === n.slice(0, 13));
+const knows = n => n.slice(0, 13) === book.number || book.friends.some(f => !f.left && f.number?.slice(0, 13) === n.slice(0, 13));
 // The number, which country it's for, and the box for a friend's. call(number): what Connect does.
 function numberParts(call, given = '') {
   const out = el('output', { className: 'number' }), names = (() => { try { const d = new Intl.DisplayNames([lang()], { type: 'region' }); return c => d.of(c.code) || c.name; } catch { return c => c.name; } })();
@@ -150,7 +150,7 @@ function netBox() {
   const fresh = async () => { await booked; if (!book.number) return toast(T('Pick your country first.')); const n = newNumber(countryOf(book.number)); line()?.hub ? line().renumber(n) : keepBook({ ...book, number: n }); p.draw(); toast(T('You have a new number. Your friends stay connected.')); };
   const draw = () => { p.draw(); state.textContent = (native.far ? native.ok : online) ? T('Online. Keep SHAKE!! open on both sides.') : T('Connecting…'); box.hidden = !native.far && !read('internet', false); };
   if (native.far) box.append(el('b', {}, T('Internet'), ' ', el('em', { className: 'testing' }, 'TESTING')), state); // always on in shake.html
-  box.append(el('b', {}, T('Your SHAKE!! number')), T('Friends type it in to connect with you, and you say yes or no. It shows your country and time zone, so only give it to people you know.'), p.out, p.pick, el('div', { className: 'codeRow' }, el('button', { type: 'button', id: 'copyNumber', onclick: copy }, T('Copy')), el('button', { type: 'button', id: 'freshNumber', onclick: fresh }, T('New number'))),
+  box.append(el('b', {}, T('Your Internet Share Number')), T('Friends type it in to connect with you, and you say yes or no. It shows your country and time zone, so only give it to people you know.'), p.out, p.pick, el('div', { className: 'codeRow' }, el('button', { type: 'button', id: 'copyNumber', onclick: copy }, T('Copy')), el('button', { type: 'button', id: 'freshNumber', onclick: fresh }, T('New number'))),
     el('b', { className: 'addThem' }, T('Connect with a friend')), el('div', { className: 'codeRow' }, p.field, p.go)); if (!native.far) box.append(state);
   drawOnline = draw; draw(); return box;
 }
@@ -163,7 +163,7 @@ function numberStep(then) {
     try { if (!navigator.share) throw 0; await navigator.share({ text }); } catch (e) { if (e?.name === 'AbortError') return; if (!await copyText(web ? text : showNumber(n))) return toast(T('Couldn’t copy it. Write it down instead.')); toast(T('Copied. Only give it to people you know.')); }
     share.textContent = T('Start shaking'); share.onclick = go; // a new press, as phones only allow motion right after one
   } }, T('Share my number'));
-  const page = el('section', { className: 'full', id: 'numberStep' }, el('h2', {}, T('Connect with your friend')), el('p', {}, T('This is your SHAKE!! number. Share it, or enter your friend’s. Only one of you has to.')), p.out, p.pick, share, el('small', {}, T('or')), el('div', { className: 'codeRow' }, p.field, p.go)); $('hi').after(page);
+  const page = el('section', { className: 'full', id: 'numberStep' }, el('h2', {}, T('Connect with your friend')), el('p', {}, T('This is your Internet Share Number. Share it, or enter your friend’s. Only one of you has to.')), p.out, p.pick, share, el('small', {}, T('or')), el('div', { className: 'codeRow' }, p.field, p.go)); $('hi').after(page);
   drawOnline = p.draw; p.draw();
 }
 // ---------- calling a friend's number, and being called ----------
@@ -177,11 +177,26 @@ function askCall(n) {
 }
 function showCall() {
   const c = calling; if (!c) return; const stop = () => { save('calling', ''); closeSheet(); line()?.hang(); };
-  if (c.at === 'yes') sheet(el('h2', middle, T('Connected with {0}!', c.name)), stickers3(c.pics), el('p', {}, T('Did your friend see the same three stickers? If not, press Not them.')), el('div', { className: 'row' }, el('button', { id: 'notThem', onclick: () => { closeSheet(); removePal(c.id); } }, T('Not them')), el('button', { id: 'sameOnes', style: 'background:var(--hot)', onclick: closeSheet }, T('Yes, same ones'))));
+  if (c.at === 'yes') sheet(el('h2', middle, T('Connected with {0}!', c.name)), stickers3(c.pics), el('p', {}, T('Did your friend see the same three stickers? If not, press Not them.')), el('div', { className: 'row' }, el('button', { id: 'notThem', onclick: () => { closeSheet(); removePal(c.id, true); } }, T('Not them')), el('button', { id: 'sameOnes', style: 'background:var(--hot)', onclick: closeSheet }, T('Yes, same ones'))));
   else sheet(el('h2', middle, c.at === 'wait' ? T('Waiting for a yes…') : T('Calling…')), el('p', { className: 'number' }, showNumber(c.number)), c.pics && stickers3(c.pics), el('p', {}, c.at === 'wait' ? T('Your friend should see these three stickers too.') : T('Your friend needs SHAKE!! open, with Internet switched on. It keeps trying while SHAKE!! is open.')), el('div', { className: 'row' }, el('button', { id: 'stopCall', onclick: stop }, T('Stop')), el('button', { id: 'hideCall', onclick: closeSheet }, T('Hide'))));
   $('sheet').dataset.call = '1';
 }
-const removePal = id => { delete pals[id]; line()?.forget(id); send({ t: 'unfriend', id }); dropPost(id); feed.forget(id); changedPals(); };
+// Leaving someone. They get told, right away or the next time both apps are open; until then their old secret is kept to prove it's really me.
+let leaving = read('leaving', {}); const keepLeaving = () => save('leaving', leaving);
+const forgetRoom = id => { if (line()) line().forget(id); else if (book) keepBook({ ...book, friends: book.friends.filter(f => f.id !== id) }); };
+for (const id in leaving) if (Date.now() - leaving[id].ts > 60 * 864e5) { delete leaving[id]; keepLeaving(); if (book) keepBook({ ...book, friends: book.friends.filter(f => f.id !== id || !f.left) }); } // long gone
+function dropPal(id) { delete pals[id]; dropPost(id); feed.forget(id); changedPals(); drawMates(); }
+function removePal(id, quiet) {
+  const k = pals[id]?.k; if (k && !quiet) { leaving[id] = { k, ts: Date.now() }; keepLeaving(); if (line()) line().leave(id); else if (book) { for (const f of book.friends) if (f.id === id) f.left = true; keepBook(book); } } else forgetRoom(id);
+  send({ t: 'unfriend', id }); dropPal(id);
+}
+function askLeave(id) {
+  const p = pals[id]; if (!p) return;
+  sheet(face(p, 'xl'), el('h2', { style: 'text-align:center;margin-top:14px' }, T('Leave {0}?', p.name)), el('p', middle, T('{0} will be told that you left. You can connect again later.', p.name)),
+    el('div', { className: 'row' }, el('button', { id: 'stay', onclick: closeSheet }, T('Stay')), el('button', { id: 'leaveNow', style: 'background:var(--hot)', onclick: () => { closeSheet(); removePal(id); play('whoosh'); toast(T('You left {0}.', p.name)); } }, T('Leave'))));
+}
+// Who you're connected to right now, on the home screen.
+function drawMates() { const ids = mesh ? mesh.close().filter(id => pals[id]) : []; $('mates').hidden = !ids.length; $('mates').replaceChildren(...ids.map(id => { const b = el('button', { type: 'button', className: 'mate', onclick: () => askLeave(id) }, el('i'), el('span', {}, pals[id].name), el('b', {}, T('Leave'))); b.dataset.id = id; return b; })); }
 const hideRing = id => { const i = rings.findIndex(r => r.id === id); if (i >= 0) rings.splice(i, 1); if ($('sheet').dataset.ring === id) closeSheet(); };
 function showRing() {
   const r = rings[0]; if (!r) return; if (!free()) return setTimeout(showRing, 800); // whatever they're doing comes first
@@ -198,14 +213,14 @@ const LINE = {
     if (c.at === 'yes') { play('meet'); if (mine || free()) { calling = c; showCall(); calling = null; } else toast(T('Connected with {0}!', c.name)); }
     else if (c.at === 'no') { if (mine) closeSheet(); toast(T('They said no.')); } else if (c.at === 'wait' && was && (mine || free())) showCall();
   },
-  friend(f) { if (!pals[f.id]?.k) pals[f.id] = { ...pals[f.id], k: f.secret }; remember({ ...pals[f.id], id: f.id, name: f.name, hue: f.hue }); },
+  friend(f) { if (leaving[f.id]) { delete leaving[f.id]; keepLeaving(); } if (!pals[f.id]?.k) pals[f.id] = { ...pals[f.id], k: f.secret }; remember({ ...pals[f.id], id: f.id, name: f.name, hue: f.hue }); mesh.again(f.id); },
 };
 async function copyText(s) { try { await navigator.clipboard.writeText(s); return true; } catch { const t = el('textarea', { value: s }); ($('sheet').open ? $('sheet') : document.body).append(t); t.select(); const ok = document.execCommand('copy'); t.remove(); return ok; } }
 function connect() {
   if (native) {
     radio = native.far ? native : new Both(native, (...a) => window.fromNative(...a)); mesh = new Mesh({ native: radio, me: () => me, emit: m => on[m.t]?.(m),
       lets: id => !!pals[id]?.letIn, gave: (id, x) => gave[x] === id,
-      secrets: { get: id => pals[id]?.k, set: (id, k) => { pals[id] = { ...pals[id], k }; save('pals', pals); } } });
+      left: id => leaving[id]?.k, secrets: { get: id => pals[id]?.k, set: (id, k) => { if (leaving[id]) { delete leaving[id]; keepLeaving(); for (const f of book?.friends ?? []) if (f.id === id) delete f.left; keepBook(book); } pals[id] = { ...pals[id], k }; save('pals', pals); } } });
     window.fromNative = (...a) => {
       if (a[0] === 'motion') { const t = performance.now(); dual?.feet?.reading(sideways(a[1], a[2]), t); shaker.reading({ x: a[1], y: a[2], z: a[3] }, null, t); }
       else if (a[0] === 'shown') { shown = a[1]; if (!shown) { closeCamera(); tl.rest(); } else { redrawBell(); if (!$('sheet').open) tl.wake(); radio.far?.beacon(); } }
@@ -238,7 +253,15 @@ const awake = () => navigator.wakeLock?.request('screen').catch(() => {});
 let lastRadio = null, someone = false, cantLook = false, radioOff = false, shown = true; // shown: is the app on screen (Android only)
 const remember = w => { pals[w.id] = { ...pals[w.id], name: w.name, hue: w.hue, status: w.status, font: w.font, color: w.color, addr: w.addr, pic: w.pic, zero: w.zero, ts: Date.now() }; save('pals', pals); drawPeople(); };
 const on = {
-  near(m) { desk?.near([...mesh.links.values()].filter(l => l.who).map(l => l.who)); for (const { who } of mesh.links.values()) if (who?.zero && pals[who.id] && !pals[who.id].zero) { pals[who.id].zero = true; changedPals(); } if (radioOff && !m.n) { if (someone) { someone = false; on.radio(lastRadio); } return; } if (m.n > 0 && !someone) soft('link'); someone = m.n > 0; $('net').hidden = m.n > 0; $('net').textContent = T('Looking for phones nearby…'); },
+  left(m) {
+    const p = pals[m.who.id], t = T('{0} left the connection', m.who.name); if (!p) return; dropPal(m.who.id); setTimeout(() => { if (!pals[m.who.id]) forgetRoom(m.who.id); }, 1500); // a moment, so my answer still gets there
+    if (away() && !native.far) notice(t, T('You’re not connected any more.'), 'shake', { who: p }); else {
+      const show = () => { if (pals[m.who.id]) return; if (!free()) return setTimeout(show, 800); sheet(face(p, 'xl'), el('h2', { style: 'text-align:center;margin-top:14px' }, t), el('p', middle, T('You’re not connected any more.')), el('button', { className: 'big', id: 'leftOk', onclick: closeSheet }, T('OK'))); }; // busy: it waits
+      if (!free()) toast(t); show();
+    }
+  },
+  leftok(m) { if (!leaving[m.id]) return; delete leaving[m.id]; keepLeaving(); forgetRoom(m.id); },
+  near(m) { drawMates(); desk?.near([...mesh.links.values()].filter(l => l.who && !l.leaving).map(l => l.who)); for (const { who } of mesh.links.values()) if (who?.zero && pals[who.id] && !pals[who.id].zero) { pals[who.id].zero = true; changedPals(); } if (radioOff && !m.n) { if (someone) { someone = false; on.radio(lastRadio); } return; } if (m.n > 0 && !someone) soft('link'); someone = m.n > 0; $('net').hidden = m.n > 0; $('net').textContent = T('Looking for phones nearby…'); },
   radio(m) { drawOnline(); lastRadio = m; radioOff = !m.ok; cantLook = m.fix === 'allow'; $('net').hidden = m.ok || someone; if (m.ok) mesh.near(); else if (someone) return; else if (m.fix === 'allow') $('net').hidden = true; // no message for this: the phone's own pop-up asks, and shaking asks again
     else if (m.fix !== 'location') $('net').textContent = T(m.text);
     else if (!$('locate')) $('net').replaceChildren(el('button', { id: 'locate', onclick: () => native.locate() }, T(m.text))); },
@@ -260,9 +283,9 @@ const on = {
     buzz(40); play('arrived'); say(T('Landed on {0}’s phone in {1}s', m.who.name, (flight.ms / 1000).toFixed(2)), 5000); flight = null;
   },
   noreply(m) { const o = posting.get(m.x); posting.delete(m.x); if (o) shakeInstead(o); },
-  trusted(m) { if (pals[m.id]?.buddy === 'asked') send({ t: 'buddy', id: m.id, say: 'ask' }); post(m.id); feed.sync(m.id); },
+  trusted(m) { drawMates(); if (pals[m.id]?.buddy === 'asked') send({ t: 'buddy', id: m.id, say: 'ask' }); post(m.id); feed.sync(m.id); },
   tl(m) { feed.hear(m.who, m.m); },
-  gone(m) { if (mesh) feed.gone(m.id); for (const [x, o] of posting) if (o.to === m.id) posting.delete(x); if (m.lost && flight) { flight = null; say(T('It dropped on the way. Pick it and shake again.')); } },
+  gone(m) { drawMates(); if (mesh) feed.gone(m.id); for (const [x, o] of posting) if (o.to === m.id) posting.delete(x); if (m.lost && flight) { flight = null; say(T('It dropped on the way. Pick it and shake again.')); } },
   buddy(m) {
     const p = pals[m.who.id]; if (!p) return;
     if (m.say === 'ask') {
@@ -545,7 +568,7 @@ function palSheet(id, p) {
     } }, T('Make no-shake buddy')),
     mesh && p.buddy && part(p.buddy === 'yes' ? T('Your no-shake buddy.') : T('No-shake buddy: waiting for {0} to say yes.', p.name), T('Remove buddy'), () => { delete p.buddy; dropPost(id, true); changedPals(); }),
     mesh && p.letIn && part(T('{0} can send you stuff without shaking.', p.name), T('Stop'), () => buddySay(id, p, 'no')),
-    el('div', { className: 'row' }, el('button', { className: 'soft', id: 'removePal', onclick: then(() => { if (mesh) return removePal(id); delete pals[id]; send({ t: 'unfriend', id }); dropPost(id); changedPals(); }) }, T('Remove')), el('button', { id: 'palDone', onclick: closeSheet }, T('Done'))));
+    el('div', { className: 'row' }, el('button', { className: 'soft', id: 'removePal', onclick: then(() => { if (mesh) return askLeave(id); delete pals[id]; send({ t: 'unfriend', id }); dropPost(id); changedPals(); }) }, T('Remove')), el('button', { id: 'palDone', onclick: closeSheet }, T('Done'))));
 }
 // ---------- the Timeline ----------
 // Phone to phone only, so it lives in the Android app.
@@ -1021,7 +1044,7 @@ function relabel() {
   $('version').ariaLabel = T('Version {0}. Play the intro again', VERSION); $('drop').ariaLabel = T('Something landed'); drawNote(); drawTabs(); drawKinds(); drawGames(); nativeWords(); desk?.relabel();
   if (!$('terms').hidden) { $('termsText').replaceChildren(termsText()); $('langBtn').textContent = '🌐 ' + LANGS[lang()]; }
   if (!me) return drawHi(); if ($('app').hidden) return;
-  drawMe(); drawPeople(); drawSlot(); drawStuff(); tl?.draw(); say(); if (native && !$('net').hidden) { if (radioOff) on.radio(lastRadio); else on.near({ n: 0 }); }
+  drawMe(); drawPeople(); drawMates(); drawSlot(); drawStuff(); tl?.draw(); say(); if (native && !$('net').hidden) { if (radioOff) on.radio(lastRadio); else on.near({ n: 0 }); }
 }
 // Android's own pop-ups and notifications are written by the app around this page, so it gets their words too.
 const ANDROID = ['Stuff from buddies', 'Timeline', 'People', 'Ready for buddies', 'Ready for no-shake buddies', 'Friends close by can send you stuff', 'Turn on Location', 'SHAKE!! needs Location on to find phones near you.', 'Turn on', 'Not now', 'SHAKE!! can’t look for phones', 'Android won’t ask again, so turn it on yourself: tap Open, then Permissions, and allow everything there.', 'Open'];

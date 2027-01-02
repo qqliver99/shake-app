@@ -92,11 +92,11 @@ Then open the link on both phones. "Add to Home Screen" makes it a full-screen a
 ## The intro
 `public/intro.js` plays once after a big update, and again when the version on the home screen is tapped. Its music, `public/intro.mp3`, is not in this repository; without it the intro plays silently. Put your own 8-second file there to change it.
 
-## Friends far away: SHAKE!! numbers
+## Friends far away: Internet Share Numbers
 
 In `shake.html` always, and in the apps once Internet (TESTING) is switched on in Settings. SHAKE ZERO!! has it too, and they all work together.
 
-- Everyone has a number of 14 digits, like `21-009-10-482-913-1`: half of the world (1 north or 2 south, then 1 east or 2 west), country (001 to 200, `public/countries.js`), time zone (hours from London), six random digits, and the address you use (1 @shake!!.apk, 2 @hotlive.apk, 3 @experience.apk).
+- Everyone has an Internet Share Number of 14 digits, like `21009/104829131`: half of the world (1 north or 2 south, then 1 east or 2 west), country (001 to 200, `public/countries.js`), time zone (hours from London), six random digits, and the address you use (1 @shake!!.apk, 2 @hotlive.apk, 3 @experience.apk).
 - A number isn't a secret, so all it can do is ring you. You see who it is and say yes, no or block. Both sides see the same three stickers; if they differ, someone is in between.
 - After a yes, the two apps share a key nobody else has (P-256, in `public/line.js`) and a room of their own (`public/far.js`). Friends stay connected when either gets a new number.
 - They find each other through free public MQTT relays (Eclipse, HiveMQ and EMQX), then connect directly with WebRTC. If that can't get through, things keep going over the relay, up to 12 MB a file. Everything on a relay is encrypted with AES-GCM. ZERO (`Far.java`) always uses the relays.

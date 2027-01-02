@@ -7,7 +7,7 @@ import org.json.*;
 /** What phones say to each other: who's here, matching two shakes, and handing things over. The same words as public/mesh.js. Main thread only. */
 class Mesh {
     static final int WINDOW = 2000, FAR = 10000, MAX_THINGS = 3;
-    static class Peer { boolean far; JSONObject proof; String salt; int reach() { return far ? FAR : WINDOW; } String ep, nonce = Util.hex(Curve.random(16)), id; JSONObject who; boolean trusted, replies; long shookAt; int open; }
+    static class Peer { boolean far, leaving; JSONObject proof; String salt; int reach() { return far ? FAR : WINDOW; } String ep, nonce = Util.hex(Curve.random(16)), id; JSONObject who; boolean trusted, replies; long shookAt; int open; }
     private static class Pair { Peer l; String mine, theirs; boolean asking, done, ready; JSONObject go; String dual; long at; Runnable timer; }
     private static class Sent { Peer l; boolean direct; long at; }
     interface On {
@@ -15,6 +15,7 @@ class Mesh {
         void unloaded(List<Thing> went); void landed(String x, String id, JSONObject who, boolean direct, long ms); void gone(String id, boolean lost);
         void trusted(String id); void buddy(JSONObject who, String say); void noreply(String x); void receive(JSONObject from, String x, String g, boolean direct, JSONObject item); void dual(JSONObject m); void tl(JSONObject who, JSONObject m);
         JSONObject card(); String secret(String id); void secret(String id, String s); boolean lets(String id); boolean gave(String id, String x);
+        String leaving(String id); void left(JSONObject who); void leftok(String id); // the old secret of someone I left, until they've been told
     }
     private final Lan lan; private final On on; private final Handler main = new Handler(); final String id;
     final Map<String, Peer> links = new LinkedHashMap<String, Peer>(); private final Map<String, Sent> sent = new HashMap<String, Sent>();
@@ -34,7 +35,7 @@ class Mesh {
     List<String> close() { List<String> n = new ArrayList<String>(); for (Peer l : links.values()) if (l.trusted && l.id != null && !n.contains(l.id)) n.add(l.id); return n; }
     boolean tl(String id, JSONObject m) { Peer l = linkTo(id); if (l == null) return false; tell(l, o("t", "tl", "m", m)); return true; }
     String sendFile(String id, java.io.File f) { Peer l = linkTo(id); if (l == null) return null; String n = lan.sendFile(l.ep, f); return n.equals("0") ? null : n; }
-    List<JSONObject> near() { List<Peer> a = new ArrayList<Peer>(); for (Peer l : links.values()) if (l.who != null) a.add(l); List<JSONObject> n = new ArrayList<JSONObject>(); for (Peer l : once(a)) n.add(l.who); return n; }
+    List<JSONObject> near() { List<Peer> a = new ArrayList<Peer>(); for (Peer l : links.values()) if (l.who != null && !l.leaving) a.add(l); List<JSONObject> n = new ArrayList<JSONObject>(); for (Peer l : once(a)) n.add(l.who); return n; }
 
     void up(String ep) { Peer l = new Peer(); l.ep = ep; l.far = lan.far.has(ep); links.put(ep, l); JSONObject c = card("hello"); try { c.put("nonce", l.nonce); c.put("replies", 1); } catch (JSONException ignored) {} tell(l, c); }
     void down(String ep) {
@@ -56,14 +57,16 @@ class Mesh {
         String t = m.optString("t");
         if (t.equals("hello") || t.equals("profile")) {
             String who = t.equals("hello") ? m.optString("id") : l.id; if (who == null || !who.matches("[0-9a-f]{16}") || who.equals(id)) return;
-            l.id = who; l.who = clean(m, who); on.near(); if (t.equals("profile")) return; l.salt = m.optString("nonce"); l.replies = m.optInt("replies") == 1;
+            l.id = who; l.who = clean(m, who); if (t.equals("profile")) { on.near(); return; } l.salt = m.optString("nonce"); l.replies = m.optInt("replies") == 1; String was = on.leaving(who); if (was != null) part(l, was); on.near();
             if (shaking && System.currentTimeMillis() - shook < l.reach()) tell(l, o("t", "shake")); // they turned up halfway through my shake
-            String s = on.secret(who); if (s != null) tell(l, o("t", "proof", "mac", Util.mac(s, m.optString("nonce") + id))); return;
+            String s = on.secret(who); if (s != null && was == null) tell(l, o("t", "proof", "mac", Util.mac(s, m.optString("nonce") + id))); return;
         }
         if (l.who == null) return;
         // Anyone could claim to be your friend, so friends prove it with the secret made when you both said yes.
         if (t.equals("proof")) { l.proof = m; String s = on.secret(l.id); trust(l, s != null && m.optString("mac").equals(Util.mac(s, l.nonce + l.id))); }
         else if (t.equals("bye")) trust(l, false);
+        else if (t.equals("left")) { String s = on.secret(l.id); if (s != null && !m.optString("mac").equals(Util.mac(s, l.nonce + l.id + ":left"))) return; trust(l, false); tell(l, o("t", "leftok")); if (s != null) on.left(l.who); }
+        else if (t.equals("leftok")) { if (l.leaving) { l.leaving = false; on.leftok(l.id); on.near(); } }
         else if (t.equals("shake")) { l.shookAt = System.currentTimeMillis(); seek(); }
         else if (t.equals("crowd")) { if (shaking && pair == null) { calm(); on.miss("crowd"); } }
         else if (t.equals("pair")) { if (!shaking || pair != null || with != null) tell(l, o("t", "pairno")); else { tell(l, o("t", "pairok")); paired(l); } }
@@ -113,7 +116,7 @@ class Mesh {
     }
     private void agreed(Pair p) {
         if (p.mine == null || p.theirs == null || p.done || pair != p) return; p.done = true; boolean first = p.mine.compareTo(p.theirs) < 0;
-        String s = Util.sha(first ? p.mine + ":" + p.theirs : p.theirs + ":" + p.mine); on.secret(p.l.id, s); trust(p.l, true);
+        String s = Util.sha(first ? p.mine + ":" + p.theirs : p.theirs + ":" + p.mine); p.l.leaving = false; on.secret(p.l.id, s); trust(p.l, true);
         for (Peer l : new ArrayList<Peer>(links.values())) if (l != p.l && p.l.id.equals(l.id)) { tell(l, o("t", "proof", "mac", Util.mac(s, l.salt + id))); if (l.proof != null) trust(l, l.proof.optString("mac").equals(Util.mac(s, l.nonce + l.id))); } // linked a second way too: that one may be trusted as well
         if (pair == p) go(p);
     }
@@ -154,5 +157,9 @@ class Mesh {
     void got(String id, String x) { for (Peer l : links.values()) if (id.equals(l.id)) tell(l, o("t", "got", "x", x)); }
     void buddy(String id, String say) { Peer l = linkTo(id); if (l != null) tell(l, o("t", "buddy", "say", say)); }
     void profile() { for (Peer l : links.values()) tell(l, card("profile")); }
-    void unfriend(String id) { for (Peer l : links.values()) if (id.equals(l.id)) { trust(l, false); tell(l, o("t", "bye")); } }
+    void unfriend(String id) { String k = on.leaving(id); for (Peer l : links.values()) if (id.equals(l.id)) { if (k != null) part(l, k); else { trust(l, false); tell(l, o("t", "bye")); } } on.near(); }
+    /** Tells them I left, proving that it's me. */
+    private void part(Peer l, String k) { l.leaving = true; trust(l, false); tell(l, o("t", "left", "mac", Util.mac(k, l.salt + id + ":left"))); tell(l, o("t", "bye")); }
+    /** Friends again through their number, while still linked. */
+    void again(String who) { String s = on.secret(who); for (Peer l : new ArrayList<Peer>(links.values())) if (s != null && who.equals(l.id) && !l.trusted) { l.leaving = false; tell(l, o("t", "proof", "mac", Util.mac(s, l.salt + id))); if (l.proof != null) trust(l, l.proof.optString("mac").equals(Util.mac(s, l.nonce + l.id))); } on.near(); }
 }

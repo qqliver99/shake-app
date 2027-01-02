@@ -25,7 +25,7 @@ final class Far {
     /** All but the last digit, which is the address. ZERO!! only has @shake!!.apk, so that's always 1. own: keep these six digits. */
     static String newNumber(int country, String own) { if (own == null) { int n; do n = get(Curve.random(4), 0) & 0x7fffffff; while (n >= 2147000000); own = String.format(Locale.US, "%06d", n % 1000000); } return countries.get(country - 1)[2] + three(country) + String.format(Locale.US, "%02d", Math.abs(TimeZone.getDefault().getRawOffset()) / 3600000) + own; }
     static String cleanNumber(String s) { s = s.replaceAll("[^0-9]", ""); if (!s.matches("[12][12][0-9]{11}[123]")) return ""; int c = countryOf(s); return c >= 1 && c <= 200 ? s : ""; }
-    static String showNumber(String s) { return s.replaceAll("^(..)(...)(..)(...)(...)(.)$", "$1-$2-$3-$4-$5-$6"); }
+    static String showNumber(String s) { return s.replaceAll("^(.{5})(.{9})$", "$1/$2"); }
     static int countryOf(String s) { return Integer.parseInt(s.substring(2, 5)); }
 
     /** What's remembered: my number, its key, the friends it found me and who I blocked. Any thread. */
@@ -39,8 +39,10 @@ final class Far {
         private void friends(List<JSONObject> l) { Core.put(o, "friends", new JSONArray(l)); save(); }
         synchronized void add(JSONObject f) { List<JSONObject> l = new ArrayList<JSONObject>(); l.add(f); for (JSONObject x : friends()) if (!x.optString("k").equals(f.optString("k")) && l.size() < 50) l.add(x); block(f.optString("k"), false); friends(l); }
         synchronized void drop(String id) { List<JSONObject> l = new ArrayList<JSONObject>(); for (JSONObject x : friends()) if (!x.optString("id").equals(id)) l.add(x); friends(l); }
-        synchronized boolean friend(String k) { for (JSONObject x : friends()) if (x.optString("k").equals(k)) return true; return false; }
-        synchronized boolean knows(String n) { n = n.substring(0, 13); if (n.equals(number())) return true; for (JSONObject x : friends()) if (x.optString("number").startsWith(n)) return true; return false; }
+        synchronized boolean friend(String k) { for (JSONObject x : friends()) if (x.optString("k").equals(k) && !x.optBoolean("left")) return true; return false; }
+        /** I left them, or not after all. The room stays until they've heard it. */
+        synchronized void left(String id, boolean yes) { List<JSONObject> l = friends(); for (JSONObject x : l) if (x.optString("id").equals(id)) Core.put(x, "left", yes ? true : null); friends(l); }
+        synchronized boolean knows(String n) { n = n.substring(0, 13); if (n.equals(number())) return true; for (JSONObject x : friends()) if (x.optString("number").startsWith(n) && !x.optBoolean("left")) return true; return false; }
         synchronized boolean blocked(String k) { return (" " + o.optString("blocked") + " ").contains(" " + k + " "); }
         synchronized void block(String k, boolean yes) { String s = (" " + o.optString("blocked") + " ").replace(" " + k + " ", " ").trim(); if (yes) s = (k + " " + s).trim(); if (s.length() > 26200) s = s.substring(0, 26199); Core.put(o, "blocked", s); save(); }
     }

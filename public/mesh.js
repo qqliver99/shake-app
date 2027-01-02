@@ -17,8 +17,9 @@ export class Mesh {
   // secrets: { get(id), set(id, secret) } remembers one shared secret per friend.
   // lets(id): may this friend send without shaking?
   // gave(id, x): did thing x go from here to this friend? Then they may answer it without a shake.
-  constructor({ native, me, secrets, emit, lets = () => false, gave = () => false, countdown = 3000 }) {
-    Object.assign(this, { native, me, secrets, emit, lets, gave, countdown });
+  // left(id): the old secret of someone I left, until they've been told.
+  constructor({ native, me, secrets, emit, left = () => null, lets = () => false, gave = () => false, countdown = 3000 }) {
+    Object.assign(this, { native, me, secrets, emit, left, lets, gave, countdown });
     this.links = new Map(); this.sent = new Map(); this.files = new Map(); this.wants = new Map(); this.early = new Map();
     this.items = []; this.dualPick = null; this.shaking = false; this.pair = null; this.dual = null;
   }
@@ -32,7 +33,11 @@ export class Mesh {
   close() { return once([...this.links.values()].filter(l => l.trusted && l.who)).map(l => l.who.id); }
   tl(id, m) { const l = this.linkTo(id); if (!l) return false; this.tell(l, { t: 'tl', m }); return true; }
   sendFile(id, staged) { const l = this.linkTo(id); if (!l) throw new Error('gone'); return this.native.sendFile(l.ep, staged); }
-  near() { this.emit({ t: 'near', n: once([...this.links.values()].filter(l => l.who)).length }); }
+  near() { this.emit({ t: 'near', n: once([...this.links.values()].filter(l => l.who && !l.leaving)).length }); }
+  // Tells them I left, proving that it's me. If they aren't here now, they hear it the next time we meet.
+  async part(l, k) { l.leaving = true; this.trust(l, false); this.tell(l, { t: 'left', mac: await mac(k, l.salt + this.id + ':left') }); this.tell(l, { t: 'bye' }); } // bye: for an older SHAKE!!
+  // Friends again through their number, while still linked: prove it now, as the hello was long ago.
+  async again(id) { const s = this.secrets.get(id); for (const l of this.links.values()) if (s && l.who?.id === id && !l.trusted) { l.leaving = false; this.tell(l, { t: 'proof', mac: await mac(s, l.salt + this.id) }); if (l.proof) this.run(l, () => this.hear(l, l.proof)); } this.near(); }
 
   // ---------- from the radio ----------
   fromNative(ev, a, b, c) {
@@ -70,15 +75,21 @@ export class Mesh {
       l.who = { id, name: cleanName(m.name) || 'Someone', addr: cleanAddr(m.addr), pic: cleanPic(m.pic), hue: Math.abs(Math.trunc(Number(m.hue) || 0)) % 6, status: cleanStatus(m.status), font: cleanFont(m.font), color: cleanColor(m.color), ...(m.zero === true && { zero: true }) };
       if (m.t === 'profile') return;
       l.salt = String(m.nonce); l.replies = m.replies === 1; // an older SHAKE!! only takes replies with a shake
+      const was = this.left(id); if (was) await this.part(l, was);
       this.near(); if (this.shaking && Date.now() - this.shook < reach(l)) this.tell(l, { t: 'shake' }); // they turned up halfway through my shake
       const s = this.secrets.get(id);
-      if (s) this.tell(l, { t: 'proof', mac: await mac(s, String(m.nonce) + this.id) });
+      if (s && !was) this.tell(l, { t: 'proof', mac: await mac(s, String(m.nonce) + this.id) });
       return;
     }
     if (!l.who) return;
     // Anyone could claim to be your friend, so friends prove it with the secret made when you both said yes.
     if (m.t === 'proof') { const s = this.secrets.get(l.who.id); l.proof = m; this.trust(l, !!s && m.mac === await mac(s, l.nonce + l.who.id)); return; }
     if (m.t === 'bye') { this.trust(l, false); return; }
+    if (m.t === 'left') {
+      const s = this.secrets.get(l.who.id); if (s && m.mac !== await mac(s, l.nonce + l.who.id + ':left')) return;
+      this.trust(l, false); this.tell(l, { t: 'leftok' }); if (s) this.emit({ t: 'left', who: l.who }); return;
+    }
+    if (m.t === 'leftok') { if (l.leaving) { l.leaving = false; this.emit({ t: 'leftok', id: l.who.id }); this.near(); } return; }
     if (m.t === 'shake') { l.shookAt = Date.now(); return this.seek(); }
     if (m.t === 'crowd') { if (this.shaking && !this.pair) { this.calm(); this.emit({ t: 'miss', why: 'crowd' }); } return; }
     if (m.t === 'pair') {
@@ -154,7 +165,7 @@ export class Mesh {
     if (!p.mine || !p.theirs || p.done || this.pair !== p) return;
     p.done = true;
     const secret = await hash([p.mine, p.theirs].sort().join(':'));
-    this.secrets.set(p.l.who.id, secret); this.trust(p.l, true);
+    p.l.leaving = false; this.secrets.set(p.l.who.id, secret); this.trust(p.l, true);
     for (const l of this.links.values()) if (l !== p.l && l.who?.id === p.l.who.id) { // linked a second way too: that one may be trusted as well
       this.tell(l, { t: 'proof', mac: await mac(secret, l.salt + this.id) }); if (l.proof) this.run(l, () => this.hear(l, l.proof));
     }
@@ -249,7 +260,7 @@ export class Mesh {
     else if (m.t === 'buddy') { const l = this.linkTo(m.id); if (l) this.tell(l, { t: 'buddy', say: m.say }); }
     else if (m.t === 'got') { for (const l of this.links.values()) if (l.who?.id === m.to) this.tell(l, { t: 'got', x: m.x }); }
     else if (m.t === 'profile') { for (const l of this.links.values()) this.tell(l, { t: 'profile', ...this.card() }); }
-    else if (m.t === 'unfriend') { for (const l of this.links.values()) if (l.who?.id === m.id) { this.trust(l, false); this.tell(l, { t: 'bye' }); } }
+    else if (m.t === 'unfriend') { for (const l of this.links.values()) if (l.who?.id === m.id) { const k = this.left(m.id); if (k) this.part(l, k); else { this.trust(l, false); this.tell(l, { t: 'bye' }); } } this.near(); }
     else if (this.dual) {
       const { l, game, us } = this.dual;
       if (game) { if (m.t === 'jolt') game.input(us, m); if (m.t === 'leave') { game.end(us); this.dual = null; } }

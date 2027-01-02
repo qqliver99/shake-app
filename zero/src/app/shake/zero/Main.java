@@ -19,7 +19,7 @@ import org.json.*;
 
 /** Everything you see. Five tabs, and pages that open over them. */
 public class Main extends Activity implements Core.Screen {
-    static final String VERSION = "1.2", AT = "@shake!!.apk"; private static final int PICK = 1, SHOT = 2, FACE = 3, CLIP = 4;
+    static final String VERSION = "1.2.1", AT = "@shake!!.apk"; private static final int PICK = 1, SHOT = 2, FACE = 3, CLIP = 4;
     Core core; private Shaker shaker; private FrameLayout body; private LinearLayout tabs; private TextView title; private int tab; private View page; private Runnable leave; private ScrollView[] scroll = new ScrollView[5]; private FrameLayout root; private Over over; private Line line; private boolean posting; // posting: what you make goes on the Timeline, not in the envelope
     private Dialog open, menu; private String wanted, showing; private final List<JSONObject> shown = new ArrayList<JSONObject>(); private MediaPlayer sound; private Bitmap newFace;
 
@@ -112,7 +112,8 @@ public class Main extends Activity implements Core.Screen {
     private View shake() {
         List<JSONObject> near = core.mesh.near(); StringBuilder who = new StringBuilder(); for (JSONObject w : near) who.append(who.length() > 0 ? ", " : "").append(w.optString("name")); List<Thing> items = core.mesh.items;
         String s = near.isEmpty() ? core.looking() : (core.net() ? "Connected: " : "Nearby: ") + who; int cut = near.isEmpty() ? s.indexOf('\n') : -1; final String fix = cut < 0 ? null : s.substring(cut + 1); if (cut >= 0) s = s.substring(0, cut); TextView t = Look.gap(Look.size(Look.text(this, s, 14, -1, false), 0, Look.WRAP, 1), 6, 0, 0, 0); t.setSingleLine(); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        LinearLayout top = Look.pad(Look.size(Look.box(this, false, Look.image(this, near.isEmpty() ? R.drawable.presence_offline : R.drawable.presence_online), t), Look.FILL, 32, 0), 8, 0, 8, 0); if (fix != null) top.setOnClickListener(v -> fix(fix));
+        LinearLayout top = Look.pad(Look.size(Look.box(this, false, Look.image(this, near.isEmpty() ? R.drawable.presence_offline : R.drawable.presence_online), t), Look.FILL, 32, 0), 8, 0, 8, 0); final List<String> mates = new ArrayList<String>(); for (String id : core.mesh.close()) if (core.pal(id) != null) mates.add(id);
+        if (!mates.isEmpty()) { Button x = Look.button(this, "Leave", () -> leaving(mates)); x.setTextSize(14); top.addView(x, Look.at(Look.WRAP, Look.WRAP, 0)); top.getLayoutParams().height = Look.WRAP; } if (fix != null) top.setOnClickListener(v -> fix(fix));
         ImageView env = new ImageView(this); env.setImageBitmap(Look.art(this, items.isEmpty() ? R.drawable.envelope : R.drawable.envelope_full, 260, items.isEmpty() ? 132 : 92)); env.setScaleType(ImageView.ScaleType.FIT_CENTER); env.setOnClickListener(v -> core.shake()); env.setFocusable(true); env.setContentDescription("Shake");
         final String pick = core.mesh.pick; String hint = core.say != null ? core.say : pick != null ? Play.ABOUT.get(pick)[1] + " is loaded. Shake together to start!" : items.isEmpty() ? "Put something in the envelope, or just shake to receive." : "Loaded! Now shake both phones."; TextView say = Look.pad(Look.text(this, hint, 16, -1, false), 14, 2, 14, 8); say.setGravity(Gravity.CENTER); say.setMinLines(items.isEmpty() ? 2 : 1);
         LinearLayout l = Look.box(this, true, top, Look.line(this), Look.gap(Look.size(env, Look.FILL, items.isEmpty() ? 132 : 92, 0), 0, 10, 0, 4), say);
@@ -303,8 +304,11 @@ public class Main extends Activity implements Core.Screen {
     private void friend(final String id) {
         final JSONObject p = core.pal(id); if (p == null) return; final String n = p.optString("name"); if (p.optBoolean("asks")) { ask(asking(n).text(n + " wants to send you stuff without shaking.").button("Allow", () -> core.letIn(id, true)).button("No", () -> core.letIn(id, false))); return; }
         Look.Ask a = new Look.Ask(this, R.drawable.ic_dialog_menu_generic, n); if (p.has("buddy")) a.item(R.drawable.ic_menu_blocked_user, "Remove buddy", () -> core.endBuddy(id)); else a.item(R.drawable.ic_menu_invite, "Make no-shake buddy", () -> core.askBuddy(id)); if (p.optBoolean("letIn")) a.item(R.drawable.ic_menu_block, "Stop their no-shake stuff", () -> core.letIn(id, false));
-        a.item(R.drawable.ic_menu_delete, "Remove " + n, () -> ask(new Look.Ask(this, R.drawable.ic_dialog_alert, "Remove " + n + "?").text("You can shake again to be friends again.").button("Remove", () -> core.removePal(id)).button("Cancel", null))); ask(a);
+        a.item(R.drawable.ic_menu_delete, "Leave " + n, () -> leave(id)); ask(a);
     }
+    private void leave(final String id) { final JSONObject p = core.pal(id); if (p == null) return; final String n = p.optString("name"); ask(new Look.Ask(this, R.drawable.ic_dialog_alert, "Leave " + n + "?").text(n + " will be told that you left. You can connect again later.").button("Leave", () -> { core.leave(id, true); say("You left " + n + "."); }).button("Stay", null)); }
+    private void leaving(final List<String> ids) { if (ids.size() == 1) { leave(ids.get(0)); return; } Look.Ask a = asking("Leave who?"); for (final String id : ids) a.item(Look.face(this, core.pal(id), 36), core.pal(id).optString("name"), () -> leave(id)); ask(a); }
+    @Override public boolean left(String s) { if (!free()) return false; ask(asking(s).text("You're not connected any more.").button("OK", null)); return true; }
 
     // ---------- you, settings and the rest ----------
     private void hello() { page("Welcome to SHAKE ZERO!!", who(true), () -> finish()); }
@@ -330,12 +334,12 @@ public class Main extends Activity implements Core.Screen {
     private View words(String s) { return Look.size(Look.text(this, s, 16, -1, false), Look.FILL, Look.WRAP, 0); }
     private View tall(View... v) { ScrollView s = new ScrollView(this); s.addView(Look.pad(Look.box(this, true, v), 14, 8, 14, 10)); return s; }
     private void net() {
-        if (!core.net()) { ask(asking("Internet (TESTING)").text("Connect with friends far away. You both switch this on, and both keep SHAKE!! open.\n\nYou get a SHAKE!! number. It shows your country and time zone, and whoever has it can ask to connect, so only give it to people you know. Your things go through public relays, scrambled so only the two of you can read them. Mobile data may cost money.").button("Switch on", () -> { core.net(true); settings(); net(); }).button("Cancel", null)); return; }
+        if (!core.net()) { ask(asking("Internet (TESTING)").text("Connect with friends far away. You both switch this on, and both keep SHAKE!! open.\n\nYou get an Internet Share Number. It shows your country and time zone, and whoever has it can ask to connect, so only give it to people you know. Your things go through public relays, scrambled so only the two of you can read them. Mobile data may cost money.").button("Switch on", () -> { core.net(true); settings(); net(); }).button("Cancel", null)); return; }
         final String n = core.number(); if (n.length() == 0) { country(); return; } final EditText box = new EditText(this); box.setHint("A friend's number"); box.setSingleLine(); box.setInputType(android.text.InputType.TYPE_CLASS_PHONE); final int c = Far.countryOf(n);
         final Runnable go = () -> { String f = Far.cleanNumber(box.getText().toString()); if (f.length() == 0) { say("That number doesn't look right. It has 14 digits."); return; } if (f.startsWith(n.substring(0, 13))) { say("That's your own number."); return; } if (core.book.knows(f)) { say("You're already connected."); return; } close(); core.dial(f); calling(Mesh.o("at", "ring", "number", f)); };
         box.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE); box.setOnEditorActionListener((v, k, e) -> { if (e == null || e.getAction() == KeyEvent.ACTION_DOWN) go.run(); return true; }); // the keyboard covers the button
         LinearLayout two = Look.box(this, false, Look.size(Look.button(this, "Copy", () -> { ((android.text.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setText(Far.showNumber(n)); say("Copied. Only give it to people you know."); }), 0, Look.WRAP, 1), Look.size(Look.button(this, "New number", () -> { close(); core.newNumber(); settings(); net(); say("You have a new number. Your friends stay connected."); }), 0, Look.WRAP, 1));
-        ask(asking("Internet (TESTING)").view(tall(words("Your SHAKE!! number:"), number(n, 19), Look.size(Look.button(this, Far.countries.get(c - 1)[1] + " (" + Far.three(c) + ")", () -> { close(); country(); }), Look.FILL, Look.WRAP, 0), Look.size(two, Look.FILL, Look.WRAP, 0), Look.gap((TextView) words(core.calling != null ? "Calling " + Far.showNumber(core.calling.optString("number")) + "..." : "Or type in a friend's:"), 0, 8, 0, 2), Look.size(box, Look.FILL, Look.WRAP, 0)))
+        ask(asking("Internet (TESTING)").view(tall(words("Your Internet Share Number:"), number(n, 19), Look.size(Look.button(this, Far.countries.get(c - 1)[1] + " (" + Far.three(c) + ")", () -> { close(); country(); }), Look.FILL, Look.WRAP, 0), Look.size(two, Look.FILL, Look.WRAP, 0), Look.gap((TextView) words(core.calling != null ? "Calling " + Far.showNumber(core.calling.optString("number")) + "..." : "Or type in a friend's:"), 0, 8, 0, 2), Look.size(box, Look.FILL, Look.WRAP, 0)))
             .button("Connect", false, go)
             .button("Switch off", () -> { core.net(false); settings(); }).button("Close", null));
     }
@@ -350,7 +354,7 @@ public class Main extends Activity implements Core.Screen {
     /** How my own call is going. False when there's no room for it on the screen right now. */
     @Override public boolean calling(JSONObject c) {
         boolean mine = onCall && open != null && open.isShowing(); if (!mine && !free() && !c.optString("at").equals("ring")) return false; if (mine) close(); String at = c.optString("at"); if (at.equals("no")) { say("They said no."); return true; } onCall = true; final String id = c.optString("id"); View p = pics(c.optJSONArray("pics"));
-        if (at.equals("yes")) ask(asking("Connected with " + c.optString("name") + "!").view(tall(p, words("Did your friend see the same three stickers? If not, press Not them."))).button("Yes, same", null).button("Not them", () -> core.removePal(id)).firm());
+        if (at.equals("yes")) ask(asking("Connected with " + c.optString("name") + "!").view(tall(p, words("Did your friend see the same three stickers? If not, press Not them."))).button("Yes, same", null).button("Not them", () -> core.leave(id, false)).firm());
         else ask(asking(at.equals("wait") ? "Waiting for a yes..." : "Calling...").view(tall(number(c.optString("number"), 18), p, words(at.equals("wait") ? "Your friend should see these three stickers too." : "Your friend needs SHAKE!! open, with Internet switched on. It keeps trying while SHAKE ZERO!! is open."))).button("Stop", () -> core.hang()).button("Hide", null)); return true;
     }
     /** What Bluetooth needs on this phone before it can work. */

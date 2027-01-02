@@ -2,12 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Mesh } from '../public/mesh.js';
 const wait = ms => new Promise(r => setTimeout(r, ms));
-function phone(name, { addr = 'shake', key = name.padEnd(24, '#'), secrets = new Map() } = {}) {
-  const p = { lets: new Set(), sentTo: new Map(), addr, name, log: [], peers: new Map(), secrets, allowed: new Set() };
+function phone(name, { addr = 'shake', key = name.padEnd(24, '#'), secrets = new Map(), left = new Map() } = {}) {
+  const p = { lets: new Set(), sentTo: new Map(), left, addr, name, log: [], peers: new Map(), secrets, allowed: new Set() };
   const native = { start() {}, dropFile() {}, dropIncoming() {}, writeFile: () => true, sendFile: () => '7',
     allowFiles: (ep, y) => y ? p.allowed.add(ep) : p.allowed.delete(ep),
     sendBytes: (ep, s) => { assert.ok(s.length < 32000); setTimeout(() => p.peers.get(ep)?.m.fromNative('msg', name, s), 5); } };
-  p.m = new Mesh({ native, me: () => ({ key, name, hue: 1, status: '', addr: p.addr }), secrets, lets: id => p.lets.has(id), gave: (id, x) => p.sentTo.get(x) === id, emit: m => { if (m.t === 'landed') p.sentTo.set(m.x, m.who.id); p.log.push(m); }, countdown: 20 });
+  p.m = new Mesh({ native, me: () => ({ key, name, hue: 1, status: '', addr: p.addr }), secrets, left: id => left.get(id), lets: id => p.lets.has(id), gave: (id, x) => p.sentTo.get(x) === id, emit: m => { if (m.t === 'landed') p.sentTo.set(m.x, m.who.id); p.log.push(m); }, countdown: 20 });
   p.has = f => p.log.find(typeof f === 'string' ? m => m.t === f : f); p.clear = () => { p.log.length = 0; };
   p.until = async f => { for (let i = 0; i < 1000; i++) { const m = p.has(f); if (m) return m; await wait(10); } throw new Error(`${name} never got ${f}`); };
   return p;
@@ -123,4 +123,16 @@ for (const game of ['disco', 'freeze', 'seven', 'fizz']) for (const older of [-1
   const fresh = ps[older === 0 ? 1 : 0]; fresh.m.send({ t: 'load', items: [], dual: game }); shake(a, b);
   if (older < 0) { const [x, y] = await Promise.all(ps.map(p => p.until(m => m.ev === 'play'))); assert.deepEqual([x.game, x.steps], [game, y.steps]); return a.m.send({ t: 'leave' }); }
   await fresh.until(m => m.ev === 'old'); await wait(60); for (const p of ps) { assert.equal(p.m.dual, null); assert.ok(!p.has(m => m.ev === 'count')); }
+});
+const leave = (a, b) => { a.left.set(b.m.id, a.secrets.get(b.m.id)); a.secrets.delete(b.m.id); a.m.send({ t: 'unfriend', id: b.m.id }); };
+test('leaving: the other one is told, and both can be friends again', async () => {
+  const [a, b] = await two('Lea', 'Max'); await friends(a, b); a.clear(); b.clear(); leave(a, b);
+  assert.equal((await b.until('left')).who.name, 'Lea'); assert.equal((await a.until('leftok')).id, b.m.id); a.left.clear(); b.secrets.delete(a.m.id);
+  assert.equal(b.log.filter(m => m.t === 'left').length, 1); assert.deepEqual(a.m.close(), []); assert.deepEqual(b.m.close(), []);
+  await wait(2100); await friends(a, b); assert.equal(a.m.close().length, 1);
+});
+test('leaving someone who is offline: they hear it the next time, and only from the real one', async () => {
+  const [a, b] = await two('Ned', 'Ola'); await friends(a, b); for (const p of [a, b]) { p.m.fromNative('down', p === a ? 'Ola' : 'Ned'); p.clear(); } leave(a, b);
+  const fake = phone('Eve', { key: 'Ned'.padEnd(24, '#'), left: new Map([[b.m.id, 'guess']]) }); await fake.m.start(); await link(fake, b); await wait(100); assert.ok(!b.has('left')); fake.m.fromNative('down', 'Ola'); b.m.fromNative('down', 'Eve');
+  await link(a, b); await b.until('left'); await a.until('leftok'); assert.ok(!b.m.close().length);
 });
