@@ -1,5 +1,6 @@
 // SHAKE!! for Mac. One window, the menus, the Wi-Fi link (lan.js) and the fn key. The page itself is in page/.
 'use strict';
+const RELAY = /^(wss?|https?):\/\/(mqtt\.eclipseprojects\.io|broker\.hivemq\.com|broker\.emqx\.io)(:\d+)?\/mqtt$/; // for friends far away (public/far.js), only when that's switched on
 const electron = require('electron'), { app, BrowserWindow, Menu, ipcMain, protocol, session, shell, Notification, systemPreferences, nativeImage } = electron;
 const fs = require('fs'), path = require('path'), { spawn, execFile } = require('child_process'), readline = require('readline');
 const { Lan, PORT } = require('./lan.js'), { Blue } = require('./blue.js');
@@ -47,7 +48,7 @@ function open() {
   const ok = (wc, what, done) => done((what === 'media' || what === 'audioCapture' || what === 'videoCapture') && wc.getURL().startsWith(HOME));
   session.defaultSession.setPermissionRequestHandler(ok);
   // The engine has nothing to fetch from the web, so it can't.
-  session.defaultSession.webRequest.onBeforeRequest((r, done) => done({ cancel: !/^(shake|blob|data|devtools|chrome-devtools|chrome-extension):/.test(r.url) }));
+  session.defaultSession.webRequest.onBeforeRequest((r, done) => done({ cancel: !RELAY.test(r.url) && !/^(shake|blob|data|devtools|chrome-devtools|chrome-extension):/.test(r.url) })); // nothing else ever comes from or goes to the web
   if (!LEGACY) { session.defaultSession.setSpellCheckerLanguages([]); session.defaultSession.setSpellCheckerEnabled(false); }
   win = new BrowserWindow({ width: 1180, height: 780, minWidth: 940, minHeight: 620, show: false, title: 'SHAKE!!', titleBarStyle: MAC ? 'hiddenInset' : undefined, backgroundColor: '#1a1208', acceptFirstMouse: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), nodeIntegration: false, contextIsolation: !LEGACY, sandbox: !LEGACY, backgroundThrottling: false, spellcheck: false } });

@@ -2,7 +2,7 @@
 // A file with a room code in it is private: whoever has it can join that room. Keep those out of the repository.
 import { createRequire } from 'node:module'; import { readFileSync, writeFileSync, readdirSync } from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const [, , MODULES, OUT, ROOM] = process.argv, here = path.dirname(fileURLToPath(import.meta.url)), pub = path.join(here, '../public'), esbuild = createRequire(path.join(path.resolve(MODULES), 'x.js'))('esbuild');
-if (ROOM && !/^[0-9a-f]{32}$/.test(ROOM)) throw new Error('a room code is 32 letters and numbers, 0-9 and a-f');
+if (ROOM && !/^([a-z0-9]{16}|[0-9a-f]{32})$/.test(ROOM)) throw new Error('a room code is 16 small letters and numbers');
 const TYPE = { png: 'image/png', webp: 'image/webp', woff2: 'font/woff2' }, data = f => `data:${TYPE[f.split('.').pop()]};base64,${readFileSync(path.join(pub, f)).toString('base64')}`;
 const inside = s => s.replace(/(['(])\/([\w-]+\.(?:png|webp|woff2))(?=['")])/g, (_, q, f) => q + data(f));
 const one = { name: 'one', setup(b) {

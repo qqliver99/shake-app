@@ -1,5 +1,6 @@
 import { Shaker } from '/motion.js';
 import { Mesh } from '/mesh.js';
+import { Both, newCode, cleanCode, showCode } from '/far.js';
 import { Feed, newId } from '/feed.js';
 import { createTimeline } from '/timeline.js';
 import { VERSION, ADDRESSES, FONTS, MAX_THINGS, MAX_BUDDIES, MAX_POSTS, CAPTION_MAX, cleanCaption, TEXT_MAX, STATUS_MAX, cleanName, cleanAddr, cleanPic, cleanFont, cleanColor, cleanStatus, SIZES, cleanSize } from '/names.js';
@@ -18,7 +19,7 @@ import { madeOn, signed } from '/made.js';
 import { takeShot, editShot, markCopy, cameraBusy, closeCamera } from '/camera.js';
 
 const native = window.Native; // set only inside the Android and Mac apps: they talk directly, with no server
-const phone = native && !native.far; // shake.html has a radio too (web/far.js), but it runs in a browser, with a browser's rules
+const phone = native && !native.far; // shake.html has a radio too (far.js), but it runs in a browser, with a browser's rules
 const desk = window.Desk; // set only on a Mac (mac/page/desk.js): a big window, and a key to press instead of shaking
 
 const $ = id => document.getElementById(id);
@@ -115,23 +116,37 @@ const tag = w => w.zero ? el('em', { className: 'zeroTag' }, T('a zero user')) :
 if (desk) { desk.face = face; desk.tag = tag; }
 
 // ---------- connection ----------
-let ws, mesh, geo = null, maxFile = 50 * 1048576, retry = 0;
+let ws, mesh, radio, online = false, geo = null, maxFile = 50 * 1048576, retry = 0;
 const send = o => { if (mesh) return mesh.send(o); if (ws?.readyState === 1) { ws.send(JSON.stringify(o)); return true; } return false; };
+// Reaching friends far away is still being tried out, so in the apps it stays off until someone switches it on.
+let drawOnline = () => {};
+const myCode = () => { let c = native.far ? native.room : cleanCode(read('room', '')); if (!c) save('room', c = newCode()); return c; };
+const old = desk?.old && { relays: ['ws://broker.hivemq.com:8000/mqtt', 'ws://broker.emqx.io:8083/mqtt', 'wss://mqtt.eclipseprojects.io/mqtt'] }; // what old Macs trust has run out, and everything is scrambled before it leaves anyway
+function internet() { if (native.far) return; online = false; let dev = read('dev', ''); if (!dev) save('dev', dev = newId()); radio.reach(read('internet', false) && myCode(), { dev, ...old, ...(window.RELAYS && { relays: window.RELAYS }) }); drawOnline(); }
+function netBox() {
+  const box = el('div', { className: 'setBox', id: 'netBox' }), state = el('small', { role: 'status' }), code = el('output', { id: 'code' }), field = el('input', { id: 'newCode', placeholder: T('A friend’s code'), ariaLabel: T('A friend’s code'), autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, maxLength: 60 });
+  const copy = async () => { const s = showCode(myCode()); try { await navigator.clipboard.writeText(s); } catch { const t = el('textarea', { value: s }); box.append(t); t.select(); const ok = document.execCommand('copy'); t.remove(); if (!ok) return toast(T('Couldn’t copy it. Write it down instead.')); } toast(T('Copied. Only give it to your friend.')); };
+  const use = () => { const c = cleanCode(field.value); if (!c) return toast(T('That code doesn’t look right.')); save('room', c); field.value = ''; field.blur(); if (native.far) return native.move(c); internet(); play('ready'); draw(); toast(T('You’re using that code now.')); };
+  const draw = () => { code.textContent = showCode(myCode()); state.textContent = native.far || online ? T('Online. Keep SHAKE!! open on both sides.') : T('Connecting…'); box.hidden = !native.far && !read('internet', false); };
+  box.append(el('b', {}, T('Your code')), T('Give it to one friend, or use theirs. Whoever has the same code can find you, and nobody else can read what you send.'), code, el('div', { className: 'codeRow' }, el('button', { type: 'button', id: 'copyCode', onclick: copy }, T('Copy'))), el('div', { className: 'codeRow' }, field, el('button', { type: 'button', id: 'useCode', onclick: use }, T('Use it'))), state);
+  drawOnline = draw; draw(); return box;
+}
 function connect() {
   if (native) {
-    mesh = new Mesh({ native, me: () => me, emit: m => on[m.t]?.(m),
+    radio = native.far ? native : new Both(native, (...a) => window.fromNative(...a)); mesh = new Mesh({ native: radio, me: () => me, emit: m => on[m.t]?.(m),
       lets: id => !!pals[id]?.letIn, gave: (id, x) => gave[x] === id,
       secrets: { get: id => pals[id]?.k, set: (id, k) => { pals[id] = { ...pals[id], k }; save('pals', pals); } } });
     window.fromNative = (...a) => {
       if (a[0] === 'motion') { const t = performance.now(); dual?.feet?.reading(sideways(a[1], a[2]), t); shaker.reading({ x: a[1], y: a[2], z: a[3] }, null, t); }
-      else if (a[0] === 'shown') { shown = a[1]; if (!shown) { closeCamera(); tl.rest(); } else { redrawBell(); if (!$('sheet').open) tl.wake(); } }
+      else if (a[0] === 'shown') { shown = a[1]; if (!shown) { closeCamera(); tl.rest(); } else { redrawBell(); if (!$('sheet').open) tl.wake(); if (radio.far?.key) radio.far.beacon(); } }
       else if (a[0] === 'open') follow(a[1]);
       else if (a[0] === 'back') back();
+      else if (a[0] === 'online') { online = a[1]; drawOnline(); }
       else if (a[0] === 'toobig') toast(T('Too big. The limit is {0} MB.', a[1]));
       else if (a[0] === 'inset') low(a[1]);
       else mesh.fromNative(...a);
     };
-    feed.open().catch(() => {}).then(() => mesh.start()); return keep();
+    feed.open().catch(() => {}).then(() => mesh.start()).then(internet); return keep();
   }
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
   ws.onopen = () => send({ t: 'hello', key: me.key, name: me.name, addr: me.addr, pic: me.pic, hue: me.hue, status: me.status, font: me.font, color: me.color, friends: Object.keys(pals), geo });
@@ -152,8 +167,8 @@ const awake = () => navigator.wakeLock?.request('screen').catch(() => {});
 let lastRadio = null, someone = false, cantLook = false, radioOff = false, shown = true; // shown: is the app on screen (Android only)
 const remember = w => { pals[w.id] = { ...pals[w.id], name: w.name, hue: w.hue, status: w.status, font: w.font, color: w.color, addr: w.addr, pic: w.pic, zero: w.zero, ts: Date.now() }; save('pals', pals); drawPeople(); };
 const on = {
-  near(m) { desk?.near([...mesh.links.values()].filter(l => l.who).map(l => l.who)); for (const { who } of mesh.links.values()) if (who?.zero && pals[who.id] && !pals[who.id].zero) { pals[who.id].zero = true; changedPals(); } if (radioOff) return; if (m.n > 0 && !someone) soft('link'); someone = m.n > 0; $('net').hidden = m.n > 0; $('net').textContent = T('Looking for phones nearby…'); },
-  radio(m) { lastRadio = m; radioOff = !m.ok; cantLook = m.fix === 'allow'; $('net').hidden = m.ok; if (m.ok) mesh.near(); else if (m.fix === 'allow') $('net').hidden = true; // no message for this: the phone's own pop-up asks, and shaking asks again
+  near(m) { desk?.near([...mesh.links.values()].filter(l => l.who).map(l => l.who)); for (const { who } of mesh.links.values()) if (who?.zero && pals[who.id] && !pals[who.id].zero) { pals[who.id].zero = true; changedPals(); } if (radioOff && !m.n) { if (someone) { someone = false; on.radio(lastRadio); } return; } if (m.n > 0 && !someone) soft('link'); someone = m.n > 0; $('net').hidden = m.n > 0; $('net').textContent = T('Looking for phones nearby…'); },
+  radio(m) { lastRadio = m; radioOff = !m.ok; cantLook = m.fix === 'allow'; $('net').hidden = m.ok || someone; if (m.ok) mesh.near(); else if (someone) return; else if (m.fix === 'allow') $('net').hidden = true; // no message for this: the phone's own pop-up asks, and shaking asks again
     else if (m.fix !== 'location') $('net').textContent = T(m.text);
     else if (!$('locate')) $('net').replaceChildren(el('button', { id: 'locate', onclick: () => native.locate() }, T(m.text))); },
   arriving(m) { const b = $('arr-' + m.file); if (b) b.textContent = T('Arriving… {0}%', Math.round(m.part * 100)); },
@@ -333,7 +348,7 @@ async function setFile(kind, file, more) {
     try {
       mine.thumb = await preview(kind, mine.url);
       const id = await mesh.stage(file, p => { if (here()) progress(mine, p); }, () => !here());
-      if (here()) ready(id); else if (id) native.dropFile(id);
+      if (here()) ready(id); else if (id) radio.dropFile(id);
     } catch { if (here()) { takeOut(mine); toast(T('That didn’t load. Is the phone full?')); } }
     return;
   }
@@ -438,7 +453,7 @@ async function post(id) {
     const todo = o.items.filter(i => !posting.has(i.x)); if (!todo.length || !mesh.linkTo(id)) continue;
     if (o.reply && !mesh.takesReplies(id) && pals[id]?.buddy !== 'yes') { await shakeInstead(o); continue; }
     todo.forEach(i => posting.set(i.x, o));
-    try { for (const i of todo) if (i.file) i.blob = await mesh.stage(i.file, () => {}); if (!mesh.direct(id, todo)) throw 0; } catch { todo.forEach(i => { posting.delete(i.x); if (i.blob) native.dropFile(i.blob); }); }
+    try { for (const i of todo) if (i.file) i.blob = await mesh.stage(i.file, () => {}); if (!mesh.direct(id, todo)) throw 0; } catch { todo.forEach(i => { posting.delete(i.x); if (i.blob) radio.dropFile(i.blob); }); }
   }
 }
 async function posted(m) {
@@ -467,7 +482,7 @@ let newPosts = read('newPosts', 0);
 const feed = native && new Feed({
   store: { all: () => kept('readonly', s => s.getAll()), put: p => kept('readwrite', s => s.put(p)), del: id => kept('readwrite', s => s.delete(id)) },
   me: () => ({ id: mesh?.id, name: me.name, hue: me.hue }), near: () => mesh?.close() || [], send: (id, m) => mesh.tl(id, m),
-  files: { stage: b => mesh.stage(b, () => {}), send: (id, f) => mesh.sendFile(id, f), drop: f => native.dropFile(f), fetch: (f, type) => mesh.fetchFile(f, type) },
+  files: { stage: b => mesh.stage(b, () => {}), send: (id, f) => mesh.sendFile(id, f), drop: f => radio.dropFile(f), fetch: (f, type) => mesh.fetchFile(f, type) },
   busy: () => items.length > 0 || !!dualPick || !!dual || !!flight,
   emit: m => {
     tl?.draw();
@@ -859,7 +874,7 @@ function shake() {
   if (dual || $('sheet').open || $('app').hidden || !shown || cameraBusy() || introOn()) return;
   if (BEST[dualPick]) { const game = dualPick; closeDrop(); home(); buzz(50); play('shake'); empty(); solo = new Solo(dualMsg, { game }); solo.round(); return; }
   if (readying()) return say(T('Nearly ready… {0}%', Math.round(readying().up * 100)));
-  if (cantLook) return native.allow();
+  if (cantLook && !mesh.links.size) return native.allow();
   closeDrop(); home();
   if (!send({ t: 'shake' })) return toast(T('No connection yet.'));
   $('stage').classList.add('on'); buzz(50); play('shake'); say(T('Shaking…'), mesh?.window > 2500 ? mesh.window : 2500);
@@ -902,7 +917,7 @@ $('version').onclick = replay;
 let redrawBell = () => {}; // they may have been switched in the phone's own settings meanwhile
 function settings() {
   const row = (id, name, note, key, now, set) => { // a switch
-    const b = el('button', { id, className: 'switch', type: 'button', role: 'switch', onclick: () => { now = !now; save(key, now); set(now); draw(); play('ready'); } }, el('span', {}, el('b', {}, name), note), el('i')), draw = () => b.setAttribute('aria-checked', now);
+    const b = el('button', { id, className: 'switch', type: 'button', role: 'switch', onclick: () => { now = !now; save(key, now); set(now); draw(); play('ready'); } }, el('span', {}, el('b', {}, ...[name].flat()), note), el('i')), draw = () => b.setAttribute('aria-checked', now);
     draw(); return b;
   };
   const how = el('div', { className: 'pick3', role: 'group', ariaLabel: T('How hard to shake') }), drawHow = () => how.replaceChildren(...[['light', desk ? '3' : T('Light')], ['normal', desk ? '5' : T('Normal')], ['hard', desk ? '8' : T('Hard')]].map(([k, n]) =>
@@ -915,6 +930,7 @@ function settings() {
     bell, bell && !desk && row('listen', T('Keep listening when closed'), T('So you hear about posts and likes from friends nearby too. Uses a bit more battery.'), 'listen', read('listen', false), () => keep()),
     !desk && row('buzz', T('Vibration'), T('Buzz when things happen'), 'buzz', read('buzz', true), v => { buzzOn(v); buzz(60); }),
     row('gameButtons', T('Buttons in games'), T('Tap instead of shaking in Duals'), 'gameButtons', gameButtons, v => { gameButtons = v; }),
+    native && !native.far && row('internet', [T('Internet'), ' ', el('em', { className: 'testing' }, 'TESTING')], T('Reach friends far away. You both need this on, with the same code.'), 'internet', read('internet', false), () => internet()), native && netBox(),
     !desk?.old && row('glass', T('Liquid glass'), T('See-through, shiny buttons and bars'), 'glass', read('glass', false), glass),
     el('div', { className: 'setBox' }, el('b', {}, T('How hard to shake')), T('Light if it misses your shakes, Hard if it goes off by itself.'), how), ...desk?.keys() ?? [],
     el('button', { id: 'pickLang', className: 'setBtn', onclick: () => languages(settings) }, '🌐 ', T('Language'), ': ', LANGS[lang()]),

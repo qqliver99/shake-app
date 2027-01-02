@@ -206,7 +206,7 @@ class Core {
         @Override public WebResourceResponse shouldInterceptRequest(WebView w, WebResourceRequest r) {
             Uri u = r.getUrl(); String path = u.getPath() == null || u.getPath().equals("/") ? "index.html" : u.getPath().substring(1);
             Map<String, String> h = new HashMap<>(); h.put("Cache-Control", "no-store"); h.put("X-Content-Type-Options", "nosniff");
-            h.put("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'");
+            h.put("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data: wss:");
             if (HOST.equals(u.getHost())) try {
                 if (path.startsWith("in/")) return new WebResourceResponse("application/octet-stream", null, 200, "OK", h, new FileInputStream(safe(in, path.substring(3))));
                 String type = types.get(path.substring(path.lastIndexOf('.') + 1));

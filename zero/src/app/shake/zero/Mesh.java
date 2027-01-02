@@ -6,8 +6,8 @@ import org.json.*;
 
 /** What phones say to each other: who's here, matching two shakes, and handing things over. The same words as public/mesh.js. Main thread only. */
 class Mesh {
-    static final int WINDOW = 2000, MAX_THINGS = 3;
-    static class Peer { String ep, nonce = Util.hex(Curve.random(16)), id; JSONObject who; boolean trusted, replies; long shookAt; int open; }
+    static final int WINDOW = 2000, FAR = 10000, MAX_THINGS = 3;
+    static class Peer { boolean far; JSONObject proof; String salt; int reach() { return far ? FAR : WINDOW; } String ep, nonce = Util.hex(Curve.random(16)), id; JSONObject who; boolean trusted, replies; long shookAt; int open; }
     private static class Pair { Peer l; String mine, theirs; boolean asking, done, ready; JSONObject go; String dual; long at; Runnable timer; }
     private static class Sent { Peer l; boolean direct; long at; }
     interface On {
@@ -18,7 +18,7 @@ class Mesh {
     }
     private final Lan lan; private final On on; private final Handler main = new Handler(); final String id;
     final Map<String, Peer> links = new LinkedHashMap<String, Peer>(); private final Map<String, Sent> sent = new HashMap<String, Sent>();
-    List<Thing> items = new ArrayList<Thing>(); private boolean shaking; private Pair pair; private Runnable calm;
+    List<Thing> items = new ArrayList<Thing>(); private boolean shaking; private long shook; private Pair pair; private Runnable calm;
     String pick; private Peer with; private Dual game; private Dual.Side us, them; // the Dual waiting in the envelope, and the one being played: with whom, and its referee if that's this phone
 
     Mesh(Lan lan, String id, On on) { this.lan = lan; this.id = id; this.on = on; }
@@ -27,18 +27,20 @@ class Mesh {
     private void tell(Peer l, JSONObject m) { lan.send(l.ep, m.toString()); }
     private JSONObject card(String t) { JSONObject c = on.card(); try { c.put("t", t); c.put("id", id); } catch (JSONException ignored) {} return c; }
     private void trust(Peer l, boolean yes) { l.trusted = yes; lan.allow(l.ep, yes); if (yes) on.trusted(l.id); }
-    Peer linkTo(String id) { for (Peer l : links.values()) if (l.trusted && id.equals(l.id)) return l; return null; }
+    /** One person can be linked twice, close by and over the internet. Close by comes first. */
+    private static List<Peer> once(Collection<Peer> all) { Map<String, Peer> m = new LinkedHashMap<String, Peer>(); for (Peer l : all) { Peer o = m.get(l.id); if (o == null || o.far && !l.far) m.put(l.id, l); } return new ArrayList<Peer>(m.values()); }
+    Peer linkTo(String id) { List<Peer> n = new ArrayList<Peer>(); for (Peer l : links.values()) if (l.trusted && id.equals(l.id)) n.add(l); return n.isEmpty() ? null : once(n).get(0); }
     /** The Timeline: only ever with people you've shaken with. */
-    List<String> close() { List<String> n = new ArrayList<String>(); for (Peer l : links.values()) if (l.trusted && l.id != null) n.add(l.id); return n; }
+    List<String> close() { List<String> n = new ArrayList<String>(); for (Peer l : links.values()) if (l.trusted && l.id != null && !n.contains(l.id)) n.add(l.id); return n; }
     boolean tl(String id, JSONObject m) { Peer l = linkTo(id); if (l == null) return false; tell(l, o("t", "tl", "m", m)); return true; }
     String sendFile(String id, java.io.File f) { Peer l = linkTo(id); if (l == null) return null; String n = lan.sendFile(l.ep, f); return n.equals("0") ? null : n; }
-    List<JSONObject> near() { List<JSONObject> n = new ArrayList<JSONObject>(); for (Peer l : links.values()) if (l.who != null) n.add(l.who); return n; }
+    List<JSONObject> near() { List<Peer> a = new ArrayList<Peer>(); for (Peer l : links.values()) if (l.who != null) a.add(l); List<JSONObject> n = new ArrayList<JSONObject>(); for (Peer l : once(a)) n.add(l.who); return n; }
 
-    void up(String ep) { Peer l = new Peer(); l.ep = ep; links.put(ep, l); JSONObject c = card("hello"); try { c.put("nonce", l.nonce); c.put("replies", 1); } catch (JSONException ignored) {} tell(l, c); }
+    void up(String ep) { Peer l = new Peer(); l.ep = ep; l.far = lan.far.has(ep); links.put(ep, l); JSONObject c = card("hello"); try { c.put("nonce", l.nonce); c.put("replies", 1); } catch (JSONException ignored) {} tell(l, c); }
     void down(String ep) {
         Peer l = links.remove(ep); if (l == null) return; boolean lost = false;
         for (Iterator<Sent> i = sent.values().iterator(); i.hasNext(); ) { Sent s = i.next(); if (s.l == l) { i.remove(); lost |= !s.direct; } }
-        if (l.id != null) on.gone(l.id, lost); if (pair != null && pair.l == l) endPair("no"); if (with == l) { with = null; if (game != null) game.end(them); game = null; on.dual(o("t", "dual", "ev", "left")); } on.near();
+        if (l.id != null) on.gone(l.id, lost); if (l.trusted && linkTo(l.id) != null) on.trusted(l.id); if (pair != null && pair.l == l) endPair("no"); if (with == l) { with = null; if (game != null) game.end(them); game = null; on.dual(o("t", "dual", "ev", "left")); } on.near();
     }
     static final String[] FONTS = {"classic", "wide", "system"};
     static String color(String c) { return c != null && c.matches("#[0-9a-fA-F]{6}") ? c : "#1a1208"; }
@@ -54,12 +56,12 @@ class Mesh {
         String t = m.optString("t");
         if (t.equals("hello") || t.equals("profile")) {
             String who = t.equals("hello") ? m.optString("id") : l.id; if (who == null || !who.matches("[0-9a-f]{16}") || who.equals(id)) return;
-            l.id = who; l.who = clean(m, who); on.near(); if (t.equals("profile")) return; l.replies = m.optInt("replies") == 1;
+            l.id = who; l.who = clean(m, who); on.near(); if (t.equals("profile")) return; l.salt = m.optString("nonce"); l.replies = m.optInt("replies") == 1;
             String s = on.secret(who); if (s != null) tell(l, o("t", "proof", "mac", Util.mac(s, m.optString("nonce") + id))); return;
         }
         if (l.who == null) return;
         // Anyone could claim to be your friend, so friends prove it with the secret made when you both said yes.
-        if (t.equals("proof")) { String s = on.secret(l.id); trust(l, s != null && m.optString("mac").equals(Util.mac(s, l.nonce + l.id))); }
+        if (t.equals("proof")) { l.proof = m; String s = on.secret(l.id); trust(l, s != null && m.optString("mac").equals(Util.mac(s, l.nonce + l.id))); }
         else if (t.equals("bye")) trust(l, false);
         else if (t.equals("shake")) { l.shookAt = System.currentTimeMillis(); seek(); }
         else if (t.equals("crowd")) { if (shaking && pair == null) { calm(); on.miss("crowd"); } }
@@ -86,31 +88,33 @@ class Mesh {
     // ---------- matching two shakes ----------
     private void calm() { if (calm != null) main.removeCallbacks(calm); shaking = false; }
     void shake() {
-        if (pair != null || with != null) return; calm(); shaking = true;
-        calm = () -> { shaking = false; on.miss(near().isEmpty() ? "alone" : "nobody"); }; main.postDelayed(calm, WINDOW);
+        if (pair != null || with != null) return; calm(); shaking = true; shook = System.currentTimeMillis(); int wait = WINDOW; for (Peer l : links.values()) if (l.who != null) wait = Math.max(wait, l.reach());
+        calm = () -> { shaking = false; on.miss(near().isEmpty() ? "alone" : "nobody"); }; main.postDelayed(calm, wait);
         for (Peer l : links.values()) if (l.who != null) tell(l, o("t", "shake")); seek();
     }
     private void seek() {
         if (!shaking || pair != null || with != null) return; long now = System.currentTimeMillis(); List<Peer> all = new ArrayList<Peer>(), pals = new ArrayList<Peer>();
-        for (Peer l : links.values()) if (l.who != null && now - l.shookAt < WINDOW) { all.add(l); if (l.trusted) pals.add(l); }
+        for (Peer l : links.values()) if (l.who != null && now - l.shookAt < l.reach() && now - shook < l.reach()) all.add(l); all = once(all); for (Peer l : all) if (l.trusted) pals.add(l);
         List<Peer> found = pals.isEmpty() ? all : pals;
         if (found.size() > 1) { calm(); for (Peer l : found) { l.shookAt = 0; tell(l, o("t", "crowd")); } on.miss("crowd"); return; }
         if (found.isEmpty() || id.compareTo(found.get(0).id) > 0) return; // the lower id decides, so two phones never both decide
-        calm(); setPair(found.get(0), 1500, "lost").asking = true; tell(found.get(0), o("t", "pair"));
+        calm(); setPair(found.get(0), found.get(0).far ? 8000 : 1500, "lost").asking = true; tell(found.get(0), o("t", "pair"));
     }
     private Pair setPair(Peer l, int ms, String why) {
         if (pair != null) main.removeCallbacks(pair.timer); final Pair p = pair = new Pair(); p.l = l; final boolean late = why.equals("timeout");
         p.timer = () -> { if (pair != p) return; if (late) tell(l, o("t", "no")); endPair(late ? why : null); if (!late) on.miss("nobody"); }; main.postDelayed(p.timer, ms); return p;
     }
     private void endPair(String why) { if (pair != null) main.removeCallbacks(pair.timer); pair = null; if (why != null) on.nomeet(why); }
-    private void paired(Peer l) { calm(); l.shookAt = 0; if (l.trusted) { go(setPair(l, 5000, "lost")); return; } setPair(l, 30000, "timeout"); on.meet(l.who); }
+    private void paired(Peer l) { calm(); l.shookAt = 0; if (l.trusted) { go(setPair(l, l.far ? 15000 : 5000, "lost")); return; } setPair(l, 30000, "timeout"); on.meet(l.who); }
     void answer(boolean yes) {
         Pair p = pair; if (p == null || p.mine != null) return; if (!yes) { tell(p.l, o("t", "no")); endPair("no"); return; }
         p.mine = Util.hex(Curve.random(16)); tell(p.l, o("t", "yes", "share", p.mine)); agreed(p);
     }
     private void agreed(Pair p) {
         if (p.mine == null || p.theirs == null || p.done || pair != p) return; p.done = true; boolean first = p.mine.compareTo(p.theirs) < 0;
-        on.secret(p.l.id, Util.sha(first ? p.mine + ":" + p.theirs : p.theirs + ":" + p.mine)); trust(p.l, true); if (pair == p) go(p);
+        String s = Util.sha(first ? p.mine + ":" + p.theirs : p.theirs + ":" + p.mine); on.secret(p.l.id, s); trust(p.l, true);
+        for (Peer l : new ArrayList<Peer>(links.values())) if (l != p.l && p.l.id.equals(l.id)) { tell(l, o("t", "proof", "mac", Util.mac(s, l.salt + id))); if (l.proof != null) trust(l, l.proof.optString("mac").equals(Util.mac(s, l.nonce + l.id))); } // linked a second way too: that one may be trusted as well
+        if (pair == p) go(p);
     }
     private List<Thing> forWho(Peer l) { List<Thing> n = new ArrayList<Thing>(); for (Thing i : items) if (i.to == null || i.to.equals(l.id)) n.add(i); return n; } // a reply only ever goes to the person it answers
     private void go(Pair p) { p.at = System.currentTimeMillis(); p.ready = true; tell(p.l, o("t", "go", "n", forWho(p.l).size(), "dual", p.dual = pick, "plays", new JSONArray(Dual.GAMES))); swap(p); }

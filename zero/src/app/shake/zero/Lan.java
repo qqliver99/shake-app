@@ -24,7 +24,8 @@ class Lan {
     private final Map<String, Link> links = new ConcurrentHashMap<String, Link>(); private final Map<String, Object> trying = new ConcurrentHashMap<String, Object>(), allowed = new ConcurrentHashMap<String, Object>();
     private volatile Run run; private WifiManager.MulticastLock lock;
 
-    Lan(Context c, File incoming, Listener out) { context = c.getApplicationContext(); this.incoming = incoming; this.out = out; }
+    final Far far; // friends far away, next to everyone who's close by
+    Lan(Context c, File incoming, String dev, Listener out) { context = c.getApplicationContext(); this.incoming = incoming; this.out = out; far = new Far(incoming, dev, out); }
     private void event(final Run r, final String what, final String a, final String b, final double n) { main.post(() -> { if (run == r) out.event(what, a, b, n); }); }
     boolean on() { return run != null; }
     void start(String how) {
@@ -37,9 +38,10 @@ class Lan {
         for (Link l : new ArrayList<Link>(links.values())) { l.close(); out.event("down", l.who, null, 0); }
         links.clear(); trying.clear(); allowed.clear(); try { if (lock != null) lock.release(); } catch (RuntimeException ignored) {} lock = null;
     }
-    void allow(String ep, boolean yes) { if (yes && links.containsKey(ep)) allowed.put(ep, ep); else allowed.remove(ep); }
-    void send(String ep, String text) { Link l = links.get(ep); if (l != null) { byte[] b = Util.bytes(text); l.write(TEXT, b, b.length, null); } }
+    void allow(String ep, boolean yes) { if (far.has(ep)) { far.allow(ep, yes); return; } if (yes && links.containsKey(ep)) allowed.put(ep, ep); else allowed.remove(ep); }
+    void send(String ep, String text) { if (far.has(ep)) { far.send(ep, text); return; } Link l = links.get(ep); if (l != null) { byte[] b = Util.bytes(text); l.write(TEXT, b, b.length, null); } }
     String sendFile(String ep, File f) {
+        if (far.has(ep)) return far.sendFile(ep, f);
         final Link l = links.get(ep); if (l == null) return "0"; final long size = f.length(); long n = 0; for (byte b : Curve.random(6)) n = n << 8 | b & 255; final long id = n + 1;
         try { final InputStream in = new FileInputStream(f); l.sending.put(String.valueOf(id), ""); l.files.execute(() -> l.pump(id, in, size)); return String.valueOf(id); } catch (Exception e) { return "0"; }
     }

@@ -3,7 +3,10 @@
 import { Dual, GAMES } from './duals.js';
 import { ADDRESSES, MAX_THINGS, cleanName, cleanAddr, cleanPic, cleanFont, cleanColor, cleanStatus, cleanThumb, cleanWords, cleanCaption } from './names.js';
 
-const WINDOW = 2000, enc = new TextEncoder();
+const WINDOW = 2000, FAR = 10000, reach = l => l.far ? FAR : WINDOW, // over the internet (far.js) everything takes a little longer
+  // One person can be linked twice, close by and over the internet. Close by comes first.
+  once = all => all.filter(l => !all.some(o => o !== l && o.who.id === l.who.id && (l.far && !o.far || l.far === o.far && all.indexOf(o) < all.indexOf(l)))),
+  enc = new TextEncoder();
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const random = n => hex(crypto.getRandomValues(new Uint8Array(n)));
 const hash = async s => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
@@ -16,7 +19,6 @@ export class Mesh {
   // gave(id, x): did thing x go from here to this friend? Then they may answer it without a shake.
   constructor({ native, me, secrets, emit, lets = () => false, gave = () => false, countdown = 3000 }) {
     Object.assign(this, { native, me, secrets, emit, lets, gave, countdown });
-    this.far = !!native.far; this.window = this.far ? 10000 : WINDOW; // shake.html reaches across the world: nobody is ‘too far’, and everything takes a little longer
     this.links = new Map(); this.sent = new Map(); this.files = new Map(); this.wants = new Map(); this.early = new Map();
     this.items = []; this.dualPick = null; this.shaking = false; this.pair = null; this.dual = null;
   }
@@ -24,17 +26,18 @@ export class Mesh {
   card() { const { name, hue, status, font, color, addr, pic } = this.me(); return { id: this.id, name, hue, status, font, color, addr, pic }; }
   tell(l, o) { this.native.sendBytes(l.ep, JSON.stringify(o)); }
   trust(l, yes) { l.trusted = yes; this.native.allowFiles(l.ep, yes); if (yes) this.emit({ t: 'trusted', id: l.who.id }); } // the radio refuses files from anyone else
-  linkTo(id) { return [...this.links.values()].find(l => l.trusted && l.who?.id === id); }
+  get window() { return Math.max(WINDOW, ...[...this.links.values()].filter(l => l.who).map(reach)); } // how long my shake counts
+  linkTo(id) { return once([...this.links.values()].filter(l => l.trusted && l.who?.id === id))[0]; }
   // The Timeline: only ever with people you've shaken with.
-  close() { return [...this.links.values()].filter(l => l.trusted && l.who).map(l => l.who.id); }
+  close() { return once([...this.links.values()].filter(l => l.trusted && l.who)).map(l => l.who.id); }
   tl(id, m) { const l = this.linkTo(id); if (!l) return false; this.tell(l, { t: 'tl', m }); return true; }
   sendFile(id, staged) { const l = this.linkTo(id); if (!l) throw new Error('gone'); return this.native.sendFile(l.ep, staged); }
-  near() { this.emit({ t: 'near', n: [...this.links.values()].filter(l => l.who).length }); }
+  near() { this.emit({ t: 'near', n: once([...this.links.values()].filter(l => l.who)).length }); }
 
   // ---------- from the radio ----------
   fromNative(ev, a, b, c) {
     if (ev === 'up') {
-      const l = { ep: a, nonce: random(16), who: null, trusted: false, shookAt: 0, reads: [], queue: Promise.resolve() };
+      const l = { ep: a, far: !!this.native.isFar?.(a), nonce: random(16), who: null, trusted: false, shookAt: 0, reads: [], queue: Promise.resolve() };
       this.links.set(a, l); this.tell(l, { t: 'hello', nonce: l.nonce, replies: 1, ...this.card() });
       const held = this.early.get(a) || []; this.early.delete(a); for (const h of held) this.fromNative('msg', a, h);
     } else if (ev === 'down') { this.early.delete(a); this.drop(a); }
@@ -54,7 +57,7 @@ export class Mesh {
     this.links.delete(ep);
     let lost = false;
     for (const [x, s] of this.sent) if (s.l === l) { this.sent.delete(x); if (s.file) this.native.dropFile(s.file); lost ||= !s.direct; }
-    if (l.who) this.emit({ t: 'gone', id: l.who.id, lost });
+    if (l.who) this.emit({ t: 'gone', id: l.who.id, lost }); const other = l.trusted && this.linkTo(l.who.id); if (other) this.emit({ t: 'trusted', id: l.who.id }); // still there the other way: carry on over that
     if (this.pair?.l === l) this.endPair('no');
     if (this.dual?.l === l) { this.dual.game?.end(this.dual.them); this.dual = null; this.emit({ t: 'dual', ev: 'left' }); }
     this.near();
@@ -66,7 +69,7 @@ export class Mesh {
       if (!/^[0-9a-f]{16}$/.test(id) || id === this.id) return;
       l.who = { id, name: cleanName(m.name) || 'Someone', addr: cleanAddr(m.addr), pic: cleanPic(m.pic), hue: Math.abs(Math.trunc(Number(m.hue) || 0)) % 6, status: cleanStatus(m.status), font: cleanFont(m.font), color: cleanColor(m.color), ...(m.zero === true && { zero: true }) };
       if (m.t === 'profile') return;
-      l.replies = m.replies === 1; // an older SHAKE!! only takes replies with a shake
+      l.salt = String(m.nonce); l.replies = m.replies === 1; // an older SHAKE!! only takes replies with a shake
       this.near();
       const s = this.secrets.get(id);
       if (s) this.tell(l, { t: 'proof', mac: await mac(s, String(m.nonce) + this.id) });
@@ -74,7 +77,7 @@ export class Mesh {
     }
     if (!l.who) return;
     // Anyone could claim to be your friend, so friends prove it with the secret made when you both said yes.
-    if (m.t === 'proof') { const s = this.secrets.get(l.who.id); this.trust(l, !!s && m.mac === await mac(s, l.nonce + l.who.id)); return; }
+    if (m.t === 'proof') { const s = this.secrets.get(l.who.id); l.proof = m; this.trust(l, !!s && m.mac === await mac(s, l.nonce + l.who.id)); return; }
     if (m.t === 'bye') { this.trust(l, false); return; }
     if (m.t === 'shake') { l.shookAt = Date.now(); return this.seek(); }
     if (m.t === 'crowd') { if (this.shaking && !this.pair) { this.calm(); this.emit({ t: 'miss', why: 'crowd' }); } return; }
@@ -105,7 +108,7 @@ export class Mesh {
   // ---------- matching two shakes ----------
   // My address sets how close the other phone must be. Both phones check, so the stricter address wins.
   inRange(l) {
-    if (this.far) return true;
+    if (l.far) return true; // the whole idea
     const need = ADDRESSES[cleanAddr(this.me().addr)].signal; if (need === null) return true;
     const now = Date.now(), reads = l.reads.filter(r => now - r.at < 6000).map(r => r.v);
     if (!reads.length) return this.me().addr !== 'hotlive'; // no reading: fine for the same room, not for short distance
@@ -114,21 +117,21 @@ export class Mesh {
   calm() { clearTimeout(this.shakeTimer); this.shaking = false; }
   shake() {
     if (this.pair || this.dual) return;
-    this.calm(); this.shaking = true;
+    this.calm(); this.shaking = true; this.shook = Date.now();
     this.shakeTimer = setTimeout(() => { this.shaking = false; this.emit({ t: 'miss', why: this.why() }); }, this.window);
     for (const l of this.links.values()) if (l.who) this.tell(l, { t: 'shake' });
     this.seek();
   }
   why() {
     const known = [...this.links.values()].filter(l => l.who);
-    return !known.length ? 'alone' : known.some(l => Date.now() - l.shookAt < this.window + 500 && !this.inRange(l)) ? 'far' : 'nobody';
+    return !known.length ? 'alone' : known.some(l => Date.now() - l.shookAt < reach(l) + 500 && !this.inRange(l)) ? 'far' : 'nobody';
   }
   seek() {
     if (!this.shaking || this.pair || this.dual) return;
-    const all = [...this.links.values()].filter(l => l.who && Date.now() - l.shookAt < this.window && this.inRange(l)), pals = all.filter(l => l.trusted), found = pals.length ? pals : all;
+    const now = Date.now(), all = once([...this.links.values()].filter(l => l.who && now - l.shookAt < reach(l) && now - this.shook < reach(l) && this.inRange(l))), pals = all.filter(l => l.trusted), found = pals.length ? pals : all;
     if (found.length > 1) { this.calm(); for (const l of found) { l.shookAt = 0; this.tell(l, { t: 'crowd' }); } return this.emit({ t: 'miss', why: 'crowd' }); }
     const l = found[0]; if (!l || this.id > l.who.id) return; // the lower id decides, so two phones never both decide
-    this.calm(); this.setPair(l, this.far ? 8000 : 1500, 'lost').asking = true; this.tell(l, { t: 'pair' });
+    this.calm(); this.setPair(l, l.far ? 8000 : 1500, 'lost').asking = true; this.tell(l, { t: 'pair' });
   }
   setPair(l, ms, why) {
     clearTimeout(this.pair?.timer); const p = this.pair = { l };
@@ -138,7 +141,7 @@ export class Mesh {
   endPair(why) { clearTimeout(this.pair?.timer); this.pair = null; if (why) this.emit({ t: 'nomeet', why }); }
   paired(l) {
     this.calm(); l.shookAt = 0;
-    if (l.trusted) return this.go(this.setPair(l, this.far ? 15000 : 5000, 'lost'));
+    if (l.trusted) return this.go(this.setPair(l, l.far ? 15000 : 5000, 'lost'));
     this.setPair(l, 30000, 'timeout'); this.emit({ t: 'meet', who: l.who });
   }
   answer(yes) {
@@ -152,6 +155,9 @@ export class Mesh {
     p.done = true;
     const secret = await hash([p.mine, p.theirs].sort().join(':'));
     this.secrets.set(p.l.who.id, secret); this.trust(p.l, true);
+    for (const l of this.links.values()) if (l !== p.l && l.who?.id === p.l.who.id) { // linked a second way too: that one may be trusted as well
+      this.tell(l, { t: 'proof', mac: await mac(secret, l.salt + this.id) }); if (l.proof) this.run(l, () => this.hear(l, l.proof));
+    }
     if (this.pair === p) this.go(p);
   }
   forWho(l) { return this.items.filter(i => !i.to || i.to === l.who.id); } // a reply only ever goes to the person it answers
@@ -214,7 +220,7 @@ export class Mesh {
   async fetchFile(id, type) {
     const ok = this.files.has(id) ? this.files.get(id) : await new Promise(r => this.wants.set(id, r));
     this.files.delete(id); if (!ok) throw new Error('lost');
-    if (this.native.take) return new Blob([this.native.take(id)], { type });
+    const far = this.native.take?.(id); if (far) return new Blob([far], { type });
     const data = await (await fetch('/in/' + id)).arrayBuffer(); this.native.dropIncoming(id);
     return new Blob([data], { type });
   }
@@ -228,7 +234,7 @@ export class Mesh {
       if (!this.native.writeFile(id, b)) throw new Error('full');
       progress(Math.min(1, (at + step) / blob.size));
     }
-    return id;
+    this.native.also?.(id, blob); return id;
   }
 
   // ---------- from app.js ----------

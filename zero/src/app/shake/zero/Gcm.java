@@ -23,10 +23,11 @@ final class Gcm {
     private static void put(byte[] b, int at, int n) { b[at] = (byte) (n >>> 24); b[at + 1] = (byte) (n >>> 16); b[at + 2] = (byte) (n >>> 8); b[at + 3] = (byte) n; }
 
     /** The pad for one message: 16 bytes for its seal, then one for every byte. */
-    private byte[] pad(int n) throws GeneralSecurityException {
-        byte[] p = new byte[16 + (n + 15) / 16 * 16]; for (int i = 0, k = 1; i < p.length; i += 16, k++) { put(p, i + 4, (int) (count >>> 32)); put(p, i + 8, (int) count); put(p, i + 12, k); }
-        count++; return aes.doFinal(p);
-    }
+    private byte[] pad(int n) throws GeneralSecurityException { byte[] iv = new byte[12]; put(iv, 4, (int) (count >>> 32)); put(iv, 8, (int) count); count++; return pad(iv, n); }
+    private byte[] pad(byte[] iv, int n) throws GeneralSecurityException { byte[] p = new byte[16 + (n + 15) / 16 * 16]; for (int i = 0, k = 1; i < p.length; i += 16, k++) { System.arraycopy(iv, 0, p, i, 12); put(p, i + 12, k); } return aes.doFinal(p); }
+    /** One message with a number of its own, as browsers do it: the data, encrypted, and then the seal. */
+    byte[] seal(byte[] iv, byte[] b) throws GeneralSecurityException { byte[] p = pad(iv, b.length), o = new byte[b.length + 16]; for (int i = 0; i < b.length; i++) o[i] = (byte) (b[i] ^ p[16 + i]); System.arraycopy(seal(o, b.length, p), 0, o, b.length, 16); return o; }
+    byte[] unseal(byte[] iv, byte[] f) throws GeneralSecurityException { int n = f.length - 16; return check(f, n, pad(iv, n)); }
     private byte[] seal(byte[] b, int n, byte[] pad) {
         int z0 = 0, z1 = 0, z2 = 0, z3 = 0; final int[] m = this.m, fold = FOLD; byte[] x = new byte[16];
         for (int at = 0; at < n + 16; at += 16) { // the last round is the length
@@ -50,7 +51,10 @@ final class Gcm {
     }
     /** The kind and the data again. Anything changed on the way is refused. */
     byte[] open(byte[] f) throws GeneralSecurityException {
-        int n = f.length - 16; if (n < 1) throw new GeneralSecurityException("short"); byte[] p = pad(n), s = seal(f, n, p); int bad = 0; for (int i = 0; i < 16; i++) bad |= s[i] ^ f[n + i];
+        int n = f.length - 16; if (n < 1) throw new GeneralSecurityException("short"); return check(f, n, pad(n));
+    }
+    private byte[] check(byte[] f, int n, byte[] p) throws GeneralSecurityException {
+        byte[] s = seal(f, n, p); int bad = 0; for (int i = 0; i < 16; i++) bad |= s[i] ^ f[n + i];
         if (bad != 0) throw new GeneralSecurityException("seal"); byte[] out = new byte[n]; for (int i = 0; i < n; i++) out[i] = (byte) (f[i] ^ p[16 + i]); return out;
     }
 }

@@ -48,7 +48,7 @@ When SHAKE!! isn't on the screen, `notice()` in `public/app.js` makes them: who 
 
 ## SHAKE ZERO!!
 
-`zero/` is a small separate app for Android 2.0 and newer that looks like Android 2.2. The latest version is 1.2.3. It swaps text, statuses, stickers, pictures, videos, sounds, replies and no-shake stuff with SHAKE!! 7.5.1+ on a phone or a Mac. It also has the Timeline with full-screen reels, all 8 Duals, the 3 games for one, an editor for pictures and videos (text, drawing, filters) and an audio recorder. It has no translations. Its hello says `zero: true`, so both apps show a tiny "a zero user" tag next to the name.
+`zero/` is a small separate app for Android 2.0 and newer that looks like Android 2.2. The latest version is 1.2. It swaps text, statuses, stickers, pictures, videos, sounds, replies and no-shake stuff with SHAKE!! 7.5.1+ on a phone or a Mac. It also has the Timeline with full-screen reels, all 8 Duals, the 3 games for one, an editor for pictures and videos (text, drawing, filters) and an audio recorder. It has no translations. Its hello says `zero: true`, so both apps show a tiny "a zero user" tag next to the name.
 
 Settings picks how it connects: Wi-Fi (`Lan.java`, the same as a Mac), Bluetooth, or both. Over Bluetooth, Android 4.3+ calls SHAKE!! phones the way a Mac does (`Call.java`), Android 5+ also answers Macs and other ZEROs (`Answer.java`), and older phones reach other ZEROs they're paired with (`Blue.java`). `Shooter.java` is its camera (press for a picture, hold for a video, swipe up to turn it, a zoom switch, and a little bar for flash, white balance and effects), and `Intro.java` is the update video. Its music is `public/intro.mp3`, which isn't in the repository; without it the video is silent.
 
@@ -96,7 +96,11 @@ Then open the link on both phones. "Add to Home Screen" makes it a full-screen a
 
 One file with all of SHAKE!! in it, for two people in different countries. Both open the same file (or the same link) in a browser, and both keep it open.
 
-- `node web/build.mjs <folder with node_modules for esbuild> shake.html <room code>` makes it. The code is 32 letters and numbers, 0-9 and a-f. Whoever has the file can join that room, so files with a code never go in the repository. Without a code, the page makes one and puts it after the `#` in its address; send that whole link.
-- `web/far.js` takes the place of the phone's radio. The two browsers find each other through free public MQTT relays (Eclipse, HiveMQ and EMQX) and then connect to each other with WebRTC. If that can't get through, things keep going over the relay, up to 12 MB a file. Everything on a relay is encrypted with AES-GCM using the room code.
+- `node web/build.mjs <folder with node_modules for esbuild> shake.html <room code>` makes it. The code is 16 small letters and numbers. Whoever has the file can join that room, so files with a code never go in the repository. Without a code, the page makes one and puts it after the `#` in its address; send that whole link.
+- `public/far.js` takes the place of the phone's radio. The two browsers find each other through free public MQTT relays (Eclipse, HiveMQ and EMQX) and then connect to each other with WebRTC. If that can't get through, things keep going over the relay, up to 12 MB a file. Everything on a relay is encrypted with AES-GCM using the room code.
 - Shakes up to 10 seconds apart count as together. Everything else is the same code as the app.
-- It only talks to other copies of shake.html, not to the Android or Mac app.
+- It also talks to the apps, once Internet (TESTING) is switched on there with the same code.
+
+### Internet (TESTING) in the apps
+
+Off until someone switches it on in Settings. Each app makes a code of 16 letters and numbers; two people who use the same one find each other. `Both` in `public/far.js` runs it next to the radio for people close by, and close by wins when a friend is reachable both ways. ZERO has its own version in `zero/src/app/shake/zero/Far.java`, which always goes through the relays, as do files up to 12 MB when two browsers can't connect directly. `test/relay.js` is a small relay for the tests.

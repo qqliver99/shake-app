@@ -1,5 +1,5 @@
-// The radio for shake.html: two browsers anywhere in the world instead of two phones in one room.
-// It has the same names as window.Native on Android, so the page is the same code.
+// SHAKE!! over the internet, for friends who are far apart. In shake.html it is the only radio; in the apps it runs next to the one for people close by.
+// It has the same names as window.Native on Android, so the page is the same code. Far.java in SHAKE ZERO!! speaks the same way.
 // They find each other through public message relays (MQTT), then talk browser to browser (WebRTC). If that can't
 // get through, everything keeps going over the relay. What a relay sees is scrambled with the room's key, which only the file or link holds.
 const enc = new TextEncoder(), dec = new TextDecoder(), PIECE = 16000, MB = 1048576;
@@ -7,6 +7,11 @@ const hex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join(''), unhe
 const rnd = n => hex(crypto.getRandomValues(new Uint8Array(n))), join = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
 const u32 = n => new Uint8Array([n >>> 24, n >>> 16, n >>> 8, n]), at32 = (b, i) => ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0;
 export const RELAYS = ['wss://mqtt.eclipseprojects.io/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
+// A room's code: 16 letters and numbers, without the ones that look alike. Whoever has it can meet you.
+const ABC = 'abcdefghjkmnpqrstuvwxyz23456789';
+export const newCode = () => { let s = ''; while (s.length < 16) for (const n of crypto.getRandomValues(new Uint8Array(16))) if (n < 248 && s.length < 16) s += ABC[n % 31]; return s; };
+export const cleanCode = s => { s = String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, ''); return /^([a-z0-9]{16}|[0-9a-f]{32})$/.test(s) ? s : ''; }; // 32 is what the first shake.html had
+export const showCode = s => s.toUpperCase().replace(/(.{4})(?=.)/g, '$1-');
 const STUN = ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'];
 
 // Just enough MQTT 3.1.1: join, listen, say. Comes back by itself when the connection drops.
@@ -55,7 +60,7 @@ class Lane {
 
 export class Far {
   // emit(...): what window.fromNative takes. most: the biggest file that may go over a relay, as those belong to everybody.
-  constructor({ room, emit, relays = RELAYS, most = 12 * MB, dev = rnd(8), rtc = globalThis.RTCPeerConnection }) {
+  constructor({ room, emit, relays = RELAYS, most = 12 * MB, dev = rnd(8), rtc = typeof RTCPeerConnection === 'undefined' ? null : RTCPeerConnection }) {
     Object.assign(this, { room, emit, urls: relays, most, dev, rtc }); this.far = true; this.sid = rnd(8); this.peers = new Map(); this.staged = new Map(); this.came = new Map(); this.dead = new Set(); this.relays = [];
   }
   async start() {
@@ -108,6 +113,7 @@ export class Far {
   join(p) {
     this.shut(p); const pc = p.pc = new this.rtc({ iceServers: [{ urls: STUN }] }); p.ice = [];
     pc.onicecandidate = e => { if (e.candidate && p.up) this.word(p, 's', JSON.stringify({ ice: e.candidate })); };
+    pc.oniceconnectionstatechange = () => { if (p.pc === pc && pc.iceConnectionState === 'failed') this.shut(p); }; // older engines only have this one
     pc.onconnectionstatechange = () => { if (p.pc === pc && ['failed', 'closed'].includes(pc.connectionState)) this.shut(p); };
     return pc;
   }
@@ -129,7 +135,7 @@ export class Far {
   allowFiles(ep, yes) { const p = this.peers.get(ep); if (p) p.ok = yes; }
   hold(blob) { const id = rnd(8); this.staged.set(id, blob); return id; }
   sendFile(ep, staged) {
-    const id = rnd(8), p = this.peers.get(ep), blob = this.staged.get(staged); if (!p?.up || !blob) return id;
+    const id = rnd(8), p = this.peers.get(ep), blob = this.staged.get(staged); if (!p?.up) return id; if (!blob) { this.word(p, 's', JSON.stringify({ nofile: id })); return id; }
     (async () => {
       for (let i = 0; i < 15 && blob.size > this.most && p.up && p.dc?.readyState !== 'open'; i++) await new Promise(r => setTimeout(r, 1000)); // give the straight way a chance first
       if (!p.up) return; if (blob.size > this.most && p.dc?.readyState !== 'open') { this.word(p, 's', JSON.stringify({ nofile: id })); return this.emit('toobig', Math.round(this.most / MB)); }
@@ -139,7 +145,28 @@ export class Far {
   }
   arrived(p, bits) { const all = join(...bits), id = hex(all.subarray(0, 8)); if (!p.ok || all.length !== at32(all, 8) + 12) return this.emit('file', id, false); this.came.set(id, new Blob([all.subarray(12)])); this.emit('file', id, true); }
   take(id) { const b = this.came.get(id); this.came.delete(id); return b; }
+  isFar() { return true; }
   dropFile(id) { this.staged.delete(id); }
   dropIncoming(id) { this.came.delete(id); }
 }
 for (const n of ['notify', 'keep', 'allow', 'locate', 'leave']) Far.prototype[n] = () => {}; // only real phones have these
+
+// Two radios as one: the phone's or Mac's own for people close by, and Far for everyone else when it's switched on.
+export class Both {
+  constructor(native, emit) { Object.assign(this, { native, emit }); this.blobs = new Map(); this.far = null; }
+  // room: a code, or nothing to switch it off.
+  reach(room, more = {}) {
+    if (this.far) { const f = this.far; this.far = null; for (const p of [...f.peers.values()]) { f.peers.delete(p.sid); f.shut(p); if (p.up) this.emit('down', p.sid); } f.stop(); }
+    if (!room) return; const far = this.far = new Far({ room, ...more, emit: (...a) => { if (this.far === far) a[0] === 'state' ? this.emit('online', a[1]) : this.emit(...a); } }); far.staged = this.blobs; far.start().catch(e => console.warn(e));
+  }
+  isFar(ep) { return !!this.far?.peers.has(ep); }
+  start() { this.native.start(); }
+  sendBytes(ep, s) { (this.isFar(ep) ? this.far : this.native).sendBytes(ep, s); }
+  allowFiles(ep, yes) { (this.isFar(ep) ? this.far : this.native).allowFiles(ep, yes); }
+  sendFile(ep, id) { return (this.isFar(ep) ? this.far : this.native).sendFile(ep, id); }
+  writeFile(id, b) { return this.native.writeFile(id, b); }
+  also(id, blob) { this.blobs.set(id, blob); }
+  take(id) { return this.far?.take(id); }
+  dropFile(id) { this.blobs.delete(id); this.native.dropFile(id); }
+  dropIncoming(id) { if (this.far?.came.delete(id)) return; this.native.dropIncoming(id); }
+}
