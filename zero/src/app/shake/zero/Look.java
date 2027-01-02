@@ -63,20 +63,15 @@ final class Look {
         int k = Color.parseColor(Mesh.color(color)); boolean pale = Color.red(k) * .3 + Color.green(k) * .59 + Color.blue(k) * .11 > 125; GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, pale ? new int[]{0xff4a4a4a, 0xff1a1208} : new int[]{-1, 0xffd5dcef}); g.setCornerRadius(dp(c, 14)); g.setStroke(1, 0xff8c8c8c);
         t.setTextColor(k); t.setTypeface("wide".equals(font) ? Typeface.create(Typeface.MONOSPACE, Typeface.BOLD) : Look.font(c, true)); t.setTextScaleX("classic".equals(font) ? .8f : 1); t.setBackgroundDrawable(g); return pad(t, 14, 7, 14, 8);
     }
-    /** A chat bubble with a tail that hangs down: yours is solid green, theirs only an outline. A status outlines it in its own colour. */
+    /** A chat bubble the Android 2.0 way, nearly square and with no tail: yours is solid green, theirs only an outline. A status outlines it in its own colour. */
     static class Chat extends Drawable {
-        static final int TAIL = 13; static final int GREEN = 0xff3fa673;
+        static final int GREEN = 0xff3fa673;
         private final Paint k = new Paint(Paint.ANTI_ALIAS_FLAG); private final float d; private final boolean mine; private final int rim;
         Chat(Context c, boolean mine, int rim) { this.rim = rim; d = c.getResources().getDisplayMetrics().density; this.mine = mine; }
-        private Path shape(float in, float w, float h) { // in: how far inside the edge
-            float e = 1.5f * d + in, r = Math.min(13 * d, h / 2) - in, x = w - e, y = h - in, t = 20 * d; Path p = new Path(); p.moveTo(e + r, e); p.lineTo(x - r, e); p.arcTo(new RectF(x - 2 * r, e, x, e + 2 * r), -90, 90); p.lineTo(x, y - r); p.arcTo(new RectF(x - 2 * r, y - 2 * r, x, y), 0, 90);
-            p.lineTo(t + 14 * d - in, y); p.lineTo(t + in * .6f, h + (TAIL - 3) * d - in * 2); p.lineTo(t + in * .6f, y); p.lineTo(e + r, y); p.arcTo(new RectF(e, y - 2 * r, e + 2 * r, y), 90, 90); p.lineTo(e, e + r); p.arcTo(new RectF(e, e, e + 2 * r, e + 2 * r), 180, 90); p.close(); return p;
-        }
-        private void line(Canvas c, Path p, float wide, int color) { k.setStyle(Paint.Style.STROKE); k.setStrokeJoin(Paint.Join.ROUND); k.setStrokeWidth(wide * d); k.setColor(color); c.drawPath(p, k); }
+        private void line(Canvas c, float in, float wide, int color) { Rect b = getBounds(); float r = Math.max(4 * d - in, d); k.setStyle(Paint.Style.STROKE); k.setStrokeWidth(wide * d); k.setColor(color); c.drawRoundRect(new RectF(b.left + in, b.top + in, b.right - in, b.bottom - in), r, r, k); }
         @Override public void draw(Canvas c) {
-            Rect b = getBounds(); float w = b.width(), h = b.height() - TAIL * d; Path p = shape(0, w, h); c.save(); c.translate(b.left, b.top); if (mine) c.scale(-1, 1, w / 2, 0);
-            k.setStyle(Paint.Style.FILL); k.setShader(new LinearGradient(0, 0, 0, h, mine ? new int[]{0xff23764f, 0xff115238, 0xff0a3b28} : new int[]{0xff424242, 0xff262626, 0xff161616}, null, Shader.TileMode.CLAMP)); c.drawPath(p, k); k.setShader(null);
-            line(c, shape(2 * d, w, h), 1, 0x30ffffff); if (Color.red(rim) + Color.green(rim) + Color.blue(rim) < 120) line(c, p, 3.5f, 0xff9a9a9a); line(c, p, 2, rim); c.restore();
+            Rect b = getBounds(); float e = 1.5f * d; k.setStyle(Paint.Style.FILL); k.setColor(0xff000000); k.setShader(new LinearGradient(0, b.top, 0, b.bottom, mine ? new int[]{0xff23764f, 0xff115238, 0xff0a3b28} : new int[]{0xff424242, 0xff262626, 0xff161616}, null, Shader.TileMode.CLAMP)); c.drawRoundRect(new RectF(b.left + e, b.top + e, b.right - e, b.bottom - e), 3 * d, 3 * d, k); k.setShader(null);
+            if (Color.red(rim) + Color.green(rim) + Color.blue(rim) < 120) line(c, e, 3, 0xff9a9a9a); line(c, e, 2, rim); line(c, 3 * d, 1, 0x30ffffff);
         }
         @Override public void setAlpha(int a) {} @Override public void setColorFilter(ColorFilter f) {} @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
